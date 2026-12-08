@@ -1,4 +1,4 @@
-# Plex Radio Player 1.0.12
+# Plex Radio Player 1.0.13
 
 **[Download the latest version](https://github.com/patrickdsp/Plex-Radio/releases/latest)** · **[Installation](#download--installation)** · **[Building from source](#building-from-source)**
 
@@ -55,7 +55,11 @@ on and let it play. They are not competing products, and they work side by side.
 - The web player (port 7682) and the terminal page (port 7681). Both ports can be changed in setup.
 - Open **System details** below the speaker buttons for the schedule, night mode, playlists, speakers and tools.
 - Tools: restart the radio or the web page, update stations and rebuild caches.
-- The terminal page has the same station tools under **E**.
+- The terminal page is laid out like the web player, with the same rows, buttons and station groups. Click any
+  button, row or station with the mouse, or use the keys listed at the bottom. Scroll with the mouse wheel or
+  Page Up and Page Down.
+- In the terminal page, **System details** (or E) opens the schedule, night mode, speakers and tools.
+- Searching, editing stations, Plex playlists and the library tabs are on the web player only.
 - The caches are also rebuilt automatically every day at 05:00.
 
 <table>
@@ -81,6 +85,10 @@ on and let it play. They are not competing products, and they work side by side.
 
 ## Changes
 
+- **1.0.13** (2026-12-08): the terminal page now follows the web player: the same layout and names, Track
+  details, Previous and Next up, a seek bar, the web player's buttons, and stations grouped into Playlists, Decades
+  and Stations. Everything can be clicked with the mouse, and the page scrolls. New keys: H for Night, I for Track
+  details.
 - **1.0.12** (2026-12-08): the terminal interface (`plex-radio`) no longer stops with a syntax error on Python
   versions older than 3.12 (such as Ubuntu 22.04 and Debian 12). Small code clean-ups, and this guide rewritten.
 - **1.0.11** (2026-12-08): first release on GitHub. This guide is included in the package and copied to
@@ -169,7 +177,7 @@ If you install the program again, it can use the existing settings.
 
 | command | what it does |
 |---|---|
-| `plex-radio` | open the terminal interface in the current terminal |
+| `plex-radio` | open the terminal page in the current terminal |
 | `plex-radio-setup` | run setup again, or one part of it: `libraries`, `stations`, `speakers` or `network` |
 | `plex-radio-setup signin` | sign in to Plex again (shows the QR code) |
 | `plex-radio-recache` | rebuild years, stations and all station track lists |
