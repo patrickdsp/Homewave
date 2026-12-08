@@ -1,4 +1,4 @@
-# Plex Radio Player 1.0.14
+# Homewave for Plex 1.0.14
 
 **[Download the latest version](https://github.com/patrickdsp/Plex-Radio/releases/latest)** · **[Installation](#download--installation)** · **[Building from source](#building-from-source)**
 
