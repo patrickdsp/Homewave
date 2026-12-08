@@ -1,8 +1,32 @@
 # Plex Radio Player
 
-A radio for your Plex music library. Automatically plays music when a speaker is detected and connected — no need to open the application or press Play.
+Your own personal FM radio station, playing all your own music!
 
-Create genre and decade stations from your own music tags, listen through a web player or terminal, and use Bluetooth and AirPlay speakers. You can also keep separate libraries for audiobooks, DJ sets and radio shows, playing them album by album and continuing where you left off.
+Turn your Plex music library into a fully automatic radio station. Just like a traditional FM radio, it plays continuously without needing you to choose albums, playlists or press Play.
+
+And best of all, you don't need your phone, tablet or computer to play music. Plex Radio runs independently on your Plex server, so your devices remain completely free to use as normal.
+
+It automatically detects and connects to supported speakers, starting playback without you needing to open an app or do anything.
+
+Create stations from your own music genres and decades, listen through Bluetooth and AirPlay speakers, and control everything through a simple web player or terminal.
+
+It's your music, your stations, your speakers - your very own radio station.
+
+# Why Plex Radio?
+
+Think of it as having your own personal FM radio station, but instead of broadcasting music chosen by someone else, it plays music from your own Plex library.
+
+Always ready: Automatically starts playing when a supported speaker is detected.
+
+No device required: Your phone, tablet and computer aren't needed for playback. They remain free for normal use.
+
+Your music: Plays your own Plex collection, organised into stations by genre and decade.
+
+Your speakers: Connects to supported Bluetooth and AirPlay speakers.
+
+No constant interaction: Set it up once and let it take care of the music.
+
+It's like having a radio station dedicated entirely to your music collection.
 
 ## Screenshots
 
@@ -73,7 +97,7 @@ The following incoming ports are used on the radio server:
 | 7682/tcp | Web player page (configurable in setup) |
 | 7681/tcp | Terminal page (configurable in setup) |
 | 5353/udp | Finding AirPlay speakers (mDNS) |
-| 6001–6002/udp | AirPlay control and timing, sent back by the speaker |
+| 6001-6002/udp | AirPlay control and timing, sent back by the speaker |
 
 Bluetooth does not require any network ports.
 
