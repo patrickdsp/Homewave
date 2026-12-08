@@ -2,6 +2,8 @@
 
 **Your own personal FM radio station, playing all your own music!**
 
+**[Download the latest version](https://github.com/patrickdsp/Plex-Radio/releases/latest)** · [Installation](#download-and-installation) · [Building from source](#building-from-source)
+
 Turn your Plex music libraries into one fully automatic radio station, bringing all your music together in one place.
 
 Just like a traditional FM radio, it plays continuously without needing you to choose albums, playlists or press Play.
@@ -13,19 +15,6 @@ It automatically detects and connects to supported speakers, starting playback w
 Create stations from your own music genres and decades, listen through Bluetooth and AirPlay speakers, and control everything through a simple web player or terminal.
 
 It's your music, your stations, your speakers – your very own radio station.
-
-# Why Plex Radio?
-
-Think of it as having your own personal FM radio station, but instead of broadcasting music chosen by someone else, it plays music from your own Plex libraries.
-
-- **Always ready:** Automatically starts playing when a supported speaker is detected.
-- **No device required:** Your phone, tablet and computer aren't needed for playback. They remain free for normal use.
-- **Your music:** Plays your own Plex collection, organised into stations by genre and decade.
-- **Multiple libraries:** Combines music from different Plex libraries into one radio experience, with the option to keep selected libraries separate.
-- **Your speakers:** Connects to supported Bluetooth and AirPlay speakers.
-- **No constant interaction:** Set it up once and let it take care of the music.
-
-It's like having a radio station dedicated entirely to your music collection.
 
 ## Screenshots
 
@@ -45,6 +34,19 @@ It's like having a radio station dedicated entirely to your music collection.
     <td align="center">Phone Display</td>
   </tr>
 </table>
+
+## Why Plex Radio?
+
+Think of it as having your own personal FM radio station, but instead of broadcasting music chosen by someone else, it plays music from your own Plex libraries.
+
+- **Always ready:** Automatically starts playing when a supported speaker is detected.
+- **No device required:** Your phone, tablet and computer aren't needed for playback. They remain free for normal use.
+- **Your music:** Plays your own Plex collection, organised into stations by genre and decade.
+- **Multiple libraries:** Combines music from different Plex libraries into one radio experience, with the option to keep selected libraries separate.
+- **Your speakers:** Connects to supported Bluetooth and AirPlay speakers.
+- **No constant interaction:** Set it up once and let it take care of the music.
+
+It's like having a radio station dedicated entirely to your music collection.
 
 ## Automatic playback
 
@@ -84,12 +86,12 @@ Plex Radio is for when you want to switch on your own personal radio station and
 
 **Plexamp is a music player. Plex Radio is your own radio station, bringing all your music together.**
 
-## Installation
+## Download and installation
 
-On your Plex server (Ubuntu or Debian), install the package:
+Download the latest `.deb` package from the [Releases page](https://github.com/patrickdsp/Plex-Radio/releases/latest). On your Plex server (Ubuntu or Debian), in the folder you downloaded it to, install the package (replace `<version>` with the number in the file name):
 
 ```bash
-sudo apt install ./plex-radio-player_1.0.10_all.deb
+sudo apt install ./plex-radio-player_<version>_all.deb
 ```
 
 APT installs everything the radio needs, including mpv, PipeWire, BlueZ and ttyd.
@@ -225,7 +227,7 @@ A year range can be used by itself or combined with a genre station to limit tha
 
 ## Updating
 
-Install the newer Debian package when an update is available:
+Download the newer Debian package from the [Releases page](https://github.com/patrickdsp/Plex-Radio/releases/latest) and install it the same way:
 
 ```bash
 sudo apt install ./plex-radio-player_<new-version>_all.deb
@@ -277,6 +279,29 @@ sudo apt remove plex-radio-player
 ```
 
 This leaves your `~/Plex-Radio` folder and settings intact. If you install the program again, it can use the existing configuration.
+
+## Building from source
+
+The program is Python, shell and systemd files under `src/`. To build the package yourself on Debian or Ubuntu (needs `dpkg-deb`):
+
+```bash
+./build.sh
+```
+
+The package is written to `dist/` and the script prints its SHA-256 checksum. The version comes from `src/DEBIAN/control`, and the guide inside the package is this README.
+
+| Path | Contents |
+|---|---|
+| `src/opt/plex-radio-player/` | The program |
+| `src/usr/lib/systemd/user/` | User services and timers |
+| `src/etc/pipewire/`, `src/etc/wireplumber/` | Audio and Bluetooth settings |
+| `src/usr/bin/` | The commands (links to the program) |
+| `src/DEBIAN/` | Package information and the install and remove scripts |
+| `docs/images/` | Screenshots used in this README |
+
+## Licence
+
+Plex Radio Player is free software, released under the [GNU General Public License v3.0](LICENSE).
 
 ## Disclaimer
 

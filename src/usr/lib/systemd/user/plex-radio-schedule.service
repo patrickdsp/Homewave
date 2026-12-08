@@ -1,0 +1,6 @@
+[Unit]
+Description=Plex Radio Player: switch to the scheduled station
+
+[Service]
+Type=oneshot
+ExecStart=/opt/plex-radio-player/radio-schedule

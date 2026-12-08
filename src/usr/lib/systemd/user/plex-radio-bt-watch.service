@@ -1,0 +1,9 @@
+[Unit]
+Description=Plex Radio Player: stop when the Bluetooth speaker turns off
+
+[Service]
+ExecStart=/opt/plex-radio-player/bt-watch
+Restart=always
+
+[Install]
+WantedBy=default.target

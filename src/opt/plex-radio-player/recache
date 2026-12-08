@@ -1,0 +1,12 @@
+#!/bin/sh
+# Rebuild everything the radio reads from Plex: years, stations, station caches.
+echo "Reading years from file tags..."
+python3 "/opt/plex-radio-player/radio-years"
+echo "Updating stations from your genres and styles..."
+python3 "/opt/plex-radio-player/radio-stations"
+echo "Rebuilding station caches..."
+"/opt/plex-radio-player/radio-refresh"
+# the web page keeps genre lists for an hour; restart it so it shows the new ones.
+# The radio itself keeps playing; a station picks up its new track list next time it starts.
+echo "Restarting the web page..."
+systemctl --user restart plex-radio-gui && echo "Done."

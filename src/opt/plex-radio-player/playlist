@@ -1,0 +1,54 @@
+#!/usr/bin/python3
+import json, os, re, socket, sys
+
+SOCK = '/tmp/radio-mpv.sock'
+
+def q(prop):
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(3)
+    s.connect(SOCK)
+    s.sendall((json.dumps({"command": ["get_property", prop], "request_id": 7}) + "\n").encode())
+    buf = b''
+    try:
+        while True:
+            chunk = s.recv(65536)
+            if not chunk:
+                return None
+            buf += chunk
+            for line in buf.split(b'\n')[:-1]:
+                try:
+                    d = json.loads(line)
+                except ValueError:
+                    continue
+                if d.get('request_id') == 7:
+                    return d.get('data')
+    finally:
+        s.close()
+
+try:
+    NAMES = json.load(open('/tmp/radio-names.json'))
+except (OSError, ValueError):
+    NAMES = {}
+
+def label(path):
+    if path in NAMES:
+        return NAMES[path]
+    parts = path.split('/')
+    name = os.path.splitext(parts[-1])[0]
+    name = re.sub(r'^\d+(-\d+)?\s+', '', name)
+    artist = parts[-3] if len(parts) >= 3 else ''
+    return f"{artist} - {name}" if artist else name
+
+n = int(sys.argv[1]) if len(sys.argv) > 1 else 25
+try:
+    pl = q('playlist')
+except OSError:
+    sys.exit("The radio is not running")
+if not pl:
+    sys.exit("The playlist is empty")
+cur = next((i for i, e in enumerate(pl) if e.get('current')), 0)
+print(f"\033[36mPlaylist:\033[0m track {cur + 1} of {len(pl)}\n")
+for i in range(max(0, cur - 3), min(len(pl), cur + n + 1)):
+    mark = '>' if i == cur else ' '
+    text = f"{mark} {i + 1:>5}  {label(pl[i]['filename'])}"
+    print("\033[1m\033[32m" + text + "\033[0m" if i == cur else f"{mark} \033[2m{i + 1:>5}\033[0m  {label(pl[i]['filename'])}")
