@@ -1,4 +1,4 @@
 /etc/pipewire/pipewire.conf.d/10-radio-rates.conf
 /etc/wireplumber/wireplumber.conf.d/90-bluez-no-seat.conf
-/etc/wireplumber/bluetooth.lua.d/90-plex-radio-no-seat.lua
-/etc/pipewire/pipewire.conf.d/20-plex-radio-airplay.conf
+/etc/wireplumber/bluetooth.lua.d/90-homewave-no-seat.lua
+/etc/pipewire/pipewire.conf.d/20-homewave-airplay.conf

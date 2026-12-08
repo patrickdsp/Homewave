@@ -1,0 +1,22 @@
+#!/bin/bash
+# Homewave: turn it off for this user, then (if you want) delete your settings and remove the program.
+B=$'\033[1m'; D=$'\033[2m'; X=$'\033[0m'
+ask() { local a; read -r -p "$1 " a; [[ "$a" =~ ^[Yy] ]]; }
+echo "${B}Homewave: uninstall${X}"
+systemctl --user disable --now homewave homewave-gui homewave-web homewave-bt-watch homewave-bt-reconnect \
+  homewave-refresh.timer homewave-schedule.timer >/dev/null 2>&1
+SYSD="$HOME/.config/systemd/user"
+[ -f "$SYSD/homewave-schedule.timer" ] && mv "$SYSD/homewave-schedule.timer" "$SYSD/homewave-schedule.timer.old"
+systemctl --user daemon-reload
+echo "The radio's services are stopped and turned off for $(id -un)."
+if [ -d "$HOME/Homewave" ]; then
+  du -sh "$HOME/Homewave" 2>/dev/null | awk '{print "Your settings, stations and track lists: " $2 " (" $1 ")"}'
+  if ask "Delete them? This cannot be undone. (y/N)"; then
+    rm -rf "$HOME/Homewave" && echo "Deleted $HOME/Homewave."
+  else
+    echo "${D}Kept $HOME/Homewave; installing again later picks them up.${X}"
+  fi
+fi
+if dpkg -s homewave >/dev/null 2>&1 && ask "Remove the program from this server too (sudo apt remove homewave)? (y/N)"; then
+  sudo apt remove -y homewave
+fi

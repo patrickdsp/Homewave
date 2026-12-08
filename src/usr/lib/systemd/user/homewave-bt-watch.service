@@ -1,0 +1,9 @@
+[Unit]
+Description=Homewave: stop when the Bluetooth speaker turns off
+
+[Service]
+ExecStart=/opt/homewave/bt-watch
+Restart=always
+
+[Install]
+WantedBy=default.target

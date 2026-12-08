@@ -1,0 +1,10 @@
+[Unit]
+Description=Homewave: terminal page
+
+[Service]
+ExecStart=/opt/homewave/radio-web
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

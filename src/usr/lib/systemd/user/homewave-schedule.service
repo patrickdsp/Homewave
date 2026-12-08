@@ -1,0 +1,6 @@
+[Unit]
+Description=Homewave: switch to the scheduled station
+
+[Service]
+Type=oneshot
+ExecStart=/opt/homewave/radio-schedule

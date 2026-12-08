@@ -1,12 +1,12 @@
 #!/bin/sh
 set -e
 # Python's compiled files, made if the program ever ran as root
-rm -rf /opt/plex-radio-player/__pycache__
+rm -rf /opt/homewave/__pycache__
 if [ "$1" = remove ]; then
   # turn the radio off for every user who has it running
   for u in $(loginctl list-users --no-legend 2>/dev/null | awk '{print $2}'); do
-    systemctl --user -M "$u@" disable --now plex-radio plex-radio-gui plex-radio-web plex-radio-bt-watch \
-      plex-radio-bt-reconnect plex-radio-refresh.timer plex-radio-schedule.timer >/dev/null 2>&1 || true
+    systemctl --user -M "$u@" disable --now homewave homewave-gui homewave-web homewave-bt-watch \
+      homewave-bt-reconnect homewave-refresh.timer homewave-schedule.timer >/dev/null 2>&1 || true
   done
 fi
 exit 0

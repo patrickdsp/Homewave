@@ -1,0 +1,1019 @@
+#!/usr/bin/python3
+import json, os, re, select, socket, ssl, subprocess, sys, termios, textwrap, threading, time, tty
+import urllib.request
+import xml.etree.ElementTree as ET
+sys.path.insert(0, '/opt/homewave')
+import radiocfg
+PLEX = radiocfg.plex()
+
+def mac():
+    return radiocfg.speaker_dev()
+
+def sname():
+    try:
+        return open(os.path.expanduser('~/Homewave/speaker')).read().strip()
+    except OSError:
+        try:
+            return next(iter(json.load(open(os.path.expanduser('~/Homewave/speakers.json')))))
+        except Exception:
+            return 'Speaker'
+SOCK = '/tmp/radio-mpv.sock'
+CFG = os.path.expanduser('~/Homewave')
+
+def pretty(s):
+    return s.lstrip('_').title().replace('Mpb', 'MPB').replace('Idm', 'IDM').replace('0S', '0s').replace('Dj ', 'DJ ')
+
+def names():
+    return sorted((k for k in json.load(open(CFG + '/stations.json')) if not k.startswith('_')), key=lambda k: (group(k), k))
+
+def group(k):
+    return 0 if k in radiocfg.C['pinned'] else 1 if re.fullmatch(r'\d{4}s|\d{4}(-\d{4})?', k) else 2
+
+def current():
+    try:
+        return open(CFG + '/station').read().strip()
+    except OSError:
+        return ''
+
+def q(prop):
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(3)
+    s.connect(SOCK)
+    s.sendall((json.dumps({"command": ["get_property", prop], "request_id": 7}) + "\n").encode())
+    buf = b''
+    try:
+        while True:
+            chunk = s.recv(65536)
+            if not chunk:
+                return None
+            buf += chunk
+            for line in buf.split(b'\n'):
+                try:
+                    d = json.loads(line)
+                except ValueError:
+                    continue
+                if d.get('request_id') == 7:
+                    return d.get('data')
+    finally:
+        s.close()
+
+def send(cmd):
+    try:
+        s = socket.socket(socket.AF_UNIX)
+        s.settimeout(3)
+        s.connect(SOCK)
+        s.sendall((json.dumps({"command": cmd}) + "\n").encode())
+        s.close()
+    except OSError:
+        pass
+
+def t(sec):
+    if sec is None:
+        return '-'
+    sec = int(sec)
+    return f"{sec // 60}:{sec % 60:02d}"
+
+def switch(name):
+    open(CFG + '/station', 'w').write(name)
+    try:
+        os.remove(CFG + '/resume.json')
+    except OSError:
+        pass
+    subprocess.run(['systemctl', '--user', 'restart', 'homewave'])
+    return "Station: " + pretty(name)
+
+def do_start():
+    subprocess.run(['systemctl', '--user', 'start', 'homewave'])
+    return "Radio started"
+
+def do_stop():
+    try:
+        subprocess.run(['/opt/homewave/radio-save'], timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    subprocess.run(['systemctl', '--user', 'stop', 'homewave'])
+    return "Radio stopped"
+
+def bt(action):
+    r = subprocess.run(['bluetoothctl', action, mac()], capture_output=True, text=True, timeout=30)
+    ok = 'success' in (r.stdout + r.stderr).lower()
+    return ("Speaker " + action + "ed") if ok else ("Speaker " + action + " failed")
+
+def do_speaker():
+    try:
+        sp = json.load(open(CFG + '/speakers.json'))
+    except (OSError, ValueError):
+        return "No speakers configured"
+    ns = list(sp)
+    cur = sname()
+    nxt = ns[(ns.index(cur) + 1) % len(ns)] if cur in ns else ns[0]
+    if nxt == cur:
+        return "Only one speaker configured"
+    if radiocfg.is_airplay(sp[nxt]):  # ask the AirPlay speaker first; if it refuses, stay where we are
+        if not radiocfg.airplay_sink(sp[nxt][8:]):
+            return nxt + ": not found on the network"
+        why = radiocfg.airplay_refusal(radiocfg.airplay_probe(sp[nxt][8:]))
+        if why:
+            return nxt + " " + why
+    subprocess.run(['systemctl', '--user', 'stop', 'homewave'])
+    if cur in sp and sp[cur] != 'web' and not radiocfg.is_airplay(sp[cur]):
+        subprocess.run(['bluetoothctl', 'disconnect', sp[cur]], capture_output=True, timeout=30)
+        subprocess.run(['bluetoothctl', 'block', sp[cur]], capture_output=True, timeout=10)
+    try:
+        os.remove(CFG + '/bt-off')
+    except OSError:
+        pass
+    open(CFG + '/speaker', 'w').write(nxt)
+    _sp[0] = 0
+    if sp[nxt] == 'web' or radiocfg.is_airplay(sp[nxt]):
+        subprocess.run(['systemctl', '--user', 'start', 'homewave'])
+        return "Speaker: " + nxt
+    subprocess.run(['bluetoothctl', 'unblock', sp[nxt]], capture_output=True, timeout=10)
+    try:
+        r = subprocess.run(['bluetoothctl', 'connect', sp[nxt]], capture_output=True, text=True, timeout=30)
+        ok = 'success' in (r.stdout + r.stderr).lower()
+    except subprocess.TimeoutExpired:
+        ok = False
+    _sp[0] = 0
+    if ok or os.path.exists(CFG + '/listen'):
+        subprocess.run(['systemctl', '--user', 'start', 'homewave'])
+        return "Speaker: " + nxt + ("" if ok else " (not connected)")
+    return "Speaker: " + nxt + " (not connected)"
+
+def sink_name():
+    m = mac()
+    a, b = m.replace(':', '_').lower(), m.lower()
+    out = subprocess.run(['pactl', 'list', 'short', 'sinks'], capture_output=True, text=True).stdout
+    if m == 'web' or os.path.exists(CFG + '/listen'):
+        return 'radio_web' if '\tradio_web\t' in out else None
+    if radiocfg.is_airplay(m):
+        return radiocfg.airplay_sink(m[8:])
+    for line in out.splitlines():
+        parts = line.split('\t')
+        n = parts[1] if len(parts) > 1 else ''
+        if n.startswith('bluez_output') and (a in n.lower() or b in n.lower()):
+            return n
+    return None
+
+def volume(delta):
+    n = sink_name()
+    if not n:
+        return "No speaker output"
+    out = subprocess.run(['pactl', 'get-sink-volume', n], capture_output=True, text=True).stdout
+    m = re.search(r'(\d+)%', out)
+    if not m:
+        return "Volume unavailable"
+    new = max(0, min(100, int(m.group(1)) + delta))
+    subprocess.run(['pactl', 'set-sink-volume', n, str(new) + '%'])
+    return "Volume: " + str(new) + "%"
+
+def do_connect():
+    if mac() == 'web':
+        return "Browser output: no Bluetooth speaker in use"
+    try:
+        os.remove(CFG + '/bt-off')
+    except OSError:
+        pass
+    if radiocfg.is_airplay(mac()):
+        if not radiocfg.speaker_up(mac()):
+            return sname() + ': not found on the network'
+        why = radiocfg.airplay_refusal(radiocfg.airplay_probe(mac()[8:]))
+        return sname() + (': ' + why if why else ': on')
+    return bt('connect')
+
+def do_disconnect():
+    if mac() == 'web':
+        return "Browser output: no Bluetooth speaker in use"
+    open(CFG + '/bt-off', 'w').close()
+    if not os.path.exists(CFG + '/listen'):
+        subprocess.run(['systemctl', '--user', 'stop', 'homewave'])
+    if radiocfg.is_airplay(mac()):
+        return sname() + ': off'
+    return bt('disconnect')
+
+_names = {}
+_names_m = [0]
+def names_map():
+    try:
+        m = os.stat('/tmp/radio-names.json').st_mtime
+        if m != _names_m[0]:
+            _names.clear()
+            _names.update(json.load(open('/tmp/radio-names.json')))
+            _names_m[0] = m
+    except (OSError, ValueError):
+        pass
+    return _names
+
+def label(path):
+    n = names_map().get(path)
+    if n:
+        return n
+    parts = path.split('/')
+    name = os.path.splitext(parts[-1])[0]
+    name = re.sub(r'^\d+(-\d+)?\s+', '', name)
+    artist = parts[-3] if len(parts) >= 3 else ''
+    return f"{artist} - {name}" if artist else name
+
+_sp = [0, '-']
+def speaker():
+    if time.time() - _sp[0] > 5 and mac() == 'web':
+        _sp[1], _sp[0] = sname() + ': streaming', time.time()
+    if time.time() - _sp[0] > 5 and radiocfg.is_airplay(mac()):
+        why = radiocfg.airplay_refusal((radiocfg.airplay_checked(mac()[8:]) or {}).get('status'))
+        _sp[1], _sp[0] = sname() + ': ' + (why or ('connected' if radiocfg.speaker_up(mac()) else 'not connected')) + '   AirPlay', time.time()
+    if time.time() - _sp[0] > 5:
+        try:
+            r = subprocess.run(['bluetoothctl', 'info', mac()], capture_output=True, text=True, timeout=3)
+            _sp[1] = sname() + ': ' + ('connected' if 'Connected: yes' in r.stdout else 'not connected')
+            mb = re.search(r'Battery Percentage: 0x[0-9a-fA-F]+ \((\d+)\)', r.stdout)
+            if mb and 'Connected: yes' in r.stdout:
+                _sp[1] += '   Battery: ' + mb.group(1) + '%'
+        except Exception:
+            _sp[1] = '-'
+        _sp[0] = time.time()
+    return _sp[1] + ('   Sound: in a browser' if os.path.exists(CFG + '/listen') else '')
+
+_rk = [0, {}]
+def rk_map():
+    try:
+        m = os.stat('/tmp/radio-rk.json').st_mtime
+        if m != _rk[0]:
+            _rk[1] = json.load(open('/tmp/radio-rk.json'))
+            _rk[0] = m
+    except (OSError, ValueError):
+        pass
+    return _rk[1]
+
+_rating = {}
+_loud = {}
+_aa = {}
+_kbps = {}
+def _fetch_rating(path, k):
+    old = _rating.get(path, (None, None, 0))
+    val, alb = old[0], old[1]
+    try:
+        tok = open(CFG + '/token').read().strip()
+        base = PLEX + "/library/metadata/"
+        t = ET.parse(urllib.request.urlopen(f"{base}{k}?X-Plex-Token={tok}", timeout=3)).getroot().find('Track')
+        val, alb = None, None
+        if t is not None:
+            val = t.get('userRating')
+            _aa[path] = t.get('grandparentTitle')
+            m_ = t.find('Media')
+            _kbps[path] = m_.get('bitrate') if m_ is not None else None
+            for x in t.iter('Stream'):
+                if x.get('loudness'):
+                    _loud[path] = x.get('loudness')
+                    break
+            pk = t.get('parentRatingKey')
+            if pk:
+                r = ET.parse(urllib.request.urlopen(f"{base}{pk}?X-Plex-Token={tok}", timeout=3)).getroot()
+                if len(r):
+                    alb = r[0].get('rating')
+    except Exception:
+        pass
+    _rating[path] = (val, alb, time.time())
+
+def rating(path):
+    k = rk_map().get(path)
+    if not k:
+        return None, None
+    r = _rating.get(path)
+    if r is None or time.time() - r[2] > 300:
+        _rating[path] = (r[0], r[1], time.time()) if r else (None, None, time.time())
+        threading.Thread(target=_fetch_rating, args=(path, k), daemon=True).start()
+    return _rating[path][0], _rating[path][1]
+
+def rating_text(path):
+    u, a = rating(path)
+    out = stars(u) or '-'
+    try:
+        out += f"   Album: {float(a):.1f}"
+    except (TypeError, ValueError):
+        pass
+    return out
+
+def stars(v):
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return None
+    if v <= 0:
+        return None
+    full = int(v // 2)
+    half = 1 if v - full * 2 >= 1 else 0
+    return '\u2605' * full + ('\u00bd' if half else '') + '\u2606' * (5 - full - half)
+
+def do_favourite():
+    try:
+        path = q('path')
+    except OSError:
+        return "Radio not running"
+    k = rk_map().get(path) if path else None
+    if not k:
+        return "No track to rate"
+    base = PLEX + "/"
+    try:
+        tok = open(CFG + '/token').read().strip()
+        def cur():
+            t = ET.parse(urllib.request.urlopen(f"{base}library/metadata/{k}?X-Plex-Token={tok}", timeout=3)).getroot().find('Track')
+            return t.get('userRating') if t is not None else None
+        pf = CFG + '/fav-prev.json'
+        try:
+            prev = json.load(open(pf))
+        except (OSError, ValueError):
+            prev = {}
+        c0 = cur()
+        try:
+            on = float(c0 or 0) >= 10
+        except ValueError:
+            on = False
+        back = None
+        if on:
+            back = prev.pop(k, None)
+            v = int(float(back)) if back else -1
+        else:
+            if c0 is not None:
+                prev[k] = c0
+            v = 10
+        urllib.request.urlopen(urllib.request.Request(f"{base}:/rate?key={k}&identifier=com.plexapp.plugins.library&rating={v}&X-Plex-Token={tok}", method='PUT'), timeout=3)
+        json.dump(prev, open(pf, 'w'))
+        new = cur()
+        subprocess.Popen(['bash', '-c', 'sleep 10; RADIO_STATION=favourites RADIO_WARM=1 RADIO_FORCE=1 timeout 120 python3 "/opt/homewave/radio.py"'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    except Exception:
+        return "Favourite failed"
+    old = _rating.get(path, (None, None, 0))
+    _rating[path] = (new, old[1], time.time())
+    if on:
+        if back:
+            return "Restored previous rating: " + label(path)
+        return "Could not clear rating" if new else "Removed favourite: " + label(path)
+    return ("Favourited: " + label(path)) if new else "Favourite failed"
+
+_vol = [0, '']
+def vol_text():
+    if time.time() - _vol[0] > 2:
+        txt = ''
+        try:
+            n = sink_name()
+            if n:
+                out = subprocess.run(['pactl', 'get-sink-volume', n], capture_output=True, text=True, timeout=3).stdout
+                m = re.search(r'(\d+)%', out)
+                if m:
+                    txt = m.group(1) + '%'
+        except Exception:
+            txt = ''
+        _vol[1] = txt
+        _vol[0] = time.time()
+    return _vol[1]
+
+def scheduled():
+    SCHEDULE = radiocfg.live_schedule()
+    if not SCHEDULE:
+        return current()
+    n = time.localtime()
+    now = n.tm_hour * 60 + n.tm_min
+    return next((st for t, st in reversed(SCHEDULE) if t <= now), SCHEDULE[-1][1])
+
+def render():
+    meta = q('metadata') or {}
+    m = {k.lower(): v for k, v in meta.items()}
+    path = q('path') or '-'
+    pos, dur, paused = q('time-pos'), q('duration'), q('pause')
+    pl, cnt = q('playlist-pos'), q('playlist-count')
+    codec = q('audio-codec-name')
+    rate = (q('audio-params') or {}).get('samplerate')
+    gain = q('volume-gain')
+    prv = q(f"playlist/{pl - 1}/filename") if pl else None
+    nxt = q(f"playlist/{(pl + 1) % cnt}/filename") if pl is not None and cnt else None
+    tr, dk = m.get('track'), m.get('disc')
+    out = []
+    def row(name, value):
+        out.append(f"  {name + ':':<9} {value if value else '-'}")
+    row('Artist', m.get('artist'))
+    row('Title', m.get('title') or os.path.basename(path))
+    comp = str(m.get('compilation', '')).strip() in ('1', 'true', 'yes')
+    row('Album', (m.get('album') or '-') + ('   \u2713 Compilation' if comp else ''))
+    row('Album by', _aa.get(path))
+    row('Track', (f"{tr}" + (f"   Disc: {dk}" if dk else "")) if tr else None)
+    row('Year', m.get('date') or m.get('year'))
+    row('Genre', m.get('genre'))
+    row('Rating', rating_text(path))
+    row('Label', m.get('label'))
+    row('Comment', m.get('comment'))
+    out.append('')
+    if pos is not None and dur:
+        filled = int(30 * min(pos / dur, 1))
+        bar = '[' + '=' * filled + ('>' if filled < 30 else '') + ' ' * (29 - filled) + ']'
+    else:
+        bar = ''
+    row('Position', f"{t(pos)} / {t(dur)}" + ("  (paused)" if paused else "") + "  " + bar)
+    row('Left', t(dur - pos) if pos is not None and dur else None)
+    out.append('')
+    row('Previous', label(prv) if prv else None)
+    row('Next up', label(nxt) if nxt else None)
+    row('Playlist', f"{pl + 1} of {cnt}" if pl is not None and cnt else None)
+    out.append('')
+    row('Station', plabel())
+    vt = vol_text()
+    _bt, _net = '', None
+    try:
+        if time.time() - os.path.getmtime('/tmp/radio-link.json') < 15:
+            _lk = json.load(open('/tmp/radio-link.json'))
+            _mb = lambda v: f"{v / 1e6:.1f} Mbit/s" if v >= 1e6 else f"{round(v / 1e3)} kbit/s"
+            _q = _lk.get('rssi')
+            if _lk.get('codec'):
+                _bt = '   ' + _lk['codec'] + ('' if _q is None else ' \u00b7 ' + ('strong' if _q >= 0 else 'good' if _q >= -5 else 'fair' if _q >= -12 else 'weak'))
+            if _lk.get('player') is not None:
+                _net = f"\u2193 {_mb(_lk['player'])}   \u2191 {_mb((_lk.get('stream') or 0) + (_lk.get('bttx') or 0))}"
+                if _lk.get('cpu') is not None:
+                    _net += f"   CPU {_lk['cpu']:.1f}%"
+    except (OSError, ValueError):
+        pass
+    _sp = speaker()
+    _out = 'browser' if os.path.exists(os.path.expanduser('~/Homewave/listen')) else ('BT' if ': connected' in _sp else None)
+    row('Speaker', _sp + _bt + (f"   Volume: {vt}" if vt else '') + (f"   Output: {_out}" if _out else '') + ('   Night' if os.path.exists(os.path.expanduser('~/Homewave/night')) else ''))
+    if _net:
+        row('Data', _net)
+    out.append('')
+    row('Format', f"{(codec or '-').upper()}" + (f", {rate} Hz" if rate else "") + (f", {_kbps[path]} kbps" if _kbps.get(path) else ""))
+    lt = _loud.get(path)
+    gtxt = f"{gain:+.2f} dB" if gain is not None else None
+    if gtxt and lt:
+        try:
+            gtxt += f"   Loudness: {float(lt):.1f} LUFS"
+        except ValueError:
+            pass
+    row('Gain', gtxt)
+    row('File', path)
+    return out
+
+CLICK = [None]
+
+def readkey():
+    """One key from the terminal. Mouse events come back as b'click' (left button press,
+    position in CLICK[0] as 1-based (column, row)), b'wheelup', b'wheeldown' or b'mouse'."""
+    ch = os.read(TTY.fileno(), 1)
+    if ch != b'\x1b':
+        return ch
+    seq = b''
+    while len(seq) < 2 and select.select([TTY], [], [], 0.05)[0]:
+        seq += os.read(TTY.fileno(), 1)
+    if seq == b'[<':
+        raw = b''
+        while select.select([TTY], [], [], 0.05)[0]:
+            c = os.read(TTY.fileno(), 1)
+            if c in (b'M', b'm'):
+                break
+            raw += c
+        else:
+            return b'mouse'
+        try:
+            btn, x, y = (int(v) for v in raw.split(b';'))
+        except ValueError:
+            return b'mouse'
+        return _mouse(btn, x, y, c == b'M')
+    if seq == b'[M':
+        b = b''
+        while len(b) < 3 and select.select([TTY], [], [], 0.05)[0]:
+            b += os.read(TTY.fileno(), 1)
+        if len(b) < 3:
+            return b'mouse'
+        return _mouse(b[0] - 32, b[1] - 32, b[2] - 32, (b[0] - 32) & 3 != 3)
+    return b'\x1b' + seq
+
+def _mouse(btn, x, y, press):
+    if btn & 64:
+        return b'wheeldown' if btn & 1 else b'wheelup'
+    if press and btn & 35 == 0:
+        CLICK[0] = (x, y)
+        return b'click'
+    return b'mouse'
+
+def seek_hold(fwd, again):
+    step = 2 if fwd else -2
+    last = 0
+    held = False
+    wait = 0.6
+    while select.select([TTY], [], [], wait)[0]:
+        if not again():
+            break
+        held = True
+        wait = 0.25
+        if time.time() - last >= 0.2:
+            send(["seek", step, "relative"])
+            last = time.time()
+    if not held:
+        send(["playlist-next"] if fwd else ["playlist-prev"])
+
+def arrow(key):
+    def again():
+        k = readkey()
+        return k[:1] == b'\x1b' and k[2:] == key
+    seek_hold(key == b'C', again)
+
+def letter(c):
+    seek_hold(c == b'd', lambda: readkey().lower() == c)
+
+LABELS = {'Artist:', 'Title:', 'Album:', 'Album by:', 'Track:', 'Year:', 'Genre:', 'Rating:', 'Label:', 'Comment:', 'Position:', 'Left:', 'Previous:', 'Next up:', 'Playlist:', 'Station:', 'Speaker:', 'Format:', 'Gain:', 'File:'}
+
+def plabel():
+    cur = current()
+    fn = {'_playlist': 'list-name', '_artist': 'artist-name', '_label': 'label', '_genre': 'genre', '_style': 'style', '_mood': 'mood', '_album': 'album-name', '_year': 'year'}.get(cur)
+    if fn:
+        try:
+            return open(CFG + '/' + fn).read().strip() or pretty(cur)
+        except OSError:
+            pass
+    return pretty(cur)
+
+WEB = radiocfg.web_url()
+def _webopen(req, timeout):
+    return urllib.request.urlopen(req, context=ssl._create_unverified_context(), timeout=timeout)
+
+def web(action):
+    try:
+        r = _webopen(urllib.request.Request(WEB + action, method='POST'), 60)
+        return json.loads(r.read()).get('status') or 'Done'
+    except Exception:
+        return 'Web page server not reachable'
+
+TOOLS = [
+    ('Schedule', ['radio-setup', 'schedule']),
+    ('Night mode', ['radio-setup', 'night']),
+    ('Speakers', ['radio-setup', 'speakers']),
+    ('Restart radio', 'restartradio'),
+    ('Restart web page', 'restartweb'),
+    ('Update stations', ['radio-stations']),
+    ('Rebuild caches (also runs daily at 05:00)', ['radio-years', 'radio-stations', 'radio-refresh']),
+    ('Full setup (Plex sign-in, libraries, stations, speakers, web page)', ['radio-setup']),
+]
+
+
+def tools_menu():
+    """System details for the terminal page: the setup sections and the tools, as on the web page."""
+    sys.stdout.write("\033[H\033[2J\n  \033[1mSystem details\033[0m\n\n")
+    for i, (label, _) in enumerate(TOOLS, 1):
+        sys.stdout.write(f"   \033[38;2;85;128;168m{i}\033[0m  {label}\n")
+    sys.stdout.write("\n  \033[2mPlex playlists are set on the web page.\033[0m"
+                     "\n  Press a number or click an item. Any other key or click goes back.\n")
+    sys.stdout.flush()
+    ch = readkey()
+    while ch in (b'mouse', b'wheelup', b'wheeldown'):
+        ch = readkey()
+    n = int(ch) if ch.isdigit() else CLICK[0][1] - 3 if ch == b'click' else 0
+    if not 1 <= n <= len(TOOLS):
+        return ''
+    label, what = TOOLS[n - 1]
+    if isinstance(what, str):
+        return web(what)
+    # run it here, in the normal terminal mode, so its questions and output show
+    sys.stdout.write("\033[?1006l\033[?1000l\033[?25h\033[H\033[2J")
+    sys.stdout.flush()
+    termios.tcsetattr(TTY, termios.TCSADRAIN, OLD)
+    try:
+        if what[0] == 'radio-setup':
+            subprocess.run([sys.executable, HOME_R + '/radio-setup'] + what[1:] + ['--from-terminal'])
+        else:
+            for w in what:
+                print(f"\n== {w} ==", flush=True)
+                if subprocess.run([sys.executable, HOME_R + '/' + w] if w != 'radio-refresh' else [HOME_R + '/' + w]).returncode:
+                    break
+        input('\nDone. Press Enter to go back to the radio.')
+    except (KeyboardInterrupt, EOFError):
+        pass
+    finally:
+        tty.setcbreak(TTY.fileno())
+        sys.stdout.write("\033[?25l\033[2J\033[?1000h\033[?1006h")
+        sys.stdout.flush()
+    return label + ': done'
+
+
+HOME_R = '/opt/homewave'
+LY = [False]
+_lyr = {}
+def lyrics_lines():
+    try:
+        k = rk_map().get(q('path'))
+    except OSError:
+        k = None
+    if not k:
+        return ['  No lyrics for this song']
+    if k not in _lyr:
+        try:
+            d = json.loads(_webopen(WEB + 'lyrics?k=' + k, 10).read())
+            _lyr[k] = d.get('lines') or []
+        except Exception:
+            return ['  Lyrics unavailable (web page server not reachable)']
+        if len(_lyr) > 50:
+            _lyr.pop(next(iter(_lyr)))
+    ls = _lyr[k]
+    if not ls:
+        return ['  No lyrics for this song']
+    out = ['  ' + l for l in ls[:28]]
+    if len(ls) > 28:
+        out.append('  \u2026')
+    return out
+
+if len(sys.argv) > 1:
+    a = sys.argv[1].lower()
+    if a == 'start':
+        print(do_start())
+    elif a == 'stop':
+        print(do_stop())
+    elif a == 'connect':
+        print(do_connect())
+    elif a == 'disconnect':
+        print(do_disconnect())
+    elif a == 'scheduled':
+        print(scheduled())
+    elif a in names():
+        print(switch(a))
+    else:
+        sys.exit("unknown station: " + a)
+    sys.exit(0)
+
+# ---- terminal page: laid out like the web player, every button and row clickable ----
+
+SGR = {'': '', 'b': '\033[1m', 'dim': '\033[2m', 'lab': '\033[38;2;85;128;168m', 'key': '\033[1;36m',
+       'on': '\033[1;32m', 'bad': '\033[31m', 'yel': '\033[33m', 'head': '\033[1;38;2;85;128;168m'}
+INFO_W = 14            # width of the row names ("Album artist" plus a gap)
+ST = {}                # flags from the web page's /api/state (shuffle, repeat, favourite)
+
+
+def _poll_state():
+    """Keep the shuffle, repeat and favourite flags in step with the web page."""
+    while True:
+        try:
+            ST.clear()
+            ST.update(json.loads(_webopen(WEB + 'state', 5).read()))
+        except Exception:
+            ST.clear()
+        time.sleep(5)
+
+
+class Screen:
+    """Lines of (text, style) pieces, and the click areas on them."""
+
+    def __init__(self, width):
+        self.w = width
+        self.lines = []
+        self.hits = []     # (line, x0, x1, action), columns 0-based, x1 exclusive
+
+    def add(self, pieces=(), action=None):
+        pieces = [p for p in pieces if p[0]]
+        self.lines.append(pieces)
+        if action:
+            self.hits.append((len(self.lines) - 1, 0, self.w, action))
+
+    def text(self, value, style=''):
+        """Plain text, wrapped to the width."""
+        for part in textwrap.wrap(value, max(10, self.w - 2)):
+            self.add([('  ' + part, style)])
+
+    def gap(self):
+        if self.lines and self.lines[-1]:
+            self.lines.append([])
+
+    def row(self, name, value, style='', action=None):
+        """A named row, wrapped under itself when it is wider than the screen."""
+        if not value or value == '-':
+            return
+        room = max(10, self.w - 2 - INFO_W)
+        for i, part in enumerate(textwrap.wrap(value, room) or ['']):
+            self.add([('  ' + (name if i == 0 else '').ljust(INFO_W), 'lab'), (part, style)], action)
+
+    def buttons(self, items):
+        """[Label] buttons, wrapped onto more lines when needed. items: (label, action, on)."""
+        line, x = [('  ', '')], 2
+        for label, action, on in items:
+            if not label:
+                line.append(('   ', ''))
+                x += 3
+                continue
+            n = len(label) + (2 if action else 0)
+            if x + n > self.w and x > 2:
+                self.add(line)
+                line, x = [('  ', '')], 2
+            if action:
+                line += [('[', 'dim'), (label, 'on' if on else 'key'), (']', 'dim'), (' ', '')]
+            else:
+                line += [(label, ''), (' ', '')]
+            if action:
+                self.hits.append((len(self.lines), x, x + n, action))
+            x += n + 1
+        self.add(line)
+
+    def grid(self, cells):
+        """Numbered stations in columns, row by row as on the web page. cells: (n, name, action, current)."""
+        cw = min(max(len(f"{n}  {name}") for n, name, _, _ in cells) + 3, max(12, self.w - 2))
+        cols = max(1, (self.w - 2) // cw)
+        for r in range(0, len(cells), cols):
+            line, x = [('  ', '')], 2
+            for n, name, action, cur in cells[r:r + cols]:
+                txt = name if len(name) <= cw - 6 else name[:cw - 7] + '…'
+                line += [(f"{n:>2}", 'lab'), ('  ' + txt, 'on' if cur else ''), (' ' * (cw - 4 - len(txt)), '')]
+                self.hits.append((len(self.lines), x, x + cw - 1, action))
+                x += cw
+            self.add(line)
+
+
+def paint(pieces, width):
+    """One screen line with colours, cut to the width."""
+    out, used = '', 0
+    for text, sty in pieces:
+        if used >= width:
+            break
+        if used + len(text) > width:
+            text = text[:max(0, width - used - 1)] + '…'
+        out += SGR[sty] + text + ('\033[0m' if sty else '')
+        used += len(text)
+    return out
+
+
+def rows_of(lines):
+    """The render() lines as {name: value}, the same reading the web page does."""
+    r = {}
+    for l in lines:
+        mo = re.match(r'^  ([A-Za-z ]+:)\s+(.*)$', l)
+        if mo and mo.group(1) in LABELS:
+            r[mo.group(1)[:-1]] = mo.group(2).rstrip()
+    return r
+
+
+def tidy_speaker(sp):
+    """Speaker row without the parts the buttons show already (volume, output, night)."""
+    parts = [p for p in re.split(r'\s{3,}', sp) if not p.startswith(('Volume:', 'Output:', 'Night'))]
+    return ' · '.join(parts)
+
+
+def seek_bar(width, pos, dur):
+    """(bar text, position, duration) for the seek line."""
+    if pos is None or not dur:
+        return None
+    n = max(10, min(50, width - 30))
+    k = int(n * min(pos / dur, 1))
+    return '=' * k + ('>' if k < n else '') + ' ' * (n - k - 1), pos, dur
+
+
+def build(width, running, rows, status_auto):
+    s = Screen(width)
+    s.add()
+    paused = running and bool(q('pause'))
+    if running:
+        s.row('Artist', rows.get('Artist'), 'b', 'play/artist')
+        s.row('Title', rows.get('Title'), 'b')
+        album = rows.get('Album', '')
+        s.row('Album', album, '', 'play/album')
+        s.row('Album artist', rows.get('Album by'), '', 'play/albumartist')
+        s.row('Label', rows.get('Label'), '', 'play/label')
+        s.row('Year', rows.get('Year'), '', 'play/year')
+        s.gap()
+        s.row('Genre', rows.get('Genre'), '', 'play/genre')
+        tr = rows.get('Track', '')
+        tr = re.sub(r'(\d+)\s*/\s*(\d+)', r'\1 of \2', tr).replace('   Disc: ', '   Disc ')
+        s.row('Track', tr)
+        pl = rows.get('Playlist')
+        if pl:
+            s.row('Playlist', 'Track ' + pl + ' in ' + rows.get('Station', ''), '', 'reshuffle')
+        s.row('Rating', rows.get('Rating'), 'yel')
+        s.row('Comment', rows.get('Comment'), 'dim')
+        tech = ' \u00b7 '.join(x for x in (rows.get('Format'), rows.get('Gain')) if x and x != '-')
+        tech = re.sub(r'(\d+) ?Hz', lambda m: f"{int(m.group(1)) / 1000:g} kHz", tech.replace('Loudness: ', ''))
+        s.row('Format', re.sub(r',\s*|\s{3,}', ' \u00b7 ', tech), 'dim')
+        s.row('File', rows.get('File'), 'dim')
+        s.gap()
+        s.row('Previous', rows.get('Previous'), '', 'prev')
+        s.row('Next up', rows.get('Next up'), '', 'next')
+        s.gap()
+        sb = seek_bar(width, q('time-pos'), q('duration'))
+        if sb:
+            bar, pos, dur = sb
+            left = '  ' + t(pos) + ' '
+            s.hits.append((len(s.lines), len(left) + 1, len(left) + 1 + len(bar), ('seek', len(left) + 1, len(bar), dur)))
+            s.add([(left, ''), ('[', 'dim'), (bar, 'on'), (']', 'dim'), (' ' + t(dur) + '   -' + t(dur - pos) + ' left', '')]
+                  + ([('   paused', 'yel')] if paused else []))
+        s.gap()
+    else:
+        s.text('The radio is off. Pick a station to start it.', 'b')
+        if status_auto:
+            s.text(status_auto)
+        s.gap()
+    s.buttons([('Shuffle', 'shuffle', ST.get('shuf')), ('« 10 s', 'back10', False),
+               ('Previous', 'prev', False), ('Play' if paused else 'Pause', 'pause', paused),
+               ('Next', 'next', False), ('10 s »', 'fwd10', False),
+               ('Repeat', 'repeat', ST.get('loop'))])
+    vol = vol_text() or '-'
+    s.buttons([('−', 'voldown', False), ('Volume ' + vol, None, False), ('+', 'volup', False), ('', None, False),
+               ('♥ Favourite', 'fav', ST.get('fav'))])
+    s.buttons([('Similar songs', 'trackradio', False), ('Similar albums', 'albumradio', False),
+               ('Same genre', 'randomalbums', False), ('Lyrics', 'lyrics', LY[0]),
+               ('Night', 'night', os.path.exists(CFG + '/night'))])
+    s.gap()
+    sp = speaker()
+    up = ': connected' in sp or ': streaming' in sp
+    chip = tidy_speaker(rows.get('Speaker') or sp)
+    s.add([('  ● ', 'on' if up else 'bad'),
+           (chip.replace(': not connected', ''), ''), (': not connected' if 'not connected' in chip else '', 'bad')])
+    if rows.get('Data'):
+        s.add([('    ' + rows['Data'], 'dim')])
+    s.buttons([('Radio', 'radio', running), ('Bluetooth: ' + ('on' if up else 'off'), 'bt', up),
+               ('Change speaker', 'speaker', False), ('System details', 'tools', False)])
+    s.gap()
+    if LY[0] and running:
+        s.add([('  Lyrics', 'head')])
+        for l in lyrics_lines():
+            if l.strip():
+                s.text(l.strip())
+            else:
+                s.add()
+    else:
+        ns, cur = names(), current()
+        for g, head in ((0, 'Playlists'), (1, 'Decades'), (2, 'Stations')):
+            cells = [(i + 1, pretty(k), ('station', k), k == cur) for i, k in enumerate(ns) if group(k) == g]
+            if cells:
+                s.add([('  ' + head, 'head')])
+                s.grid(cells)
+                s.gap()
+    return s
+
+
+HELP = ['P pause', 'A/D back/next (hold to seek)', 'W/S volume', 'F favourite', 'Z shuffle', 'T repeat',
+        'M/N/O similar songs/albums/same genre', 'L lyrics', 'H night', 'R radio', 'B Bluetooth', 'C speaker',
+        'E system details', 'number: station', 'wheel or Page Up/Down: scroll', 'X exit']
+
+
+def help_lines(width):
+    """The key list, wrapped between items so none is cut."""
+    lines, cur = [], 'Keys: '
+    for item in HELP:
+        add = item if cur.endswith(': ') else ' \u00b7 ' + item
+        if len(cur) + len(add) > width - 2 and not cur.endswith(': '):
+            lines.append(cur)
+            cur, add = '      ', item
+        cur += add
+    return lines + [cur]
+
+WEBACTS = {'shuffle', 'repeat', 'trackradio', 'albumradio', 'randomalbums', 'night', 'reshuffle', 'back10', 'fwd10'}
+BUSY = {'trackradio': 'Finding similar songs…', 'albumradio': 'Finding similar albums…',
+        'randomalbums': 'Finding albums in the same genre…'}
+MSG = ['', 0]
+
+
+def say(text, secs=5):
+    MSG[0], MSG[1] = text or '', time.time() + secs
+
+
+def in_background(fn, *args):
+    def run():
+        say(fn(*args))
+    threading.Thread(target=run, daemon=True).start()
+
+
+def act(a):
+    """Run one button or row action. Returns False to leave the terminal page."""
+    if isinstance(a, tuple):
+        if a[0] == 'station':
+            say(switch(a[1]))
+        elif a[0] == 'seek':
+            _, x0, n, dur = a
+            x = CLICK[0][0] - 1 - x0
+            send(['seek', max(0.0, dur * min(max(x, 0), n) / n), 'absolute'])
+        return True
+    if a in WEBACTS or a.startswith('play/'):
+        say(BUSY.get(a, '…'), 60)
+        in_background(web, a)
+    elif a == 'pause':
+        send(['cycle', 'pause'])
+    elif a in ('prev', 'next'):
+        send(['playlist-' + a])
+    elif a in ('volup', 'voldown'):
+        say(volume(5 if a == 'volup' else -5), 3)
+    elif a == 'fav':
+        say('…', 10)
+        in_background(do_favourite)
+    elif a == 'lyrics':
+        LY[0] = not LY[0]
+        say('Lyrics on' if LY[0] else 'Lyrics off', 3)
+    elif a == 'radio':
+        running = subprocess.run(['systemctl', '--user', 'is-active', '--quiet', 'homewave']).returncode == 0
+        say(do_stop() if running else do_start())
+    elif a == 'bt':
+        try:
+            up = 'Connected: yes' in subprocess.run(['bluetoothctl', 'info', mac()], capture_output=True, text=True, timeout=3).stdout
+        except Exception:
+            up = False
+        say(do_disconnect() if up else do_connect())
+        _sp[0] = 0
+    elif a == 'speaker':
+        say(do_speaker())
+    elif a == 'tools':
+        say(tools_menu())
+    elif a == 'exit':
+        return False
+    return True
+
+
+KEYS = {b'p': 'pause', b'f': 'fav', b'z': 'shuffle', b't': 'repeat', b'm': 'trackradio', b'n': 'albumradio',
+        b'o': 'randomalbums', b'l': 'lyrics', b'h': 'night', b'r': 'radio', b'b': 'bt',
+        b'c': 'speaker', b'e': 'tools', b'x': 'exit'}
+
+TTY = open('/dev/tty')
+OLD = termios.tcgetattr(TTY)
+tty.setcbreak(TTY.fileno())
+lastvol = 0
+opened, auto = time.time(), True
+top = 0          # first body line shown (mouse wheel and Page Up/Down scroll)
+screen = None
+# when the radio is off, the terminal page starts the scheduled (or last) station after 10 s
+try:
+    AUTO_ST = scheduled()
+    if AUTO_ST not in names():
+        AUTO_ST = None if AUTO_ST == 'off' else (names() or [None])[0]
+except (OSError, ValueError):
+    AUTO_ST = None
+threading.Thread(target=_poll_state, daemon=True).start()
+sys.stdout.write("\033[?1049h\033[?25l\033[2J\033[?1000h\033[?1006h")
+try:
+    while True:
+        ts = os.get_terminal_size(TTY.fileno())
+        width = max(30, ts.columns - 1)
+        keys = help_lines(width)
+        body = max(3, ts.lines - 2 - len(keys))
+        try:
+            rows = rows_of(render())
+            running = True
+        except OSError:
+            rows, running = {}, False
+        note = ''
+        if not running and auto and AUTO_ST:
+            left = max(0, 10 - int(time.time() - opened))
+            note = f"Starting {pretty(AUTO_ST)} in {left} s (press any key to cancel)"
+            if left == 0:
+                say(switch(AUTO_ST))
+                auto = False
+        try:
+            screen = build(width, running, rows, note)
+        except OSError:   # the radio stopped while drawing
+            screen = build(width, False, {}, note)
+        top = max(0, min(top, len(screen.lines) - body))
+        shown = screen.lines[top:top + body]
+        more = len(screen.lines) > top + body
+        out = "\033[H" + ''.join(paint(l, width) + "\033[K\n" for l in shown)
+        out += "\033[J\033[%d;1H" % (ts.lines - len(keys))
+        out += paint([('  ' + (MSG[0] if time.time() < MSG[1] else ('\u2193 more below' if more else '')), 'yel' if time.time() < MSG[1] else 'dim')], width) + "\033[K\n"
+        out += '\n'.join(paint([('  ' + k, 'dim')], width) + "\033[K" for k in keys)
+        sys.stdout.write(out)
+        sys.stdout.flush()
+        if not select.select([TTY], [], [], 1)[0]:
+            continue
+        ch = readkey()
+        if ch == b'mouse':
+            continue
+        auto = False
+        if ch in (b'wheelup', b'wheeldown'):
+            top = max(0, top + (3 if ch == b'wheeldown' else -3))
+            continue
+        if ch == b'click':
+            x, y = CLICK[0]
+            line = top + y - 1
+            hit = next((h for h in screen.hits if y <= body and h[0] == line and h[1] <= x - 1 < h[2]), None)
+            if hit and not act(hit[3]):
+                break
+            continue
+        if ch[:1] == b'\x1b':
+            seq = ch[1:]
+            if seq[:1] in (b'[', b'O') and seq[1:] in (b'C', b'D'):
+                arrow(seq[1:])
+            elif seq[:1] in (b'[', b'O') and seq[1:] in (b'A', b'B') and time.time() - lastvol >= 0.12:
+                say(volume(5 if seq[1:] == b'A' else -5), 3)
+                lastvol = time.time()
+            elif seq in (b'[5', b'[6'):
+                if select.select([TTY], [], [], 0.05)[0]:
+                    os.read(TTY.fileno(), 1)   # the closing ~
+                top = max(0, top + (body - 2 if seq == b'[6' else 2 - body))
+            continue
+        k = ch.lower()
+        if k in (b'a', b'd'):
+            letter(k)
+        elif k in (b'w', b's'):
+            if time.time() - lastvol >= 0.12:
+                say(volume(5 if k == b'w' else -5), 3)
+                lastvol = time.time()
+        elif k in KEYS:
+            if not act(KEYS[k]):
+                break
+        elif ch.isdigit() and ch != b'0':
+            n = int(ch)
+            ns = names()
+            if n * 10 <= len(ns) and select.select([TTY], [], [], 1)[0]:
+                ch2 = readkey()
+                if ch2.isdigit():
+                    n = n * 10 + int(ch2)
+            if 1 <= n <= len(ns):
+                say(switch(ns[n - 1]))
+except KeyboardInterrupt:
+    pass
+finally:
+    termios.tcsetattr(TTY, termios.TCSADRAIN, OLD)
+    sys.stdout.write("\033[?1006l\033[?1000l\033[?25h\033[?1049l")

@@ -1,0 +1,9 @@
+[Unit]
+Description=Homewave: reconnect trusted Bluetooth speakers
+
+[Service]
+Type=oneshot
+ExecStart=/opt/homewave/bt-reconnect
+
+[Install]
+WantedBy=default.target

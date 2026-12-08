@@ -1,8 +1,0 @@
-[Unit]
-Description=Plex Radio Player: rebuild stations and track lists
-
-[Service]
-Type=oneshot
-ExecStartPre=/usr/bin/python3 /opt/plex-radio-player/radio-years
-ExecStartPre=/usr/bin/python3 /opt/plex-radio-player/radio-stations
-ExecStart=/opt/plex-radio-player/radio-refresh

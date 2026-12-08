@@ -1,0 +1,8 @@
+[Unit]
+Description=Homewave: rebuild stations and track lists
+
+[Service]
+Type=oneshot
+ExecStartPre=/usr/bin/python3 /opt/homewave/radio-years
+ExecStartPre=/usr/bin/python3 /opt/homewave/radio-stations
+ExecStart=/opt/homewave/radio-refresh

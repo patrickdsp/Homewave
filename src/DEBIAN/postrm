@@ -1,7 +1,7 @@
 #!/bin/sh
 set -e
 if [ "$1" = remove ] || [ "$1" = purge ]; then
-  echo "Plex Radio Player is removed. Each user's settings and track lists stay in ~/Plex-Radio;"
+  echo "Homewave is removed. Each user's settings and track lists stay in ~/Homewave;"
   echo "delete that folder to remove them too."
 fi
 exit 0
