@@ -1,0 +1,730 @@
+#!/usr/bin/python3
+"""Build the radio stations from the genres and styles in your Plex music libraries.
+
+  radio-stations            update stations.json, keeping stations you have edited
+  radio-stations --rebuild  regenerate every built-in station, discarding edits
+  radio-stations --dry-run  only show what would change
+
+Stations come from a built-in map of genres and styles (below). A station is only
+created when your libraries have enough tracks for it (min_tracks in config.json).
+Genres and styles the map does not know are matched by keywords, and anything still
+unmatched is listed so you can add it to a station by hand.
+"""
+import json, os, re, sys, urllib.parse, urllib.request
+import xml.etree.ElementTree as ET
+sys.path.insert(0, '/opt/homewave')
+import radiocfg
+
+CFG = radiocfg.CFG
+STATIONS = CFG + '/stations.json'
+GEN = CFG + '/stations-generated.json'
+
+# Station name -> genres, 'style:X' styles, and '-X' / '-style:X' exclusions.
+MAP = {
+ "yacht rock": [
+  "Yacht Rock",
+  "Funk",
+  "Easy Listening",
+  "style:Soft Rock",
+  "style:AM Pop",
+  "style:Blue-Eyed Soul"
+ ],
+ "jazz/blues": [
+  "Jazz",
+  "Bossa Nova",
+  "Blues",
+  "style:Swing",
+  "style:Jazz Instrument",
+  "style:Vocal Jazz",
+  "style:Big Band",
+  "style:Standards",
+  "style:Bop",
+  "style:Piano Jazz",
+  "style:Global Jazz",
+  "style:Saxophone Jazz",
+  "style:Jazz-Rock",
+  "style:Torch Songs",
+  "style:Trumpet Jazz",
+  "style:Hard Bop",
+  "style:Cool",
+  "style:Post-Bop",
+  "style:Latin Jazz",
+  "style:Brazilian Jazz",
+  "style:Electric Jazz",
+  "style:Fusion",
+  "style:Crossover Jazz",
+  "style:West Coast Jazz",
+  "style:Acid Jazz",
+  "style:Early Jazz Vocals",
+  "style:Contemporary Jazz",
+  "style:Mainstream Jazz",
+  "style:Soul Jazz",
+  "style:Jazz-Pop",
+  "style:Progressive Jazz",
+  "style:Jazz-Funk",
+  "style:Modal Music",
+  "style:Avant-Garde Jazz",
+  "style:Free Jazz",
+  "style:Afro-Cuban Jazz",
+  "style:Cuban Jazz",
+  "style:Jazz Blues",
+  "style:Regional Blues",
+  "style:Classic Female Blues",
+  "style:Piano Blues",
+  "style:Modern Electric Blues",
+  "style:Slide Guitar Blues",
+  "style:East Coast Blues",
+  "style:Jump Blues",
+  "style:Traditional Pop",
+  "style:American Popular Song",
+  "style:Tin Pan Alley Pop",
+  "style:Vocal Pop",
+  "-Rock",
+  "-Classic Rock",
+  "-Rock & Roll",
+  "-style:Blues-Rock",
+  "-style:British Blues",
+  "-style:Hard Rock",
+  "-style:Album Rock",
+  "-style:Boogie Rock"
+ ],
+ "classical": [
+  "Classical",
+  "style:Orchestral",
+  "style:Chamber Music",
+  "style:Concerto",
+  "style:Modern Composition",
+  "style:Miscellaneous (Classical)",
+  "style:Classical Crossover",
+  "style:Minimalism",
+  "style:Chants"
+ ],
+ "rock/classic rock": [
+  "Rock",
+  "Classic Rock",
+  "Rock & Roll",
+  "style:Album Rock",
+  "style:Hard Rock",
+  "style:Arena Rock",
+  "style:Blues-Rock",
+  "style:Prog-Rock",
+  "style:Art Rock",
+  "style:Psychedelic/Garage",
+  "style:British Invasion",
+  "style:Glam Rock",
+  "style:Boogie Rock",
+  "style:Acid Rock",
+  "style:Heartland Rock",
+  "style:Southern Rock",
+  "style:Kraut Rock",
+  "style:Space Rock",
+  "style:Pub Rock",
+  "style:Detroit Rock",
+  "style:Garage Rock",
+  "style:Garage Rock Revival",
+  "style:Rockabilly",
+  "style:Early Pop/Rock",
+  "style:Merseybeat",
+  "style:British Psychedelia",
+  "style:Instrumental Rock",
+  "style:Surf",
+  "style:Mod",
+  "style:Jam Bands",
+  "style:Roots Rock",
+  "style:Bar Band",
+  "style:Frat Rock",
+  "style:Aussie Rock",
+  "style:Neo-Prog",
+  "style:Celtic Rock",
+  "style:American Trad Rock",
+  "style:British Trad Rock",
+  "style:Power Pop",
+  "style:British Blues",
+  "-Pop",
+  "-style:Dance-Pop",
+  "-style:Teen Pop",
+  "-style:Euro-Pop",
+  "-style:Bubblegum",
+  "-style:Hi-NRG"
+ ],
+ "metal/industrial": [
+  "Metal",
+  "Industrial",
+  "style:Heavy Metal",
+  "style:Alternative Metal",
+  "style:British Metal",
+  "style:Speed/Thrash Metal",
+  "style:Industrial Metal",
+  "style:Pop-Metal",
+  "style:Funk Metal",
+  "style:Progressive Metal",
+  "style:Hair Metal",
+  "style:New Wave of British Heavy Metal",
+  "style:Nü Metal",
+  "style:Death Metal",
+  "style:Rap-Metal",
+  "style:Industrial",
+  "style:Industrial Dance",
+  "style:Electro-Industrial"
+ ],
+ "electronica": [
+  "style:Electronica",
+  "style:Indie Electronic"
+ ],
+ "soul/funk/disco": [
+  "R&B",
+  "Funk",
+  "Disco",
+  "style:Soul",
+  "style:Motown",
+  "style:Philly Soul",
+  "style:Southern Soul",
+  "style:Deep Soul",
+  "style:Disco",
+  "style:Post-Disco",
+  "style:Funk",
+  "style:Smooth Soul",
+  "style:Quiet Storm",
+  "style:Contemporary R&B",
+  "style:Pop-Soul",
+  "style:Psychedelic Soul",
+  "style:Early R&B",
+  "style:Memphis Soul",
+  "style:Neo-Soul",
+  "style:Retro-Soul",
+  "style:Country Soul",
+  "style:Urban",
+  "style:Alternative R&B",
+  "style:New Jack Swing",
+  "style:Adult Contemporary R&B",
+  "style:Blaxploitation",
+  "style:Neo-Disco"
+ ],
+ "hip-hop": [
+  "Hip-Hop",
+  "Rap",
+  "style:Alternative Rap",
+  "style:East Coast Rap",
+  "style:Hardcore Rap",
+  "style:Left-Field Rap",
+  "style:West Coast Rap",
+  "style:Gangsta Rap",
+  "style:Jazz-Rap",
+  "style:Underground Rap",
+  "style:Political Rap",
+  "style:Pop-Rap",
+  "style:Instrumental Hip-Hop",
+  "style:Old-School Rap",
+  "style:G-Funk",
+  "style:Southern Rap",
+  "style:Midwest Rap",
+  "style:Bay Area Rap",
+  "style:Dirty South",
+  "style:Turntablism",
+  "style:Contemporary Rap",
+  "style:British Rap",
+  "style:Grime",
+  "style:Latin Rap",
+  "style:Golden Age"
+ ],
+ "pop": [
+  "Pop",
+  "style:Dance-Pop",
+  "style:Teen Pop",
+  "style:Euro-Pop",
+  "style:Pop",
+  "style:Baroque Pop",
+  "style:Sunshine Pop",
+  "style:Psychedelic Pop",
+  "style:Bubblegum",
+  "style:Girl Groups",
+  "style:Brill Building Pop",
+  "style:J-Pop",
+  "style:French Pop",
+  "style:Hi-NRG",
+  "-Jazz",
+  "-style:Vocal Jazz",
+  "-style:Traditional Pop",
+  "-style:Standards",
+  "-style:Vocal Pop",
+  "-Rock",
+  "-Classic Rock",
+  "-Rock & Roll",
+  "-Metal",
+  "-Punk",
+  "-Alternative",
+  "-style:Album Rock",
+  "-style:Hard Rock",
+  "-style:Arena Rock",
+  "-style:Heavy Metal",
+  "-style:Prog-Rock",
+  "-style:Psychedelic/Garage"
+ ],
+ "country/folk": [
+  "Country",
+  "Folk",
+  "style:Country-Rock",
+  "style:Folk-Rock",
+  "style:Traditional Country",
+  "style:Progressive Country",
+  "style:Country-Pop",
+  "style:Contemporary Country",
+  "style:Alternative Country-Rock",
+  "style:Contemporary Folk",
+  "style:Nashville Sound/Countrypolitan",
+  "style:Honky Tonk",
+  "style:Country-Folk",
+  "style:Alt-Country",
+  "style:Americana",
+  "style:Bluegrass",
+  "style:Traditional Folk",
+  "style:Progressive Folk",
+  "style:Progressive Bluegrass",
+  "style:Alternative Folk",
+  "style:Folk Revival",
+  "style:Outlaw Country",
+  "style:Bakersfield Sound",
+  "style:New Traditionalist",
+  "style:Political Folk",
+  "style:British Folk",
+  "style:British Folk-Rock",
+  "style:Folk-Pop",
+  "style:Celtic",
+  "style:Irish Folk",
+  "style:Indie Folk",
+  "style:Urban Folk"
+ ],
+ "reggae/ska": [
+  "Reggae",
+  "Ska",
+  "style:Roots Reggae",
+  "style:Dub",
+  "style:Dancehall",
+  "style:Rocksteady",
+  "style:Lovers Rock",
+  "style:Ska",
+  "style:Ska Revival",
+  "style:Political Reggae",
+  "style:Reggae-Pop",
+  "style:DJ/Toasting",
+  "style:Smooth Reggae",
+  "style:Ragga",
+  "style:Contemporary Reggae"
+ ],
+ "jungle/drum & bass": [
+  "Drum & Bass",
+  "style:Jungle/Drum'n'Bass",
+  "style:Experimental Jungle",
+  "style:Dubstep",
+  "style:Drill'n'bass"
+ ],
+ "techno": [
+  "Techno",
+  "style:Techno",
+  "style:Acid Techno",
+  "style:Ambient Techno",
+  "style:Detroit Techno",
+  "style:Dub Techno",
+  "style:Electro-Techno",
+  "style:Experimental Techno",
+  "style:Hardcore Techno",
+  "style:Minimal Techno"
+ ],
+ "house": [
+  "House",
+  "style:House",
+  "style:Acid House",
+  "style:Progressive House",
+  "style:Tech-House",
+  "style:Left-Field House",
+  "style:Microhouse",
+  "style:Jazz-House",
+  "style:Garage",
+  "style:UK Garage"
+ ],
+ "trance": [
+  "Trance",
+  "style:Trance",
+  "style:Progressive Trance",
+  "style:Goa Trance"
+ ],
+ "rave/hardcore": [
+  "Rave",
+  "style:Rave",
+  "style:Hardcore Techno",
+  "style:Breakcore"
+ ],
+ "electro/breaks": [
+  "Breakbeat",
+  "style:Electro",
+  "style:Neo-Electro",
+  "style:Big Beat",
+  "style:Funky Breaks",
+  "style:Ambient Breakbeat"
+ ],
+ "idm/experimental": [
+  "Avant-Garde",
+  "style:IDM",
+  "style:Experimental Electronic",
+  "style:Glitch",
+  "style:Drill'n'bass",
+  "style:Electro-Acoustic",
+  "style:Experimental Ambient",
+  "style:Experimental Electro",
+  "style:Progressive Electronic",
+  "style:Avant-Garde Music"
+ ],
+ "chill/ambient": [
+  "Ambient",
+  "Chill Out",
+  "Downtempo",
+  "New Age",
+  "style:Ambient",
+  "style:Ambient Dub",
+  "style:Ambient House",
+  "style:Trip-Hop",
+  "style:Downtempo",
+  "style:Downbeat",
+  "style:Ambient Pop",
+  "style:Experimental Ambient",
+  "style:Minimalism",
+  "style:Obscuro",
+  "style:Contemporary Instrumental",
+  "style:Dark Ambient",
+  "-Techno",
+  "-style:Techno",
+  "-style:Ambient Techno",
+  "-style:Experimental Techno",
+  "-style:Minimal Techno",
+  "-style:Acid Techno",
+  "-style:Detroit Techno",
+  "-style:Electro-Techno",
+  "-style:Hardcore Techno",
+  "-style:Dub Techno",
+  "-Breakbeat",
+  "-style:Big Beat",
+  "-style:Club/Dance",
+  "-style:Funky Breaks",
+  "-style:House",
+  "-style:Rave",
+  "-Dance",
+  "-Drum & Bass",
+  "-Trance",
+  "-Rave",
+  "-style:Dance-Pop",
+  "-style:Euro-Dance",
+  "-style:Hi-NRG",
+  "-style:Trance",
+  "-style:Jungle/Drum'n'Bass",
+  "-style:Electro",
+  "-style:Acid House",
+  "-style:Tech-House",
+  "-style:Breakcore"
+ ],
+ "synthpop/new wave": [
+  "Synthpop",
+  "style:Synth Pop",
+  "style:New Wave",
+  "style:New Romantic",
+  "style:Sophisti-Pop",
+  "style:Newbeat"
+ ],
+ "punk/post-punk": [
+  "Punk",
+  "style:Punk/New Wave",
+  "style:Post-Punk",
+  "style:Punk",
+  "style:British Punk",
+  "style:American Punk",
+  "style:Proto-Punk",
+  "style:Hardcore Punk",
+  "style:New York Punk",
+  "style:Goth Rock",
+  "style:New Wave/Post-Punk Revival",
+  "style:Pop Punk",
+  "style:Punk Revival",
+  "style:L.A. Punk",
+  "style:Garage Punk",
+  "style:Ska-Punk",
+  "style:Post-Hardcore",
+  "style:Punk Blues",
+  "style:Mod Revival"
+ ],
+ "alternative/indie": [
+  "Alternative",
+  "style:Indie Rock",
+  "style:College Rock",
+  "style:Britpop",
+  "style:Dream Pop",
+  "style:Shoegaze",
+  "style:Indie Pop",
+  "style:Noise Pop",
+  "style:Jangle Pop",
+  "style:Madchester",
+  "style:Post-Rock",
+  "style:Neo-Psychedelia",
+  "style:Lo-Fi",
+  "style:Chamber Pop",
+  "style:C-86",
+  "style:Twee Pop",
+  "style:Math Rock",
+  "style:Noise-Rock",
+  "style:Grunge",
+  "style:Post-Grunge",
+  "style:Alternative Singer/Songwriter",
+  "style:Experimental Rock"
+ ],
+ "world": [
+  "World Music",
+  "International",
+  "style:African Traditions",
+  "style:Afro-Pop",
+  "style:West African",
+  "style:Worldbeat",
+  "style:Ethnic Fusion",
+  "style:South/Eastern European Traditions",
+  "style:Bulgarian",
+  "style:Bulgarian Folk",
+  "style:Southern African",
+  "style:African Folk"
+ ],
+ "soundtracks": [
+  "Stage & Screen",
+  "style:Soundtracks",
+  "style:Original Score",
+  "style:Film Music",
+  "style:Film Score",
+  "style:TV Soundtracks"
+ ],
+ "brazilian/latin": [
+  "Samba",
+  "MPB",
+  "Bossa Nova",
+  "Salsa",
+  "Latin",
+  "style:Brazilian Traditions",
+  "style:Brazilian Pop",
+  "style:Tropicalia",
+  "style:Latin Pop",
+  "style:Cuban Traditions",
+  "style:Brazilian Jazz",
+  "style:MPB",
+  "style:Samba",
+  "style:Bossa Nova",
+  "style:Latin Folk",
+  "style:Afro-Brazilian",
+  "style:Salsa",
+  "style:Latin Jazz"
+ ],
+ "dance": [
+  "Dance",
+  "style:Dance-Pop",
+  "style:Euro-Dance",
+  "style:Hi-NRG",
+  "-Techno",
+  "-House",
+  "-Trance",
+  "-style:Techno",
+  "-style:Minimal Techno",
+  "-style:Detroit Techno",
+  "-style:Acid Techno",
+  "-style:Hardcore Techno",
+  "-style:House",
+  "-style:Tech-House",
+  "-style:Progressive House",
+  "-style:Trance",
+  "-style:Progressive Trance"
+ ]
+}
+
+# Keyword fallback for genres and styles the map above does not list.
+# Checked in order; the first match wins.
+KEYWORDS = [
+    ('jungle/drum & bass', r"drum ?(n|&|and|'n') ?bass|jungle|dubstep"),
+    ('techno', r'techno'),
+    ('house', r'house|\bgarage\b'),
+    ('trance', r'trance'),
+    ('rave/hardcore', r'\brave\b|gabber|happy hardcore|breakcore'),
+    ('electro/breaks', r'\belectro\b|breakbeat|\bbreaks\b|big beat'),
+    ('idm/experimental', r'\bidm\b|glitch|experimental|avant'),
+    ('chill/ambient', r'ambient|chill|downtempo|trip.?hop|new age|lounge'),
+    ('jazz/blues', r'jazz|blues|swing|\bbop\b|big band'),
+    ('classical', r'classical|orchestr|opera|baroque|chamber|symphon|choral|concert'),
+    ('metal/industrial', r'metal|industrial|grindcore'),
+    ('punk/post-punk', r'punk|goth'),
+    ('hip-hop', r'hip.?hop|\brap\b|grime|\btrap\b'),
+    ('reggae/ska', r'reggae|\bska\b|\bdub\b|dancehall|rocksteady'),
+    ('brazilian/latin', r'latin|brazil|samba|bossa|salsa|\bmpb\b|tango|cumbia|reggaeton'),
+    ('soul/funk/disco', r'soul|funk|disco|r&b|rhythm (and|&) blues'),
+    ('country/folk', r'country|folk|bluegrass|americana|celtic'),
+    ('soundtracks', r'soundtrack|score|stage|screen|\bfilm\b|musical'),
+    ('synthpop/new wave', r'synth|new wave|new romantic'),
+    ('alternative/indie', r'indie|alternative|shoegaze|grunge|post.rock'),
+    ('rock/classic rock', r'rock'),
+    ('dance', r'\bdance\b|club'),
+    ('pop', r'\bpop\b'),
+    ('electronica', r'electronic'),
+    ('world', r'world|african|international|ethnic|asian|middle east'),
+]
+
+SPECIAL = {'_year': ['year'], '_artist': ['artist'], '_album': ['album'], '_label': ['label'],
+           '_playlist': ['list'], '_genre': ['genre'], '_style': ['style'], '_mood': ['mood']}
+
+
+def get(url):
+    sep = '&' if '?' in url else '?'
+    return ET.parse(urllib.request.urlopen(f"{url}{sep}X-Plex-Token={radiocfg.token()}", timeout=60)).getroot()
+
+
+def total(base, flt):
+    r = get(f"{base}/all?type=10&{flt}&X-Plex-Container-Start=0&X-Plex-Container-Size=0")
+    return int(r.get('totalSize') or r.get('size') or 0)
+
+
+def scan():
+    """Track counts per genre and per style across the music libraries."""
+    genres, styles = {}, {}
+    for l in radiocfg.music():
+        base = radiocfg.section_url(l)
+        try:
+            gd = [(d.get('title'), d.get('key')) for d in get(base + '/genre').iter('Directory')]
+            sd = [(d.get('title'), d.get('key')) for d in get(base + '/style').iter('Directory')]
+        except Exception as e:
+            print(f"  {l['title']}: could not read tags ({type(e).__name__})")
+            continue
+        print(f"  {l['title']}: {len(gd)} genres, {len(sd)} styles", flush=True)
+        for t, k in gd:
+            n = max(total(base, f"track.genre={k}"), total(base, f"album.genre={k}"))
+            genres[t] = genres.get(t, 0) + n
+        for t, k in sd:
+            styles[t] = styles.get(t, 0) + total(base, f"album.style={k}")
+    return genres, styles
+
+
+def entry_name(e):
+    return e[1:] if e.startswith('-') else e
+
+
+def build(genres, styles, minimum):
+    have = {**genres, **{'style:' + k: v for k, v in styles.items()}}
+    out, used = {}, set()
+    for name, spec in MAP.items():
+        pos = [e for e in spec if not e.startswith('-') and e in have]
+        neg = [e for e in spec if e.startswith('-')]
+        out[name] = pos + neg
+        used.update(pos)
+        used.update(entry_name(e) for e in neg)
+    unmatched = []
+    for tag in sorted(have, key=lambda t: -have[t]):
+        if tag in used:
+            continue
+        plain = tag[6:] if tag.startswith('style:') else tag
+        st = next((s for s, rx in KEYWORDS if re.search(rx, plain, re.I)), None)
+        if st and st in out and '-' + tag not in out[st]:
+            negs = [e for e in out[st] if e.startswith('-')]
+            out[st] = [e for e in out[st] if not e.startswith('-')] + [tag] + negs
+        else:
+            unmatched.append((tag, have[tag]))
+    keep = {}
+    for name, spec in out.items():
+        n = sum(have.get(e, 0) for e in spec if not e.startswith('-'))
+        if n >= minimum:
+            keep[name] = spec
+    return keep, unmatched
+
+
+def decades(minimum):
+    try:
+        yr = json.load(open(CFG + '/years.json'))
+    except (OSError, ValueError):
+        return {}
+    count = {}
+    for _, y in yr.values():
+        if y:
+            d = max(1940, y // 10 * 10)
+            count[d] = count.get(d, 0) + 1
+    out = {}
+    for d in sorted(count):
+        if count[d] >= minimum:
+            lo = 0 if d == 1940 else d
+            out[f"{d}s"] = [f"years:{lo}-{d + 9}"]
+    return out
+
+
+def main():
+    rebuild = '--rebuild' in sys.argv
+    dry = '--dry-run' in sys.argv
+    minimum = int(radiocfg.C.get('min_tracks', 30))
+    print('Reading genres and styles from Plex...', flush=True)
+    genres, styles = scan()
+    if genres or styles:
+        json.dump({'genre': genres, 'style': styles}, open(CFG + '/tag-totals.json.tmp', 'w'), ensure_ascii=False)
+        os.replace(CFG + '/tag-totals.json.tmp', CFG + '/tag-totals.json')
+    gen, unmatched = build(genres, styles, minimum)
+    gen.update(decades(minimum))
+    if radiocfg.music():
+        gen['all music'] = ['*']
+    fav = radiocfg.C.get('favourites')
+    if fav:
+        gen['favourites'] = ['playlist:' + str(fav)]
+    for l in radiocfg.listen():
+        gen[radiocfg.listen_station(l)] = ['book']
+    gen.update(SPECIAL)
+    try:
+        cur = json.load(open(STATIONS))
+    except (OSError, ValueError):
+        cur = {}
+    try:
+        prev = json.load(open(GEN))
+    except (OSError, ValueError):
+        prev = {}
+    new, added, updated, kept, dropped = {}, [], [], [], []
+    for name, spec in cur.items():
+        if name in gen:
+            if rebuild or name in SPECIAL or (name in prev and prev[name] == spec):
+                if spec != gen[name]:
+                    updated.append(name)
+                new[name] = gen[name]
+            else:
+                new[name] = spec
+                if spec != gen[name]:
+                    kept.append(name)
+        elif name in prev and prev[name] == spec and not name.startswith('_') or (rebuild and name in prev):
+            dropped.append(name)
+        else:
+            new[name] = spec
+    for name, spec in gen.items():
+        if name in prev and name not in cur and not rebuild and not name.startswith('_'):
+            continue  # you deleted this station: leave it out
+        if name not in new and name not in dropped:
+            new[name] = spec
+            added.append(name)
+    real = lambda xs: [x for x in xs if not x.startswith('_')]
+    print(f"\n{len(real(new))} stations")
+    if real(added):
+        print('  Added:   ' + ', '.join(real(added)))
+    if real(updated):
+        print('  Updated: ' + ', '.join(real(updated)))
+    if real(kept):
+        print('  Kept your edits: ' + ', '.join(real(kept)))
+    if real(dropped):
+        print('  Removed (no longer enough tracks): ' + ', '.join(real(dropped)))
+    inuse = {e for spec in new.values() for e in spec}
+    unmatched = [(t, n) for t, n in unmatched if t not in inuse]
+    if unmatched:
+        big = [f"{t} ({n})" for t, n in unmatched if n >= minimum]
+        if big:
+            print('\nGenres and styles not in any station (track count):')
+            print('  ' + ', '.join(big))
+            print('  To include one, tap the pencil on a station in the player page (or + New station).')
+    if dry:
+        print('\nDry run: nothing saved.')
+        return
+    json.dump(new, open(STATIONS + '.tmp', 'w'), indent=1, ensure_ascii=False)
+    os.replace(STATIONS + '.tmp', STATIONS)
+    json.dump({k: v for k, v in gen.items()}, open(GEN + '.tmp', 'w'), indent=1, ensure_ascii=False)
+    os.replace(GEN + '.tmp', GEN)
+
+
+if __name__ == '__main__':
+    main()

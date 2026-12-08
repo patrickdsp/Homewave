@@ -1,23 +1,44 @@
 #!/bin/sh
 set -e
 if [ "$1" = configure ]; then
-  # an update: restart the web page, terminal page and speaker watcher for users who set the radio up
-  # (playback itself picks up the new version the next time it starts)
-  for u in $(loginctl list-users --no-legend 2>/dev/null | awk '{print $2}'); do
-    if systemctl --user -M "$u@" is-enabled --quiet plex-radio-gui 2>/dev/null; then
-      h=$(getent passwd "$u" | cut -d: -f6)
-      if [ -n "$h" ] && [ -d "$h/Plex-Radio" ]; then
-        install -o "$u" -g "$(id -gn "$u")" -m 644 /usr/share/doc/plex-radio-player/README.md "$h/Plex-Radio/README.md" 2>/dev/null || true
+  # Moving over from Plex Radio Player (the old name): it is removed when Homewave is installed,
+  # but its two renamed settings files stay behind; Homewave has its own copies.
+  if ! dpkg-query -W -f='${Status}' plex-radio-player 2>/dev/null | grep -q 'ok installed'; then
+    rm -f /etc/pipewire/pipewire.conf.d/20-plex-radio-airplay.conf \
+          /etc/wireplumber/bluetooth.lua.d/90-plex-radio-no-seat.lua
+  fi
+  getent passwd | while IFS=: read -r u _ uid _ _ h _; do
+    [ "$uid" -ge 1000 ] 2>/dev/null && [ -d "$h" ] || continue
+    moved=
+    if [ -d "$h/Plex-Radio" ] && [ ! -e "$h/Homewave" ]; then
+      mv "$h/Plex-Radio" "$h/Homewave"
+      rm -f "$h/.config/systemd/user/plex-radio-schedule.timer"
+      echo "Moved $u's settings from ~/Plex-Radio to ~/Homewave."
+      moved=1
+    fi
+    [ -f "$h/Homewave/config.json" ] || continue
+    install -o "$u" -g "$(id -gn "$u")" -m 644 /usr/share/doc/homewave/README.md "$h/Homewave/README.md" 2>/dev/null || true
+    if [ -n "$moved" ]; then
+      # turn this user's radio back on under the new names
+      if [ -S "/run/user/$uid/bus" ]; then
+        runuser -u "$u" -- env HOME="$h" XDG_RUNTIME_DIR="/run/user/$uid" \
+          DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" /usr/bin/python3 /opt/homewave/radio-setup migrate \
+          || echo "Homewave: could not turn the radio on for $u; run homewave-setup as $u."
+      else
+        echo "Homewave: $u is not logged in; run homewave-setup once as $u to turn the radio on."
       fi
+    elif systemctl --user -M "$u@" is-enabled --quiet homewave-gui 2>/dev/null; then
+      # an update: restart the web page, terminal page and speaker watcher
+      # (playback itself picks up the new version the next time it starts)
       systemctl --user -M "$u@" daemon-reload 2>/dev/null || true
-      systemctl --user -M "$u@" try-restart plex-radio-gui plex-radio-web plex-radio-bt-watch 2>/dev/null || true
-      echo "Restarted Plex Radio Player for $u."
+      systemctl --user -M "$u@" try-restart homewave-gui homewave-web homewave-bt-watch 2>/dev/null || true
+      echo "Restarted Homewave for $u."
     fi
   done
-  if [ -z "$2" ]; then
+  if [ -z "$2" ] && ! getent passwd | cut -d: -f6 | while read -r h; do [ -f "$h/Homewave/config.json" ] && echo y; done | grep -q y; then
     echo
-    echo "Plex Radio Player is installed. Now run, as the user who should run the radio (not with sudo):"
-    echo "    plex-radio-setup"
+    echo "Homewave is installed. Now run, as the user who should run the radio (not with sudo):"
+    echo "    homewave-setup"
     echo
   fi
 fi

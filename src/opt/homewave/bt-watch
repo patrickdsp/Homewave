@@ -1,0 +1,23 @@
+#!/bin/bash
+FLAG="$HOME/Homewave/bt-off"
+prev=""
+n=0
+while true; do
+  # Bluetooth: connected; AirPlay: found on the network; browser: always
+  if "/opt/homewave/radio-speaker" --up; then now=up; else now=down; fi
+  if [ "$now" = down ]; then
+    [ -z "$since" ] && since=$(date +%s)
+    if [ $(( $(date +%s) - since )) -ge 10 ]; then
+      "/opt/homewave/radio-save"; systemctl --user stop homewave
+    fi
+  else
+    since=""
+    if [ "$prev" = down ] && [ ! -e "$FLAG" ]; then
+      systemctl --user start homewave
+    fi
+    [ $((n % 5)) = 0 ] && systemctl --user is-active --quiet homewave && "/opt/homewave/radio-save"
+  fi
+  prev=$now
+  n=$((n + 1))
+  sleep 3
+done

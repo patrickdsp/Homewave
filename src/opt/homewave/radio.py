@@ -1,0 +1,537 @@
+import glob, json, math, os, random, re, socket, struct, subprocess, sys, threading, time, urllib.parse, urllib.request
+import xml.etree.ElementTree as ET
+
+SOCK = '/tmp/radio-mpv.sock'
+MAC = subprocess.run(['/opt/homewave/radio-speaker'], capture_output=True, text=True).stdout.strip()
+
+def sink_for(mac):
+    if mac.startswith('airplay:'):
+        sys.path.insert(0, '/opt/homewave')
+        import radiocfg
+        return radiocfg.airplay_sink(mac[8:])
+    a, b = mac.replace(':', '_').lower(), mac.lower()
+    out = subprocess.run(['pactl', 'list', 'short', 'sinks'], capture_output=True, text=True).stdout
+    for line in out.splitlines():
+        parts = line.split('\t')
+        n = parts[1] if len(parts) > 1 else ''
+        if n.startswith('bluez_output') and (a in n.lower() or b in n.lower()):
+            return n
+    return None
+
+def web_sink(create=True):
+    out = subprocess.run(['pactl', 'list', 'short', 'sinks'], capture_output=True, text=True).stdout
+    if '\tradio_web\t' not in out and create:
+        try:
+            rate = int(open(os.path.expanduser('~/Homewave/web-rate')).read())
+        except (OSError, ValueError):
+            rate = 44100
+        subprocess.run(['pactl', 'load-module', 'module-null-sink', 'sink_name=radio_web', 'rate=' + str(rate), 'channels=2', 'sink_properties=device.description=Radio-Browser'], capture_output=True)
+    return 'radio_web'
+
+SINK = None
+if (MAC == 'web' or os.path.exists(os.path.expanduser('~/Homewave/listen'))) and not os.environ.get('RADIO_WARM'):
+    SINK = 'pulse/' + web_sink()
+for _ in range(0 if os.environ.get('RADIO_WARM') or SINK else 20):
+    n = sink_for(MAC)
+    if n:
+        SINK = 'pulse/' + n
+        break
+    time.sleep(1)
+if not SINK and not os.environ.get('RADIO_WARM'):
+    sys.exit("speaker output not found for " + MAC)
+KEYS = {163: ["playlist-next"], 165: ["playlist-prev"], 200: ["cycle", "pause"], 201: ["cycle", "pause"]}
+CFG = os.path.expanduser('~/Homewave')
+sys.path.insert(0, '/opt/homewave')
+import radiocfg
+PLEX = radiocfg.plex()
+SECTIONS = [(radiocfg.section_url(l), tuple(l.get('paths', []))) for l in radiocfg.music()]
+BASE = SECTIONS[0][0] if SECTIONS else PLEX + '/library/sections/0'
+
+tok = open(CFG + '/token').read().strip()
+stations = json.load(open(CFG + '/stations.json'))
+name = os.environ.get('RADIO_STATION') or open(CFG + '/station').read().strip()
+if name not in stations:
+    sys.exit("unknown station: " + name)
+
+def get(path, base=BASE):
+    sep = '&' if '?' in path else '?'
+    return ET.parse(urllib.request.urlopen(f"{base}{path}{sep}X-Plex-Token={tok}")).getroot()
+
+def sections():
+    return [b for b, _ in SECTIONS]
+
+def join(roots):
+    out = None
+    for r in roots:
+        if out is None:
+            out = r
+        else:
+            out.extend(list(r))
+    return out
+
+def get_all(path, page=1000, base=BASE):
+    out, start = None, 0
+    while True:
+        r = get(f"{path}&X-Plex-Container-Start={start}&X-Plex-Container-Size={page}", base)
+        n = int(r.get('size') or 0)
+        if out is None:
+            out = r
+        else:
+            out.extend(list(r))
+        if n < page:
+            return out
+        start += page
+
+def chosen(fn, msg):
+    try:
+        return open(CFG + '/' + fn).read().strip()
+    except OSError:
+        sys.exit(msg)
+
+spec = stations[name]
+genremode = spec == ['genre']
+if genremode:
+    spec = [chosen('genre', "no genre selected")]
+if spec == ['year']:
+    _y = chosen('year', "no year selected")
+    spec = ['years:' + _y + '-' + _y]
+stylemode = spec == ['style']
+moodmode = spec == ['mood']
+tagname = chosen('style', "no style selected") if stylemode else chosen('mood', "no mood selected") if moodmode else None
+ordered = len(spec) == 1 and spec[0].startswith('ordered:')
+listmode = spec == ['list']
+_lst = None
+if listmode:
+    try:
+        _lst = json.load(open(CFG + '/list.json'))
+    except (OSError, ValueError):
+        sys.exit("no list")
+    ordered = True
+labelmode = spec == ['label']
+lab = chosen('label', "no label selected") if labelmode else None
+artistmode = spec == ['artist']
+ak = chosen('artist', "no artist selected") if artistmode else None
+albummode = spec == ['album']
+alk = chosen('album', "no album selected") if albummode else None
+if albummode:
+    ordered = True
+bookmode = spec == ['book']
+bk = None
+if bookmode:
+    try:
+        bk = open(CFG + '/book').read().strip()
+    except OSError:
+        rs = sorted(glob.glob(CFG + '/resume-book-*.json'), key=os.path.getmtime)
+        if rs:
+            bk = rs[-1].rsplit('resume-book-', 1)[1][:-5]
+        else:
+            sys.exit("nothing selected")
+        open(CFG + '/book', 'w').write(bk)
+    ordered = True
+os.makedirs(CFG + '/cache', exist_ok=True)
+cache = CFG + '/cache/' + re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-') + '.json'
+ttl = 86400
+cached = None
+try:
+    if not os.environ.get('RADIO_FORCE') and time.time() - os.path.getmtime(cache) < ttl:
+        cached = json.load(open(cache))
+except (OSError, ValueError):
+    cached = None
+if cached and 'rk' not in cached:
+    cached = None
+if bookmode or artistmode or albummode or labelmode or genremode or stylemode or moodmode:
+    cached = None
+if listmode:
+    cached = _lst
+def excluded(xg, xs):
+    """ratingKeys of tracks in these genres (xg) or styles (xs)."""
+    ex = set()
+    for b in sections():
+        try:
+            gkeys = {d.get('title'): d.get('key') for d in get('/genre', b).iter('Directory')}
+            ids = ','.join(gkeys[g] for g in xg if g in gkeys)
+            if ids:
+                for f in ('track.genre', 'album.genre'):
+                    ex.update(t.get('ratingKey') for t in get_all(f"/all?type=10&{f}={ids}", base=b).iter('Track'))
+            skeys = {d.get('title'): d.get('key') for d in get('/style', b).iter('Directory')}
+            ids = ','.join(skeys[x] for x in xs if x in skeys)
+            if ids:
+                ex.update(t.get('ratingKey') for t in get_all(f"/all?type=10&album.style={ids}", base=b).iter('Track'))
+        except OSError:
+            pass
+    return ex
+
+
+# a decade-style station: only a year range, optionally with exclusions
+if spec and isinstance(spec, list) and any(x.startswith('years:') for x in spec) and all(x.startswith(('years:', '-')) for x in spec):
+    lo, hi = (int(x) for x in next(x for x in spec if x.startswith('years:'))[6:].split('-'))
+    yr = json.load(open(CFG + '/years.json'))
+    am = json.load(open(CFG + '/cache/all-music.json'))
+    fs = [x for x in am['files'] if x in yr and yr[x][1] is not None and lo <= yr[x][1] <= hi]
+    _xg = [g[1:] for g in spec if g.startswith('-') and not g.startswith('-style:')]
+    _xs = [g[7:] for g in spec if g.startswith('-style:')]
+    if _xg or _xs:
+        _ex = excluded(_xg, _xs)
+        fs = [x for x in fs if am['rk'].get(x) not in _ex]
+    cached = {'files': fs, 'titles': {x: am['titles'][x] for x in fs if x in am['titles']}, 'rk': {x: am['rk'][x] for x in fs if x in am['rk']}}
+if cached:
+    root = None
+elif stylemode or moodmode:
+    kind = 'style' if stylemode else 'mood'
+    found = []
+    for b in sections():
+        try:
+            tk = next((d.get('key') for d in get('/' + kind, b).iter('Directory') if d.get('title') == tagname), None)
+            if tk:
+                found.append(get_all(f"/all?type=10&{'album.style' if stylemode else 'track.mood'}={tk}", base=b))
+        except OSError:
+            if b == BASE:
+                raise
+    if not found:
+        sys.exit(f"{kind} not found in Plex: {tagname}")
+    root = join(found)
+elif labelmode:
+    root = get_all(f"/all?type=10&album.studio={urllib.parse.quote(lab)}")
+elif albummode:
+    root = ET.parse(urllib.request.urlopen(f"{PLEX}/library/metadata/{alk}/children?X-Plex-Token={tok}")).getroot()
+elif artistmode:
+    root = ET.parse(urllib.request.urlopen(f"{PLEX}/library/metadata/{ak}/allLeaves?X-Plex-Token={tok}")).getroot()
+elif bookmode:
+    root = ET.parse(urllib.request.urlopen(f"{PLEX}/library/metadata/{bk}/children?X-Plex-Token={tok}")).getroot()
+elif spec and all(x.startswith('decade:') for x in spec):
+    root = None
+    for x in spec:
+        r = get_all(f"/all?type=10&album.decade={int(x[7:])}")
+        if root is None:
+            root = r
+        else:
+            root.extend(list(r))
+elif spec == ['*']:
+    parts = []
+    for b in sections():
+        try:
+            parts.append(get_all("/all?type=10", base=b))
+        except OSError:
+            if b == BASE:
+                raise
+    root = join(parts)
+elif len(spec) == 1 and spec[0].startswith(('playlist:', 'ordered:')):
+    root = ET.parse(urllib.request.urlopen(f"{PLEX}/playlists/{spec[0].split(':', 1)[1]}/items?X-Plex-Token={tok}")).getroot()
+else:
+    found, seen = [], set()
+    genres = [g for g in spec if not g.startswith(('style:', '-', 'years:'))]
+    xg = [g[1:] for g in spec if g.startswith('-') and not g.startswith('-style:')]
+    xs = [g[7:] for g in spec if g.startswith('-style:')]
+    styles = [g[6:] for g in spec if g.startswith('style:')]
+    for b in sections():
+        try:
+            keys = {d.get('title'): d.get('key') for d in get('/genre', b).iter('Directory')}
+            have = [g for g in genres if g in keys]
+            if have:
+                ids = ','.join(keys[g] for g in have)
+                found.append(get(f"/all?type=10&track.genre={ids}", b))
+                ar = get(f"/all?type=10&album.genre={ids}", b)
+                for t in list(ar):
+                    if t.find('Genre') is not None:
+                        ar.remove(t)
+                found.append(ar)
+                seen.update(have)
+            if styles:
+                skeys = {d.get('title'): d.get('key') for d in get('/style', b).iter('Directory')}
+                shave = [x for x in styles if x in skeys]
+                if shave:
+                    found.append(get_all(f"/all?type=10&album.style={','.join(skeys[x] for x in shave)}", base=b))
+                    seen.update('style:' + x for x in shave)
+        except OSError:
+            if b == BASE:
+                raise
+    if xg or xs:
+        ex = excluded(xg, xs)
+        for r in found:
+            for t in list(r):
+                if t.get('ratingKey') in ex:
+                    r.remove(t)
+    missing = [g for g in spec if g not in seen and not g.startswith(('style:', '-', 'years:'))]
+    if missing:
+        print("genres not in Plex (skipped): " + ", ".join(missing), flush=True)
+    if not found:
+        sys.exit("no tracks for this station")
+    root = join(found)
+if root is None:
+    files = list(cached['files'])
+else:
+    files = list(dict.fromkeys(p.get('file') for p in root.iter('Part') if p.get('file')))
+    if spec == ['*'] or spec[0].startswith('decade:') or artistmode or labelmode:
+        files = [f for f in files if f.startswith(radiocfg.music_paths())]
+    _yf = [x for x in spec if x.startswith('years:')] if spec and not listmode else []
+    if _yf:
+        # a genre station limited to a range of years (years read from file tags)
+        lo, hi = (int(x) for x in _yf[0][6:].split('-'))
+        try:
+            yr = json.load(open(CFG + '/years.json'))
+            files = [f for f in files if f in yr and yr[f][1] is not None and lo <= yr[f][1] <= hi]
+        except (OSError, ValueError):
+            print("years.json missing: year range ignored", flush=True)
+_am = None
+if artistmode:
+    nm = None
+    try:
+        nm = open(CFG + '/artist-name').read().strip().lower()
+        _am = json.load(open(CFG + '/cache/all-music.json'))
+    except (OSError, ValueError):
+        _am = None
+    if nm and _am:
+        have = set(files)
+        ends = tuple(nm + x for x in (' feat', ' ft', ' &', ' and ', ', ', ' x ', ' vs', ' with '))
+        for x, t in _am['titles'].items():
+            a = t.split(' - ', 1)[0].lower()
+            if x not in have and (a == nm or a.startswith(ends)):
+                files.append(x)
+                have.add(x)
+if ordered and root is not None:
+    def _ok(t):
+        try:
+            return ((t.get('grandparentTitle') or '').lower(), (t.get('parentTitle') or '').lower(), int(t.get('parentIndex') or 0), int(t.get('index') or 0))
+        except ValueError:
+            return ('', '', 0, 0)
+    files = [p.get('file') for t in sorted(root.iter('Track'), key=_ok) for p in t.iter('Part') if p.get('file')]
+print("station", name, "-", len(files), "tracks", flush=True)
+if (stylemode or moodmode) and not files:
+    sys.exit("no tracks for " + tagname)
+if not ordered:
+    random.shuffle(files)
+
+resume = None
+book = cache[:-5].replace('/cache/', '/resume-') + '.json'
+if bookmode:
+    book = CFG + '/resume-book-' + bk + '.json'
+try:
+    pb = bookmode or (len(spec) == 1 and spec[0].startswith('ordered:'))
+    r = json.load(open(book if pb else CFG + '/resume.json'))
+    if r.get('path') in files and (pb or (r.get('station') == name and time.time() - r.get('ts', 0) < 43200)):
+        resume = r
+except (OSError, ValueError):
+    pass
+if resume:
+    if ordered:
+        i = files.index(resume['path'])
+        files = files[i:] + files[:i]
+    else:
+        files.remove(resume['path'])
+        files.insert(0, resume['path'])
+    print("resuming", resume['path'], "at", int(resume['pos']), "s", flush=True)
+titles = {}
+rk_cache = {}
+if root is None:
+    titles = cached['titles']
+    rk_cache = cached['rk']
+else:
+    for t in root.iter('Track'):
+        a = t.get('originalTitle') or t.get('grandparentTitle') or ''
+        for p in t.iter('Part'):
+            if p.get('file'):
+                titles[p.get('file')] = (a + ' - ' if a else '') + (t.get('title') or '')
+                rk_cache[p.get('file')] = t.get('ratingKey')
+    json.dump({'files': files, 'titles': titles, 'rk': rk_cache}, open(cache + '.tmp', 'w'))
+    os.replace(cache + '.tmp', cache)
+if _am:
+    for x in files:
+        if x not in titles and x in _am['titles']:
+            titles[x] = _am['titles'][x]
+        if x not in rk_cache and x in _am['rk']:
+            rk_cache[x] = _am['rk'][x]
+if os.environ.get('RADIO_WARM'):
+    sys.exit(0)
+if bookmode:
+    open('/tmp/radio-book', 'w').write(bk)
+else:
+    try:
+        os.remove('/tmp/radio-book')
+    except OSError:
+        pass
+json.dump(titles, open('/tmp/radio-names.json', 'w'))
+json.dump(rk_cache, open('/tmp/radio-rk.json', 'w'))
+open('/tmp/radio.m3u', 'w').write('\n'.join(files))
+
+def ask(cmd):
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(3)
+    s.connect(SOCK)
+    s.sendall((json.dumps({"command": cmd, "request_id": 9}) + "\n").encode())
+    buf = b''
+    try:
+        while True:
+            chunk = s.recv(65536)
+            if not chunk:
+                return None
+            buf += chunk
+            for line in buf.split(b'\n'):
+                try:
+                    d = json.loads(line)
+                except ValueError:
+                    continue
+                if d.get('request_id') == 9:
+                    return d
+    finally:
+        s.close()
+
+def send(cmd):
+    print("send", cmd, flush=True)
+    try:
+        ask(cmd)
+    except OSError:
+        pass
+
+def resume_seek():
+    for _ in range(30):
+        time.sleep(1)
+        try:
+            d = ask(["get_property", "path"])
+            if d and d.get('data') == resume['path']:
+                ask(["seek", resume['pos'], "absolute"])
+                return
+        except OSError:
+            pass
+
+_name = []
+def dev_name():
+    if not _name:
+        r = subprocess.run(['bluetoothctl', 'info', MAC], capture_output=True, text=True)
+        for l in r.stdout.splitlines():
+            if l.strip().startswith('Name:'):
+                _name.append(l.split(':', 1)[1].strip())
+                break
+    return _name[0] if _name else ''
+
+def match_input(p):
+    n = dev_name()
+    try:
+        return bool(n) and open(p).read().strip() == n + ' (AVRCP)'
+    except OSError:
+        return False
+
+def find():
+    for p in glob.glob('/sys/class/input/event*/device/name'):
+        try:
+            if match_input(p):
+                return '/dev/input/' + p.split('/')[4]
+        except OSError:
+            pass
+
+def listen():
+    fmt = 'llHHi'
+    size = struct.calcsize(fmt)
+    while True:
+        dev = find()
+        if dev:
+            try:
+                with open(dev, 'rb') as f:
+                    while True:
+                        data = f.read(size)
+                        if len(data) < size:
+                            break
+                        _, _, t, c, v = struct.unpack(fmt, data)
+                        if t == 1 and v == 1 and c in KEYS:
+                            send(KEYS[c])
+            except OSError:
+                pass
+        time.sleep(5)
+
+PREAMP = 0.0
+
+def gain_for(path):
+    k = rk_cache.get(path)
+    if not k:
+        try:
+            k = json.load(open('/tmp/radio-rk.json')).get(path)
+        except (OSError, ValueError):
+            k = None
+    if not k:
+        return 0.0
+    try:
+        r = ET.parse(urllib.request.urlopen(f"{PLEX}/library/metadata/{k}?X-Plex-Token={tok}", timeout=3)).getroot()
+    except Exception:
+        return 0.0
+    for s in r.iter('Stream'):
+        if s.get('streamType') == '2' and s.get('gain'):
+            g = float(s.get('gain')) + PREAMP
+            pk = float(s.get('peak') or 0)
+            if pk > 0:
+                g = min(g, -20 * math.log10(pk))
+            return g
+    return 0.0
+
+_gains = {}
+def gain_cached(path):
+    if path not in _gains:
+        _gains[path] = gain_for(path)
+    return _gains[path]
+
+def prefetch(path):
+    try:
+        i = files.index(path)
+    except ValueError:
+        return
+    for j in (i + 1, i - 1):
+        gain_cached(files[j % len(files)])
+
+def normalize():
+    while True:
+        try:
+            s = socket.socket(socket.AF_UNIX)
+            s.connect(SOCK)
+            s.sendall(b'{"command":["observe_property",1,"path"]}\n')
+            buf = b''
+            while True:
+                chunk = s.recv(65536)
+                if not chunk:
+                    break
+                buf += chunk
+                while b'\n' in buf:
+                    line, buf = buf.split(b'\n', 1)
+                    try:
+                        d = json.loads(line)
+                    except ValueError:
+                        continue
+                    if d.get('event') == 'property-change' and d.get('name') == 'path' and d.get('data'):
+                        t0 = time.time()
+                        g = gain_cached(d['data'])
+                        s.sendall((json.dumps({"command": ["set_property", "volume-gain", g]}) + "\n").encode())
+                        print("gain", round(g, 2), "dB", round((time.time() - t0) * 1000), "ms", flush=True)
+                        threading.Thread(target=prefetch, args=(d['data'],), daemon=True).start()
+                    elif d.get('error') not in (None, 'success'):
+                        print("mpv error", d, flush=True)
+        except OSError:
+            pass
+        time.sleep(2)
+
+def keep_sink():
+    run = lambda *a: subprocess.run(['pactl', 'list', 'short'] + list(a), capture_output=True, text=True, timeout=5).stdout
+    def check():
+        want = web_sink(False) if MAC == 'web' or os.path.exists(os.path.expanduser('~/Homewave/listen')) else sink_for(MAC)
+        sinks = {p[0]: p[1] for p in (l.split('\t') for l in run('sinks').splitlines()) if len(p) > 1}
+        if not want or want not in sinks.values():
+            return
+        mpv = {p[0] for p in (l.split('\t') for l in run('clients').splitlines()) if len(p) > 2 and p[2].strip() == 'mpv'}
+        for p in (l.split('\t') for l in run('sink-inputs').splitlines()):
+            if len(p) > 2 and p[2] in mpv and sinks.get(p[1]) != want:
+                subprocess.run(['pactl', 'move-sink-input', p[0], want], timeout=5)
+                print("moved audio back to", want, "from", sinks.get(p[1]), flush=True)
+    while True:
+        try:
+            ev = subprocess.Popen(['pactl', 'subscribe'], stdout=subprocess.PIPE, text=True)
+            check()
+            for line in ev.stdout:
+                if 'sink-input' in line or ' on sink #' in line:
+                    check()
+        except Exception as e:
+            print("keep_sink:", e, flush=True)
+        time.sleep(2)
+
+threading.Thread(target=keep_sink, daemon=True).start()
+if MAC != 'web':
+    threading.Thread(target=listen, daemon=True).start()
+threading.Thread(target=normalize, daemon=True).start()
+if resume:
+    threading.Thread(target=resume_seek, daemon=True).start()
+subprocess.run(['mpv', '--no-video', '--really-quiet', '--audio-device=' + SINK, '--input-ipc-server=' + SOCK, '--playlist=/tmp/radio.m3u', '--loop-playlist=inf', '--volume-gain=' + str(round(gain_cached(files[0]), 2))])

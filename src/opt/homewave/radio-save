@@ -1,0 +1,51 @@
+#!/usr/bin/python3
+import json, os, re, socket, time
+SOCK = '/tmp/radio-mpv.sock'
+CFG = os.path.expanduser('~/Homewave')
+
+def q(prop):
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(3)
+    s.connect(SOCK)
+    s.sendall((json.dumps({"command": ["get_property", prop], "request_id": 7}) + "\n").encode())
+    buf = b''
+    try:
+        while True:
+            chunk = s.recv(65536)
+            if not chunk:
+                return None
+            buf += chunk
+            for line in buf.split(b'\n'):
+                try:
+                    d = json.loads(line)
+                except ValueError:
+                    continue
+                if d.get('request_id') == 7:
+                    return d.get('data')
+    finally:
+        s.close()
+
+try:
+    path, pos = q('path'), q('time-pos')
+except OSError:
+    raise SystemExit
+if path and pos is not None:
+    station = open(CFG + '/station').read().strip()
+    tmp = CFG + '/resume.json.tmp'
+    json.dump({"station": station, "path": path, "pos": pos, "ts": time.time()}, open(tmp, 'w'))
+    os.replace(tmp, CFG + '/resume.json')
+    try:
+        sp = json.load(open(CFG + '/stations.json')).get(station, [])
+        b = None
+        if sp == ['book']:
+            try:
+                b = CFG + '/resume-book-' + open('/tmp/radio-book').read().strip() + '.json'
+            except OSError:
+                b = None
+        elif len(sp) == 1 and sp[0].startswith('ordered:'):
+            b = CFG + '/resume-' + re.sub(r'[^a-z0-9]+', '-', station.lower()).strip('-') + '.json'
+        if b:
+            json.dump({"station": station, "path": path, "pos": pos, "ts": time.time()}, open(b + '.tmp', 'w'))
+            os.replace(b + '.tmp', b)
+    except (OSError, ValueError):
+        pass

@@ -1,9 +1,0 @@
-[Unit]
-Description=Plex Radio Player: reconnect trusted Bluetooth speakers
-
-[Service]
-Type=oneshot
-ExecStart=/opt/plex-radio-player/bt-reconnect
-
-[Install]
-WantedBy=default.target

@@ -1,15 +1,15 @@
-# Homewave for Plex 1.0.14
+# Homewave for Plex 1.1.0
 
-**[Download the latest version](https://github.com/patrickdsp/Plex-Radio/releases/latest)** · **[Installation](#download--installation)** · **[Building from source](#building-from-source)**
+**[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Building from source](#building-from-source)**
 
-Plex Radio Player turns your Plex music libraries into your own FM radio station. It runs on your Plex server,
+Homewave turns your Plex music libraries into your own FM radio station. It runs on your Plex server,
 finds your Bluetooth and AirPlay speakers and starts playing by itself: no app to open, no album or playlist to
 choose, no Play button. Your phone, tablet and computer stay free for everything else.
 
 Stations are built from the genres, styles and decades in your own libraries. A web player and a terminal page
 are there for when you do want to change something.
 
-Plexamp is a music player, for browsing and choosing your music. Plex Radio Player is a radio station: switch it
+Plexamp is a music player, for browsing and choosing your music. Homewave is a radio station: switch it
 on and let it play. They are not competing products, and they work side by side.
 
 <img src="docs/images/player.png" alt="The web player" width="600">
@@ -44,7 +44,7 @@ on and let it play. They are not competing products, and they work side by side.
 - The radio tests an AirPlay speaker when you add or select it. If the speaker refuses the connection, playback
   stays on the speaker already in use and the reason is shown.
 - Rename or remove speakers.
-- Signal strength display. It needs a small sudo rule: run `plex-radio-setup speakers` to be offered it (not
+- Signal strength display. It needs a small sudo rule: run `homewave-setup speakers` to be offered it (not
   available from the web page).
 
 ### Schedule and night mode
@@ -85,6 +85,9 @@ on and let it play. They are not competing products, and they work side by side.
 
 ## Changes
 
+- **1.1.0** (2026-12-08): renamed from Plex Radio Player to Homewave. Installing it replaces Plex Radio Player,
+  moves your settings from `~/Plex-Radio` to `~/Homewave` and turns the radio back on. The commands now start
+  with `homewave` (for example `homewave-setup`).
 - **1.0.14** (2026-12-08): terminal page: Track details always shown, and the key list at the bottom wraps instead
   of being cut off.
 - **1.0.13** (2026-12-08): the terminal page now follows the web player: the same layout and names, Track
@@ -98,13 +101,13 @@ on and let it play. They are not competing products, and they work side by side.
 ## Download & installation
 
 ### 1. Install the package
-1. Download `plex-radio-player_<version>_all.deb` from the
-   [latest release](https://github.com/patrickdsp/Plex-Radio/releases/latest).
+1. Download `homewave_<version>_all.deb` from the
+   [latest release](https://github.com/patrickdsp/Homewave/releases/latest).
 2. On your Plex server (Ubuntu or Debian), in the folder you downloaded it to, run (with the version number
    from the file name):
 
    ```bash
-   sudo apt install ./plex-radio-player_<version>_all.deb
+   sudo apt install ./homewave_<version>_all.deb
    ```
 
    APT installs everything the radio needs, including mpv, PipeWire, BlueZ and ttyd.
@@ -113,7 +116,7 @@ on and let it play. They are not competing products, and they work side by side.
 Run setup as the Linux user who should run the radio. **Do not use sudo.**
 
 ```bash
-plex-radio-setup
+homewave-setup
 ```
 
 The wizard asks about:
@@ -149,27 +152,31 @@ sudo ufw allow from <local-network> to any port 5353,6001:6002 proto udp
 ```
 
 ### Updating
-Download the newer package from the [latest release](https://github.com/patrickdsp/Plex-Radio/releases/latest)
+Download the newer package from the [latest release](https://github.com/patrickdsp/Homewave/releases/latest)
 and install it the same way:
 
 ```bash
-sudo apt install ./plex-radio-player_<new-version>_all.deb
+sudo apt install ./homewave_<new-version>_all.deb
 ```
 
 Your settings are kept, and the web page restarts with the new version.
 
+Coming from Plex Radio Player (the old name)? Install Homewave the same way. APT removes Plex Radio Player,
+your settings move from `~/Plex-Radio` to `~/Homewave`, and the radio turns back on by itself. If you were not
+logged in to the server at the time, run `homewave-setup` once afterwards.
+
 ### Uninstalling
 ```bash
-plex-radio-uninstall
+homewave-uninstall
 ```
 
-This turns off the radio for your user, asks whether to delete your settings and track lists in `~/Plex-Radio`,
+This turns off the radio for your user, asks whether to delete your settings and track lists in `~/Homewave`,
 and offers to remove the program.
 
-To remove only the program and keep `~/Plex-Radio`:
+To remove only the program and keep `~/Homewave`:
 
 ```bash
-sudo apt remove plex-radio-player
+sudo apt remove homewave
 ```
 
 If you install the program again, it can use the existing settings.
@@ -178,23 +185,23 @@ If you install the program again, it can use the existing settings.
 
 | command | what it does |
 |---|---|
-| `plex-radio` | open the terminal page in the current terminal |
-| `plex-radio-setup` | run setup again, or one part of it: `libraries`, `stations`, `speakers` or `network` |
-| `plex-radio-setup signin` | sign in to Plex again (shows the QR code) |
-| `plex-radio-recache` | rebuild years, stations and all station track lists |
-| `plex-radio-stations` | list the stations |
-| `plex-radio-uninstall` | turn off the radio and run the uninstall |
+| `homewave` | open the terminal page in the current terminal |
+| `homewave-setup` | run setup again, or one part of it: `libraries`, `stations`, `speakers` or `network` |
+| `homewave-setup signin` | sign in to Plex again (shows the QR code) |
+| `homewave-recache` | rebuild years, stations and all station track lists |
+| `homewave-stations` | list the stations |
+| `homewave-uninstall` | turn off the radio and run the uninstall |
 
 Restart the radio, keeping its current playback position:
 
 ```bash
-systemctl --user restart plex-radio
+systemctl --user restart homewave
 ```
 
 Restart the web player:
 
 ```bash
-systemctl --user restart plex-radio-gui
+systemctl --user restart homewave-gui
 ```
 
 ## Station entries
@@ -214,19 +221,19 @@ A year range works on its own, or combined with a genre to limit that station to
 
 | location | contents |
 |---|---|
-| `/opt/plex-radio-player/` | the program |
-| `/usr/lib/systemd/user/plex-radio-*` | user services (one set per user who runs setup) |
+| `/opt/homewave/` | the program |
+| `/usr/lib/systemd/user/homewave-*` | user services (one set per user who runs setup) |
 | `/etc/pipewire/` | audio settings |
 | `/etc/wireplumber/` | audio settings and AirPlay discovery |
-| `~/Plex-Radio/config.json` | settings for Plex, libraries, web page, schedule, night mode and playlists |
-| `~/Plex-Radio/stations.json` | station definitions |
-| `~/Plex-Radio/speakers.json` | Bluetooth speaker settings |
-| `~/Plex-Radio/token` | Plex sign-in token: keep this file private |
-| `~/Plex-Radio/README.md` | this guide, copied here by setup and updates |
-| `~/Plex-Radio/...` | generated track lists, years, playback positions and the web page certificate |
+| `~/Homewave/config.json` | settings for Plex, libraries, web page, schedule, night mode and playlists |
+| `~/Homewave/stations.json` | station definitions |
+| `~/Homewave/speakers.json` | Bluetooth speaker settings |
+| `~/Homewave/token` | Plex sign-in token: keep this file private |
+| `~/Homewave/README.md` | this guide, copied here by setup and updates |
+| `~/Homewave/...` | generated track lists, years, playback positions and the web page certificate |
 
 `config.json` is safe to edit by hand. Schedule and night mode changes are picked up automatically. Other changes
-need a restart of the web player (`systemctl --user restart plex-radio-gui`).
+need a restart of the web player (`systemctl --user restart homewave-gui`).
 
 ## Building from source
 
@@ -241,7 +248,7 @@ The package is written to `dist/` and the script prints its SHA-256 checksum. Th
 `src/DEBIAN/control`, and the guide inside the package is this README.
 
 ### Layout
-- `src/opt/plex-radio-player/` - the program
+- `src/opt/homewave/` - the program
 - `src/usr/lib/systemd/user/` - user services and timers
 - `src/etc/pipewire/`, `src/etc/wireplumber/` - audio and Bluetooth settings
 - `src/usr/bin/` - the commands (links to the program)
@@ -251,4 +258,5 @@ The package is written to `dist/` and the script prints its SHA-256 checksum. Th
 ## Licence
 [`LICENSE`](LICENSE) - GNU General Public License v3.
 
-Plex is a trademark of Plex, Inc. This program is not made by or affiliated with Plex, Inc.
+Homewave works with Plex. Plex is a trademark of Plex, Inc. This program is not made by or affiliated with
+Plex, Inc.

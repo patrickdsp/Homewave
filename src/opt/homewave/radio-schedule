@@ -1,0 +1,21 @@
+#!/bin/bash
+SPK=$("/opt/homewave/radio-speaker")
+cur=$(cat ~/Homewave/station 2>/dev/null)
+if systemctl --user is-active --quiet homewave && python3 -c "import json,sys,os;s=json.load(open(os.path.expanduser('~/Homewave/stations.json'))).get(sys.argv[1],[]);sys.exit(0 if s==['book'] or (len(s)==1 and s[0].startswith('ordered:')) else 1)" "$cur"; then exit 0; fi
+s=$("/opt/homewave/radio" scheduled)
+if [ "$s" = off ]; then
+  systemctl --user is-active --quiet homewave && "/opt/homewave/radio-save"
+  systemctl --user stop homewave
+  exit 0
+fi
+for _ in 1 2 3 4 5 6; do
+  "/opt/homewave/radio-speaker" --up && break
+  case "$SPK" in airplay:*) ;; *) bluetoothctl connect "$SPK" >/dev/null 2>&1 ;; esac
+  sleep 5
+done
+echo "$s" > ~/Homewave/station
+if "/opt/homewave/radio-speaker" --up; then
+  systemctl --user restart homewave
+else
+  systemctl --user stop homewave
+fi

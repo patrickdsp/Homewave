@@ -1,0 +1,11 @@
+[Unit]
+Description=Homewave: web page
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/homewave/radio-gui
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
