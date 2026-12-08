@@ -1,7 +1,7 @@
 # Plex Radio Player
 
 A radio for your Plex music: genre and decade stations built from your own tags,
-a web player and a terminal page, Bluetooth speakers, and separate libraries
+a web player and a terminal page, Bluetooth/AirPlay speakers, and separate libraries
 (audiobooks, DJ sets, radio shows) that play album by album and continue where
 you left off.
 
