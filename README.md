@@ -1,30 +1,29 @@
 # Plex Radio Player
 
-Your own personal FM radio station, playing all your own music!
+**Your own personal FM radio station, playing all your own music!**
 
-Turn your Plex music library into a fully automatic radio station. Just like a traditional FM radio, it plays continuously without needing you to choose albums, playlists or press Play.
+Turn your Plex music libraries into one fully automatic radio station, bringing all your music together in one place.
 
-And best of all, you don't need your phone, tablet or computer to play music. Plex Radio runs independently on your Plex server, so your devices remain completely free to use as normal.
+Just like a traditional FM radio, it plays continuously without needing you to choose albums, playlists or press Play.
+
+**And best of all, you don't need your phone, tablet or computer to play music.** Plex Radio runs independently on your Plex server, so your devices remain completely free to use as normal.
 
 It automatically detects and connects to supported speakers, starting playback without you needing to open an app or do anything.
 
 Create stations from your own music genres and decades, listen through Bluetooth and AirPlay speakers, and control everything through a simple web player or terminal.
 
-It's your music, your stations, your speakers - your very own radio station.
+It's your music, your stations, your speakers – your very own radio station.
 
 # Why Plex Radio?
 
-Think of it as having your own personal FM radio station, but instead of broadcasting music chosen by someone else, it plays music from your own Plex library.
+Think of it as having your own personal FM radio station, but instead of broadcasting music chosen by someone else, it plays music from your own Plex libraries.
 
-Always ready: Automatically starts playing when a supported speaker is detected.
-
-No device required: Your phone, tablet and computer aren't needed for playback. They remain free for normal use.
-
-Your music: Plays your own Plex collection, organised into stations by genre and decade.
-
-Your speakers: Connects to supported Bluetooth and AirPlay speakers.
-
-No constant interaction: Set it up once and let it take care of the music.
+- **Always ready:** Automatically starts playing when a supported speaker is detected.
+- **No device required:** Your phone, tablet and computer aren't needed for playback. They remain free for normal use.
+- **Your music:** Plays your own Plex collection, organised into stations by genre and decade.
+- **Multiple libraries:** Combines music from different Plex libraries into one radio experience, with the option to keep selected libraries separate.
+- **Your speakers:** Connects to supported Bluetooth and AirPlay speakers.
+- **No constant interaction:** Set it up once and let it take care of the music.
 
 It's like having a radio station dedicated entirely to your music collection.
 
@@ -57,6 +56,32 @@ Once Plex Radio Player is set up, it takes care of playback for you.
 - No interaction with the application is needed for normal playback after setup.
 
 Set it up once and let the music play.
+
+## Plex Radio vs Plexamp – What's the difference?
+
+Plexamp is a fantastic music player, designed for people who want to browse their music, discover new music, build mixes and control what they're listening to.
+
+**Plex Radio is designed for people who just want their music to play – automatically!**
+
+Think of the difference between using a music player and switching on a traditional FM radio.
+
+With Plex Radio:
+
+- **No phone or computer needed for playback:** It runs independently on your Plex server. Your phone, tablet and computer remain free for everyday use.
+- **Automatic speaker detection:** It detects supported Bluetooth and AirPlay speakers and starts playing without you having to open an app or press Play.
+- **Real radio-style stations:** Automatically creates stations from your own music collection, organised by genres, styles and decades.
+- **Multiple Plex libraries:** Combine music from different Plex libraries into one unified radio experience, or keep selected libraries separate.
+- **Server-powered playback:** Your Plex Radio server handles playback independently, without requiring your phone or computer to act as the music player.
+- **Always ready:** Set it up once and let it run in the background. No need to keep selecting albums, building queues or managing playback.
+- **Simple control:** When you do want to make changes, use the web player or terminal interface from any suitable device.
+
+Plexamp is brilliant when you want to actively choose and explore your music.
+
+Plex Radio is for when you want to switch on your own personal radio station and let it take care of the music.
+
+**They're not competing products – they offer two different ways to enjoy your Plex music library.**
+
+**Plexamp is a music player. Plex Radio is your own radio station.**
 
 ## Installation
 
