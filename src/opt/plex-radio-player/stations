@@ -1,0 +1,19 @@
+#!/bin/bash
+python3 - <<'PY'
+import json, os
+d = os.path.expanduser('~/Plex-Radio')
+st = json.load(open(d + '/stations.json'))
+try:
+    cur = open(d + '/station').read().strip()
+except OSError:
+    cur = ''
+w = max(len(k) for k in st)
+print("\n  \033[1mRADIO STATIONS\033[0m\n")
+for k in sorted(st):
+    cs = k == cur
+    mark = '>' if cs else ' '
+    name = f"{k.title().replace('Mpb', 'MPB'):<{w}}"
+    on, off = ('\033[1m\033[32m', '\033[0m') if cs else ('', '')
+    print(f" {on}{mark} {name}{off}   \033[2m{', '.join(st[k])}\033[0m")
+print()
+PY

@@ -1,0 +1,24 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ]; then
+  # an update: restart the web page, terminal page and speaker watcher for users who set the radio up
+  # (playback itself picks up the new version the next time it starts)
+  for u in $(loginctl list-users --no-legend 2>/dev/null | awk '{print $2}'); do
+    if systemctl --user -M "$u@" is-enabled --quiet plex-radio-gui 2>/dev/null; then
+      h=$(getent passwd "$u" | cut -d: -f6)
+      if [ -n "$h" ] && [ -d "$h/Plex-Radio" ]; then
+        install -o "$u" -g "$(id -gn "$u")" -m 644 /usr/share/doc/plex-radio-player/README.md "$h/Plex-Radio/README.md" 2>/dev/null || true
+      fi
+      systemctl --user -M "$u@" daemon-reload 2>/dev/null || true
+      systemctl --user -M "$u@" try-restart plex-radio-gui plex-radio-web plex-radio-bt-watch 2>/dev/null || true
+      echo "Restarted Plex Radio Player for $u."
+    fi
+  done
+  if [ -z "$2" ]; then
+    echo
+    echo "Plex Radio Player is installed. Now run, as the user who should run the radio (not with sudo):"
+    echo "    plex-radio-setup"
+    echo
+  fi
+fi
+exit 0

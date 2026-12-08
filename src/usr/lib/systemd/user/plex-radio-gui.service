@@ -1,0 +1,11 @@
+[Unit]
+Description=Plex Radio Player: web page
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/plex-radio-player/radio-gui
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,10 @@
+[Unit]
+Description=Plex Radio Player: terminal page
+
+[Service]
+ExecStart=/opt/plex-radio-player/radio-web
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

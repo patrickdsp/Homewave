@@ -1,0 +1,9 @@
+#!/usr/bin/python3
+"""Print the picked speaker (Bluetooth address, airplay:<name> or web); --up: exit 0 when it can be played on."""
+import sys
+sys.path.insert(0, '/opt/plex-radio-player')
+import radiocfg
+dev = radiocfg.speaker_dev()
+if '--up' in sys.argv:
+    sys.exit(0 if radiocfg.speaker_up(dev) else 1)
+print(dev)

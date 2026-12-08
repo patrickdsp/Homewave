@@ -1,0 +1,15 @@
+#!/bin/bash
+bluetoothctl power on >/dev/null 2>&1
+for i in $(seq 1 10); do
+  pending=0
+  for mac in $(bluetoothctl devices Trusted | awk '{print $2}'); do
+    info=$(bluetoothctl info "$mac")
+    grep -q "Blocked: yes" <<<"$info" && continue
+    if ! grep -q "Connected: yes" <<<"$info"; then
+      pending=1
+      bluetoothctl connect "$mac" >/dev/null 2>&1
+    fi
+  done
+  [ "$pending" = 0 ] && break
+  sleep 10
+done
