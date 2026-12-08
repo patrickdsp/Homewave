@@ -4,6 +4,23 @@ A radio for your Plex music library. Automatically plays music when a speaker is
 
 Create genre and decade stations from your own music tags, listen through a web player or terminal, and use Bluetooth and AirPlay speakers. You can also keep separate libraries for audiobooks, DJ sets and radio shows, playing them album by album and continuing where you left off.
 
+## Screenshots
+
+<table>
+  <tr>
+    <td><img src="docs/images/player.png" alt="Web Player"></td>
+    <td><img src="docs/images/stations.png" alt="Stations"></td>
+    <td><img src="docs/images/system.png" alt="Speaker Management"></td>
+    <td><img src="docs/images/terminal.png" alt="Terminal"></td>
+  </tr>
+  <tr>
+    <td align="center">Web Player</td>
+    <td align="center">Radio Stations</td>
+    <td align="center">Speaker Management</td>
+    <td align="center">Terminal</td>
+  </tr>
+</table>
+
 ## Automatic playback
 
 Once Plex Radio Player is set up, it takes care of playback for you.
