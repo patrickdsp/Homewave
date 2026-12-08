@@ -12,7 +12,7 @@ Create genre and decade stations from your own music tags, listen through a web 
     <td><img src="docs/images/stations.png" alt="Stations"></td>
     <td><img src="docs/images/system.png" alt="Speaker Management"></td>
     <td><img src="docs/images/terminal.png" alt="Terminal"></td>
-    <td><img src="docs/images/phone" alt="Phone"></td>
+    <td><img src="docs/images/phone" alt="phone"></td>
   </tr>
   <tr>
     <td align="center">Web Player</td>
