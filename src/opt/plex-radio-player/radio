@@ -638,7 +638,6 @@ if len(sys.argv) > 1:
 SGR = {'': '', 'b': '\033[1m', 'dim': '\033[2m', 'lab': '\033[38;2;85;128;168m', 'key': '\033[1;36m',
        'on': '\033[1;32m', 'bad': '\033[31m', 'yel': '\033[33m', 'head': '\033[1;38;2;85;128;168m'}
 INFO_W = 14            # width of the row names ("Album artist" plus a gap)
-DET = [False]          # Track details open (closed at the start, as on the web page)
 ST = {}                # flags from the web page's /api/state (shuffle, repeat, favourite)
 
 
@@ -770,21 +769,19 @@ def build(width, running, rows, status_auto):
         s.row('Label', rows.get('Label'), '', 'play/label')
         s.row('Year', rows.get('Year'), '', 'play/year')
         s.gap()
-        s.add([('  ' + ('▾' if DET[0] else '▸') + ' Track details', 'head')], 'details')
-        if DET[0]:
-            s.row('Genre', rows.get('Genre'), '', 'play/genre')
-            tr = rows.get('Track', '')
-            tr = re.sub(r'(\d+)\s*/\s*(\d+)', r'\1 of \2', tr).replace('   Disc: ', '   Disc ')
-            s.row('Track', tr)
-            pl = rows.get('Playlist')
-            if pl:
-                s.row('Playlist', 'Track ' + pl + ' in ' + rows.get('Station', ''), '', 'reshuffle')
-            s.row('Rating', rows.get('Rating'), 'yel')
-            s.row('Comment', rows.get('Comment'), 'dim')
-            tech = ' \u00b7 '.join(x for x in (rows.get('Format'), rows.get('Gain')) if x and x != '-')
-            tech = re.sub(r'(\d+) ?Hz', lambda m: f"{int(m.group(1)) / 1000:g} kHz", tech.replace('Loudness: ', ''))
-            s.row('Format', re.sub(r',\s*|\s{3,}', ' \u00b7 ', tech), 'dim')
-            s.row('File', rows.get('File'), 'dim')
+        s.row('Genre', rows.get('Genre'), '', 'play/genre')
+        tr = rows.get('Track', '')
+        tr = re.sub(r'(\d+)\s*/\s*(\d+)', r'\1 of \2', tr).replace('   Disc: ', '   Disc ')
+        s.row('Track', tr)
+        pl = rows.get('Playlist')
+        if pl:
+            s.row('Playlist', 'Track ' + pl + ' in ' + rows.get('Station', ''), '', 'reshuffle')
+        s.row('Rating', rows.get('Rating'), 'yel')
+        s.row('Comment', rows.get('Comment'), 'dim')
+        tech = ' \u00b7 '.join(x for x in (rows.get('Format'), rows.get('Gain')) if x and x != '-')
+        tech = re.sub(r'(\d+) ?Hz', lambda m: f"{int(m.group(1)) / 1000:g} kHz", tech.replace('Loudness: ', ''))
+        s.row('Format', re.sub(r',\s*|\s{3,}', ' \u00b7 ', tech), 'dim')
+        s.row('File', rows.get('File'), 'dim')
         s.gap()
         s.row('Previous', rows.get('Previous'), '', 'prev')
         s.row('Next up', rows.get('Next up'), '', 'next')
@@ -841,9 +838,22 @@ def build(width, running, rows, status_auto):
     return s
 
 
-HELP = ("Keys: P pause · A/D back/next (hold to seek) · W/S volume · F favourite · Z shuffle · "
-        "T repeat · M/N/O similar songs/albums/same genre · L lyrics · H night · I track details · "
-        "R radio · B Bluetooth · C speaker · E system details · station number · X exit")
+HELP = ['P pause', 'A/D back/next (hold to seek)', 'W/S volume', 'F favourite', 'Z shuffle', 'T repeat',
+        'M/N/O similar songs/albums/same genre', 'L lyrics', 'H night', 'R radio', 'B Bluetooth', 'C speaker',
+        'E system details', 'number: station', 'wheel or Page Up/Down: scroll', 'X exit']
+
+
+def help_lines(width):
+    """The key list, wrapped between items so none is cut."""
+    lines, cur = [], 'Keys: '
+    for item in HELP:
+        add = item if cur.endswith(': ') else ' \u00b7 ' + item
+        if len(cur) + len(add) > width - 2 and not cur.endswith(': '):
+            lines.append(cur)
+            cur, add = '      ', item
+        cur += add
+    return lines + [cur]
+
 WEBACTS = {'shuffle', 'repeat', 'trackradio', 'albumradio', 'randomalbums', 'night', 'reshuffle', 'back10', 'fwd10'}
 BUSY = {'trackradio': 'Finding similar songs…', 'albumradio': 'Finding similar albums…',
         'randomalbums': 'Finding albums in the same genre…'}
@@ -885,8 +895,6 @@ def act(a):
     elif a == 'lyrics':
         LY[0] = not LY[0]
         say('Lyrics on' if LY[0] else 'Lyrics off', 3)
-    elif a == 'details':
-        DET[0] = not DET[0]
     elif a == 'radio':
         running = subprocess.run(['systemctl', '--user', 'is-active', '--quiet', 'plex-radio']).returncode == 0
         say(do_stop() if running else do_start())
@@ -907,7 +915,7 @@ def act(a):
 
 
 KEYS = {b'p': 'pause', b'f': 'fav', b'z': 'shuffle', b't': 'repeat', b'm': 'trackradio', b'n': 'albumradio',
-        b'o': 'randomalbums', b'l': 'lyrics', b'h': 'night', b'i': 'details', b'r': 'radio', b'b': 'bt',
+        b'o': 'randomalbums', b'l': 'lyrics', b'h': 'night', b'r': 'radio', b'b': 'bt',
         b'c': 'speaker', b'e': 'tools', b'x': 'exit'}
 
 TTY = open('/dev/tty')
@@ -929,7 +937,9 @@ sys.stdout.write("\033[?1049h\033[?25l\033[2J\033[?1000h\033[?1006h")
 try:
     while True:
         ts = os.get_terminal_size(TTY.fileno())
-        width, body = max(30, ts.columns - 1), max(3, ts.lines - 3)
+        width = max(30, ts.columns - 1)
+        keys = help_lines(width)
+        body = max(3, ts.lines - 2 - len(keys))
         try:
             rows = rows_of(render())
             running = True
@@ -950,9 +960,9 @@ try:
         shown = screen.lines[top:top + body]
         more = len(screen.lines) > top + body
         out = "\033[H" + ''.join(paint(l, width) + "\033[K\n" for l in shown)
-        out += "\033[J\033[%d;1H" % (ts.lines - 1)
-        out += paint([('  ' + (MSG[0] if time.time() < MSG[1] else ('↓ more below: scroll or Page Down' if more else '')), 'yel' if time.time() < MSG[1] else 'dim')], width) + "\033[K\n"
-        out += paint([('  ' + HELP, 'dim')], width) + "\033[K"
+        out += "\033[J\033[%d;1H" % (ts.lines - len(keys))
+        out += paint([('  ' + (MSG[0] if time.time() < MSG[1] else ('\u2193 more below' if more else '')), 'yel' if time.time() < MSG[1] else 'dim')], width) + "\033[K\n"
+        out += '\n'.join(paint([('  ' + k, 'dim')], width) + "\033[K" for k in keys)
         sys.stdout.write(out)
         sys.stdout.flush()
         if not select.select([TTY], [], [], 1)[0]:

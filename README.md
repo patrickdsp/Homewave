@@ -1,4 +1,4 @@
-# Plex Radio Player 1.0.13
+# Plex Radio Player 1.0.14
 
 **[Download the latest version](https://github.com/patrickdsp/Plex-Radio/releases/latest)** · **[Installation](#download--installation)** · **[Building from source](#building-from-source)**
 
@@ -57,7 +57,7 @@ on and let it play. They are not competing products, and they work side by side.
 - Tools: restart the radio or the web page, update stations and rebuild caches.
 - The terminal page is laid out like the web player, with the same rows, buttons and station groups. Click any
   button, row or station with the mouse, or use the keys listed at the bottom. Scroll with the mouse wheel or
-  Page Up and Page Down.
+  Page Up and Page Down. The key list at the bottom wraps onto more lines in a narrow window.
 - In the terminal page, **System details** (or E) opens the schedule, night mode, speakers and tools.
 - Searching, editing stations, Plex playlists and the library tabs are on the web player only.
 - The caches are also rebuilt automatically every day at 05:00.
@@ -85,10 +85,11 @@ on and let it play. They are not competing products, and they work side by side.
 
 ## Changes
 
+- **1.0.14** (2026-12-08): terminal page: Track details always shown, and the key list at the bottom wraps instead
+  of being cut off.
 - **1.0.13** (2026-12-08): the terminal page now follows the web player: the same layout and names, Track
   details, Previous and Next up, a seek bar, the web player's buttons, and stations grouped into Playlists, Decades
-  and Stations. Everything can be clicked with the mouse, and the page scrolls. New keys: H for Night, I for Track
-  details.
+  and Stations. Everything can be clicked with the mouse, and the page scrolls. New key: H for Night.
 - **1.0.12** (2026-12-08): the terminal interface (`plex-radio`) no longer stops with a syntax error on Python
   versions older than 3.12 (such as Ubuntu 22.04 and Debian 12). Small code clean-ups, and this guide rewritten.
 - **1.0.11** (2026-12-08): first release on GitHub. This guide is included in the package and copied to
