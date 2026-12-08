@@ -642,7 +642,8 @@ def station_lines():
         for i in (r + 1, r + 1 + rows):
             if i <= len(ns):
                 mark = '>' if ns[i - 1] == cur else ' '
-                cells.append(f"{mark} {i:>2}  {('\u2665 ' if ns[i - 1] == 'favourites' else '') + pretty(ns[i - 1]):<26}")
+                heart = '\u2665 ' if ns[i - 1] == 'favourites' else ''
+                cells.append(f"{mark} {i:>2}  {heart + pretty(ns[i - 1]):<26}")
         out.append('  ' + '   '.join(cells).rstrip())
     return out
 
