@@ -448,7 +448,11 @@ def render():
     row('File', path)
     return out
 
+CLICK = [None]
+
 def readkey():
+    """One key from the terminal. Mouse events come back as b'click' (left button press,
+    position in CLICK[0] as 1-based (column, row)), b'wheelup', b'wheeldown' or b'mouse'."""
     ch = os.read(TTY.fileno(), 1)
     if ch != b'\x1b':
         return ch
@@ -456,16 +460,35 @@ def readkey():
     while len(seq) < 2 and select.select([TTY], [], [], 0.05)[0]:
         seq += os.read(TTY.fileno(), 1)
     if seq == b'[<':
+        raw = b''
         while select.select([TTY], [], [], 0.05)[0]:
-            if os.read(TTY.fileno(), 1) in (b'M', b'm'):
+            c = os.read(TTY.fileno(), 1)
+            if c in (b'M', b'm'):
                 break
-        return b'mouse'
+            raw += c
+        else:
+            return b'mouse'
+        try:
+            btn, x, y = (int(v) for v in raw.split(b';'))
+        except ValueError:
+            return b'mouse'
+        return _mouse(btn, x, y, c == b'M')
     if seq == b'[M':
-        for _ in range(3):
-            if select.select([TTY], [], [], 0.05)[0]:
-                os.read(TTY.fileno(), 1)
-        return b'mouse'
+        b = b''
+        while len(b) < 3 and select.select([TTY], [], [], 0.05)[0]:
+            b += os.read(TTY.fileno(), 1)
+        if len(b) < 3:
+            return b'mouse'
+        return _mouse(b[0] - 32, b[1] - 32, b[2] - 32, (b[0] - 32) & 3 != 3)
     return b'\x1b' + seq
+
+def _mouse(btn, x, y, press):
+    if btn & 64:
+        return b'wheeldown' if btn & 1 else b'wheelup'
+    if press and btn & 35 == 0:
+        CLICK[0] = (x, y)
+        return b'click'
+    return b'mouse'
 
 def seek_hold(fwd, again):
     step = 2 if fwd else -2
@@ -494,50 +517,6 @@ def letter(c):
 
 LABELS = {'Artist:', 'Title:', 'Album:', 'Album by:', 'Track:', 'Year:', 'Genre:', 'Rating:', 'Label:', 'Comment:', 'Position:', 'Left:', 'Previous:', 'Next up:', 'Playlist:', 'Station:', 'Speaker:', 'Format:', 'Gain:', 'File:'}
 
-def style(l):
-    R, B, D, C, G, Y, X = '\033[0m', '\033[1m', '\033[2m', '\033[36m', '\033[32m', '\033[33m', '\033[31m'
-    H = '\033[38;2;85;128;168m'
-    if isinstance(l, Cont):
-        lab, val = l.lab, l.lstrip()
-        pad = l[:len(l) - len(val)]
-        if lab in ('Artist:', 'Title:'):
-            return pad + B + val + R
-        if lab in ('Comment:', 'Format:', 'Gain:', 'File:'):
-            return pad + D + val + R
-        if lab == 'Album:':
-            return pad + val.replace('\u2713 Compilation', G + '\u2713 Compilation' + R)
-        return l
-    if l in HINTS or l.startswith(('  Station: #', '  Pause: P', '  Shuffle: Z')):
-        return re.sub(r'(Station|Back/next|Pause|Volume|Favourite|Change speaker|Radio on/off|Bluetooth on/off|Exit|Shuffle|Repeat|Lyrics|Similar songs|Similar albums|Same genre):', lambda m: B + C + m.group(0) + R, l)
-    mo = re.match(r'^(  )([A-Za-z ]+:)(\s+)(.*)$', l)
-    if mo and mo.group(2) in LABELS:
-        pre, lab, sp, val = mo.groups()
-        if lab == 'Station:':
-            a, sep, b = val.partition('   Next: ')
-            val = B + a + R + (D + sep + b + R if sep else '')
-        elif lab in ('Artist:', 'Title:'):
-            val = B + val + R
-        elif lab in ('Comment:', 'Format:', 'Gain:', 'File:'):
-            val = D + val + R
-        elif lab == 'Speaker:':
-            val = val.replace('not connected', X + 'not connected' + R).replace(': connected', ': ' + B + G + 'connected' + R).replace('Sound: in a browser', H + 'Sound:' + R + ' ' + B + G + 'in a browser' + R)
-        elif lab == 'Position:':
-            val = val.replace('(paused)', Y + '(paused)' + R)
-            val = re.sub(r'\[[=> ]*\]', lambda m: B + G + m.group(0) + R, val)
-        elif lab == 'Rating:':
-            val = Y + val + R
-        elif lab == 'Track:':
-            val = val.replace('Disc:', H + 'Disc:' + R)
-        elif lab == 'Album:':
-            val = val.replace('\u2713 Compilation', G + '\u2713 Compilation' + R)
-        return pre + H + lab + R + sp + val
-    if l.strip() and set(l.strip()) == {'-'}:
-        return D + l + R
-    if re.match(r'^  [> ]\s+\d+\s{2}', l):
-        l = re.sub(r'\b(\d{1,2})\b', lambda m: H + m.group(1) + R, l)
-        return re.sub(r'(>)(\s+(?:\033\[[0-9;]*m)?\d+(?:\033\[[0-9;]*m)?\s+)(\S.*?)(?=\s{2,}|\s*$)', lambda m: B + G + re.sub(r'\033\[[0-9;]*m', '', m.group(0)) + R, l)
-    return l
-
 def plabel():
     cur = current()
     fn = {'_playlist': 'list-name', '_artist': 'artist-name', '_label': 'label', '_genre': 'genre', '_style': 'style', '_mood': 'mood', '_album': 'album-name', '_year': 'year'}.get(cur)
@@ -560,28 +539,32 @@ def web(action):
         return 'Web page server not reachable'
 
 TOOLS = [
-    ('Restart radio', 'restartradio'),
-    ('Restart web page', 'restartweb'),
-    ('Update stations from your genres and styles', ['radio-stations']),
-    ('Rebuild caches (years, stations, track lists; also runs daily at 05:00)', ['radio-years', 'radio-stations', 'radio-refresh']),
-    ('Bluetooth speakers', ['radio-setup', 'speakers']),
     ('Schedule', ['radio-setup', 'schedule']),
     ('Night mode', ['radio-setup', 'night']),
+    ('Speakers', ['radio-setup', 'speakers']),
+    ('Restart radio', 'restartradio'),
+    ('Restart web page', 'restartweb'),
+    ('Update stations', ['radio-stations']),
+    ('Rebuild caches (also runs daily at 05:00)', ['radio-years', 'radio-stations', 'radio-refresh']),
     ('Full setup (Plex sign-in, libraries, stations, speakers, web page)', ['radio-setup']),
 ]
 
 
 def tools_menu():
-    """Tools screen for the terminal page: restart, rebuild and the setup sections."""
-    sys.stdout.write("\033[H\033[2J\n  Tools\n\n")
+    """System details for the terminal page: the setup sections and the tools, as on the web page."""
+    sys.stdout.write("\033[H\033[2J\n  \033[1mSystem details\033[0m\n\n")
     for i, (label, _) in enumerate(TOOLS, 1):
-        sys.stdout.write(f"   {i}  {label}\n")
-    sys.stdout.write("\n  Press a number, or any other key to go back.\n")
+        sys.stdout.write(f"   \033[38;2;85;128;168m{i}\033[0m  {label}\n")
+    sys.stdout.write("\n  \033[2mPlex playlists are set on the web page.\033[0m"
+                     "\n  Press a number or click an item. Any other key or click goes back.\n")
     sys.stdout.flush()
     ch = readkey()
-    if not ch.isdigit() or not 1 <= int(ch) <= len(TOOLS):
+    while ch in (b'mouse', b'wheelup', b'wheeldown'):
+        ch = readkey()
+    n = int(ch) if ch.isdigit() else CLICK[0][1] - 3 if ch == b'click' else 0
+    if not 1 <= n <= len(TOOLS):
         return ''
-    label, what = TOOLS[int(ch) - 1]
+    label, what = TOOLS[n - 1]
     if isinstance(what, str):
         return web(what)
     # run it here, in the normal terminal mode, so its questions and output show
@@ -632,64 +615,6 @@ def lyrics_lines():
         out.append('  \u2026')
     return out
 
-def station_lines():
-    ns = names()
-    cur = current()
-    rows = (len(ns) + 1) // 2
-    out = []
-    for r in range(rows):
-        cells = []
-        for i in (r + 1, r + 1 + rows):
-            if i <= len(ns):
-                mark = '>' if ns[i - 1] == cur else ' '
-                heart = '\u2665 ' if ns[i - 1] == 'favourites' else ''
-                cells.append(f"{mark} {i:>2}  {heart + pretty(ns[i - 1]):<26}")
-        out.append('  ' + '   '.join(cells).rstrip())
-    return out
-
-HINTS = set()
-class Cont(str):
-    pass
-def fit(lines, cols):
-    w = max(20, cols - 1)
-    hint = [l for l in lines if l.startswith(('  Station: #', '  Pause: P', '  Shuffle: Z'))]
-    packed = None
-    if any(len(l) > w for l in hint):
-        items = [x for l in hint for x in re.split(r'\s{3,}', l.strip())]
-        packed, cur = [], ''
-        for it in items:
-            if cur and len('  ' + cur + '   ' + it) > w:
-                packed.append('  ' + cur)
-                cur = it
-            else:
-                cur = cur + '   ' + it if cur else it
-        if cur:
-            packed.append('  ' + cur)
-        HINTS.clear()
-        HINTS.update(packed)
-    out = []
-    for l in lines:
-        if packed is not None and l in hint:
-            if l == hint[0]:
-                out += packed
-            continue
-        if len(l) <= w:
-            out.append(l)
-            continue
-        mo = re.match(r'^(  [A-Za-z ]+:\s+)(.*)$', l)
-        if mo and mo.group(1).strip() in LABELS and w - len(mo.group(1)) >= 15:
-            ind = mo.group(1)
-            parts = textwrap.wrap(mo.group(2), w - len(ind)) or ['']
-            out.append(ind + parts[0])
-            for p in parts[1:]:
-                c = ' ' * len(ind) + p
-                c = Cont(c)
-                c.lab = ind.strip()
-                out.append(c)
-        else:
-            out.append(l[:w - 1] + '\u2026')
-    return out
-
 if len(sys.argv) > 1:
     a = sys.argv[1].lower()
     if a == 'start':
@@ -708,12 +633,290 @@ if len(sys.argv) > 1:
         sys.exit("unknown station: " + a)
     sys.exit(0)
 
+# ---- terminal page: laid out like the web player, every button and row clickable ----
+
+SGR = {'': '', 'b': '\033[1m', 'dim': '\033[2m', 'lab': '\033[38;2;85;128;168m', 'key': '\033[1;36m',
+       'on': '\033[1;32m', 'bad': '\033[31m', 'yel': '\033[33m', 'head': '\033[1;38;2;85;128;168m'}
+INFO_W = 14            # width of the row names ("Album artist" plus a gap)
+DET = [False]          # Track details open (closed at the start, as on the web page)
+ST = {}                # flags from the web page's /api/state (shuffle, repeat, favourite)
+
+
+def _poll_state():
+    """Keep the shuffle, repeat and favourite flags in step with the web page."""
+    while True:
+        try:
+            ST.clear()
+            ST.update(json.loads(_webopen(WEB + 'state', 5).read()))
+        except Exception:
+            ST.clear()
+        time.sleep(5)
+
+
+class Screen:
+    """Lines of (text, style) pieces, and the click areas on them."""
+
+    def __init__(self, width):
+        self.w = width
+        self.lines = []
+        self.hits = []     # (line, x0, x1, action), columns 0-based, x1 exclusive
+
+    def add(self, pieces=(), action=None):
+        pieces = [p for p in pieces if p[0]]
+        self.lines.append(pieces)
+        if action:
+            self.hits.append((len(self.lines) - 1, 0, self.w, action))
+
+    def text(self, value, style=''):
+        """Plain text, wrapped to the width."""
+        for part in textwrap.wrap(value, max(10, self.w - 2)):
+            self.add([('  ' + part, style)])
+
+    def gap(self):
+        if self.lines and self.lines[-1]:
+            self.lines.append([])
+
+    def row(self, name, value, style='', action=None):
+        """A named row, wrapped under itself when it is wider than the screen."""
+        if not value or value == '-':
+            return
+        room = max(10, self.w - 2 - INFO_W)
+        for i, part in enumerate(textwrap.wrap(value, room) or ['']):
+            self.add([('  ' + (name if i == 0 else '').ljust(INFO_W), 'lab'), (part, style)], action)
+
+    def buttons(self, items):
+        """[Label] buttons, wrapped onto more lines when needed. items: (label, action, on)."""
+        line, x = [('  ', '')], 2
+        for label, action, on in items:
+            if not label:
+                line.append(('   ', ''))
+                x += 3
+                continue
+            n = len(label) + (2 if action else 0)
+            if x + n > self.w and x > 2:
+                self.add(line)
+                line, x = [('  ', '')], 2
+            if action:
+                line += [('[', 'dim'), (label, 'on' if on else 'key'), (']', 'dim'), (' ', '')]
+            else:
+                line += [(label, ''), (' ', '')]
+            if action:
+                self.hits.append((len(self.lines), x, x + n, action))
+            x += n + 1
+        self.add(line)
+
+    def grid(self, cells):
+        """Numbered stations in columns, row by row as on the web page. cells: (n, name, action, current)."""
+        cw = min(max(len(f"{n}  {name}") for n, name, _, _ in cells) + 3, max(12, self.w - 2))
+        cols = max(1, (self.w - 2) // cw)
+        for r in range(0, len(cells), cols):
+            line, x = [('  ', '')], 2
+            for n, name, action, cur in cells[r:r + cols]:
+                txt = name if len(name) <= cw - 6 else name[:cw - 7] + '…'
+                line += [(f"{n:>2}", 'lab'), ('  ' + txt, 'on' if cur else ''), (' ' * (cw - 4 - len(txt)), '')]
+                self.hits.append((len(self.lines), x, x + cw - 1, action))
+                x += cw
+            self.add(line)
+
+
+def paint(pieces, width):
+    """One screen line with colours, cut to the width."""
+    out, used = '', 0
+    for text, sty in pieces:
+        if used >= width:
+            break
+        if used + len(text) > width:
+            text = text[:max(0, width - used - 1)] + '…'
+        out += SGR[sty] + text + ('\033[0m' if sty else '')
+        used += len(text)
+    return out
+
+
+def rows_of(lines):
+    """The render() lines as {name: value}, the same reading the web page does."""
+    r = {}
+    for l in lines:
+        mo = re.match(r'^  ([A-Za-z ]+:)\s+(.*)$', l)
+        if mo and mo.group(1) in LABELS:
+            r[mo.group(1)[:-1]] = mo.group(2).rstrip()
+    return r
+
+
+def tidy_speaker(sp):
+    """Speaker row without the parts the buttons show already (volume, output, night)."""
+    parts = [p for p in re.split(r'\s{3,}', sp) if not p.startswith(('Volume:', 'Output:', 'Night'))]
+    return ' · '.join(parts)
+
+
+def seek_bar(width, pos, dur):
+    """(bar text, position, duration) for the seek line."""
+    if pos is None or not dur:
+        return None
+    n = max(10, min(50, width - 30))
+    k = int(n * min(pos / dur, 1))
+    return '=' * k + ('>' if k < n else '') + ' ' * (n - k - 1), pos, dur
+
+
+def build(width, running, rows, status_auto):
+    s = Screen(width)
+    s.add()
+    paused = running and bool(q('pause'))
+    if running:
+        s.row('Artist', rows.get('Artist'), 'b', 'play/artist')
+        s.row('Title', rows.get('Title'), 'b')
+        album = rows.get('Album', '')
+        s.row('Album', album, '', 'play/album')
+        s.row('Album artist', rows.get('Album by'), '', 'play/albumartist')
+        s.row('Label', rows.get('Label'), '', 'play/label')
+        s.row('Year', rows.get('Year'), '', 'play/year')
+        s.gap()
+        s.add([('  ' + ('▾' if DET[0] else '▸') + ' Track details', 'head')], 'details')
+        if DET[0]:
+            s.row('Genre', rows.get('Genre'), '', 'play/genre')
+            tr = rows.get('Track', '')
+            tr = re.sub(r'(\d+)\s*/\s*(\d+)', r'\1 of \2', tr).replace('   Disc: ', '   Disc ')
+            s.row('Track', tr)
+            pl = rows.get('Playlist')
+            if pl:
+                s.row('Playlist', 'Track ' + pl + ' in ' + rows.get('Station', ''), '', 'reshuffle')
+            s.row('Rating', rows.get('Rating'), 'yel')
+            s.row('Comment', rows.get('Comment'), 'dim')
+            tech = ' \u00b7 '.join(x for x in (rows.get('Format'), rows.get('Gain')) if x and x != '-')
+            tech = re.sub(r'(\d+) ?Hz', lambda m: f"{int(m.group(1)) / 1000:g} kHz", tech.replace('Loudness: ', ''))
+            s.row('Format', re.sub(r',\s*|\s{3,}', ' \u00b7 ', tech), 'dim')
+            s.row('File', rows.get('File'), 'dim')
+        s.gap()
+        s.row('Previous', rows.get('Previous'), '', 'prev')
+        s.row('Next up', rows.get('Next up'), '', 'next')
+        s.gap()
+        sb = seek_bar(width, q('time-pos'), q('duration'))
+        if sb:
+            bar, pos, dur = sb
+            left = '  ' + t(pos) + ' '
+            s.hits.append((len(s.lines), len(left) + 1, len(left) + 1 + len(bar), ('seek', len(left) + 1, len(bar), dur)))
+            s.add([(left, ''), ('[', 'dim'), (bar, 'on'), (']', 'dim'), (' ' + t(dur) + '   -' + t(dur - pos) + ' left', '')]
+                  + ([('   paused', 'yel')] if paused else []))
+        s.gap()
+    else:
+        s.text('The radio is off. Pick a station to start it.', 'b')
+        if status_auto:
+            s.text(status_auto)
+        s.gap()
+    s.buttons([('Shuffle', 'shuffle', ST.get('shuf')), ('« 10 s', 'back10', False),
+               ('Previous', 'prev', False), ('Play' if paused else 'Pause', 'pause', paused),
+               ('Next', 'next', False), ('10 s »', 'fwd10', False),
+               ('Repeat', 'repeat', ST.get('loop'))])
+    vol = vol_text() or '-'
+    s.buttons([('−', 'voldown', False), ('Volume ' + vol, None, False), ('+', 'volup', False), ('', None, False),
+               ('♥ Favourite', 'fav', ST.get('fav'))])
+    s.buttons([('Similar songs', 'trackradio', False), ('Similar albums', 'albumradio', False),
+               ('Same genre', 'randomalbums', False), ('Lyrics', 'lyrics', LY[0]),
+               ('Night', 'night', os.path.exists(CFG + '/night'))])
+    s.gap()
+    sp = speaker()
+    up = ': connected' in sp or ': streaming' in sp
+    chip = tidy_speaker(rows.get('Speaker') or sp)
+    s.add([('  ● ', 'on' if up else 'bad'),
+           (chip.replace(': not connected', ''), ''), (': not connected' if 'not connected' in chip else '', 'bad')])
+    if rows.get('Data'):
+        s.add([('    ' + rows['Data'], 'dim')])
+    s.buttons([('Radio', 'radio', running), ('Bluetooth: ' + ('on' if up else 'off'), 'bt', up),
+               ('Change speaker', 'speaker', False), ('System details', 'tools', False)])
+    s.gap()
+    if LY[0] and running:
+        s.add([('  Lyrics', 'head')])
+        for l in lyrics_lines():
+            if l.strip():
+                s.text(l.strip())
+            else:
+                s.add()
+    else:
+        ns, cur = names(), current()
+        for g, head in ((0, 'Playlists'), (1, 'Decades'), (2, 'Stations')):
+            cells = [(i + 1, pretty(k), ('station', k), k == cur) for i, k in enumerate(ns) if group(k) == g]
+            if cells:
+                s.add([('  ' + head, 'head')])
+                s.grid(cells)
+                s.gap()
+    return s
+
+
+HELP = ("Keys: P pause · A/D back/next (hold to seek) · W/S volume · F favourite · Z shuffle · "
+        "T repeat · M/N/O similar songs/albums/same genre · L lyrics · H night · I track details · "
+        "R radio · B Bluetooth · C speaker · E system details · station number · X exit")
+WEBACTS = {'shuffle', 'repeat', 'trackradio', 'albumradio', 'randomalbums', 'night', 'reshuffle', 'back10', 'fwd10'}
+BUSY = {'trackradio': 'Finding similar songs…', 'albumradio': 'Finding similar albums…',
+        'randomalbums': 'Finding albums in the same genre…'}
+MSG = ['', 0]
+
+
+def say(text, secs=5):
+    MSG[0], MSG[1] = text or '', time.time() + secs
+
+
+def in_background(fn, *args):
+    def run():
+        say(fn(*args))
+    threading.Thread(target=run, daemon=True).start()
+
+
+def act(a):
+    """Run one button or row action. Returns False to leave the terminal page."""
+    if isinstance(a, tuple):
+        if a[0] == 'station':
+            say(switch(a[1]))
+        elif a[0] == 'seek':
+            _, x0, n, dur = a
+            x = CLICK[0][0] - 1 - x0
+            send(['seek', max(0.0, dur * min(max(x, 0), n) / n), 'absolute'])
+        return True
+    if a in WEBACTS or a.startswith('play/'):
+        say(BUSY.get(a, '…'), 60)
+        in_background(web, a)
+    elif a == 'pause':
+        send(['cycle', 'pause'])
+    elif a in ('prev', 'next'):
+        send(['playlist-' + a])
+    elif a in ('volup', 'voldown'):
+        say(volume(5 if a == 'volup' else -5), 3)
+    elif a == 'fav':
+        say('…', 10)
+        in_background(do_favourite)
+    elif a == 'lyrics':
+        LY[0] = not LY[0]
+        say('Lyrics on' if LY[0] else 'Lyrics off', 3)
+    elif a == 'details':
+        DET[0] = not DET[0]
+    elif a == 'radio':
+        running = subprocess.run(['systemctl', '--user', 'is-active', '--quiet', 'plex-radio']).returncode == 0
+        say(do_stop() if running else do_start())
+    elif a == 'bt':
+        try:
+            up = 'Connected: yes' in subprocess.run(['bluetoothctl', 'info', mac()], capture_output=True, text=True, timeout=3).stdout
+        except Exception:
+            up = False
+        say(do_disconnect() if up else do_connect())
+        _sp[0] = 0
+    elif a == 'speaker':
+        say(do_speaker())
+    elif a == 'tools':
+        say(tools_menu())
+    elif a == 'exit':
+        return False
+    return True
+
+
+KEYS = {b'p': 'pause', b'f': 'fav', b'z': 'shuffle', b't': 'repeat', b'm': 'trackradio', b'n': 'albumradio',
+        b'o': 'randomalbums', b'l': 'lyrics', b'h': 'night', b'i': 'details', b'r': 'radio', b'b': 'bt',
+        b'c': 'speaker', b'e': 'tools', b'x': 'exit'}
+
 TTY = open('/dev/tty')
 OLD = termios.tcgetattr(TTY)
 tty.setcbreak(TTY.fileno())
-status, until = '', 0
 lastvol = 0
 opened, auto = time.time(), True
+top = 0          # first body line shown (mouse wheel and Page Up/Down scroll)
+screen = None
 # when the radio is off, the terminal page starts the scheduled (or last) station after 10 s
 try:
     AUTO_ST = scheduled()
@@ -721,101 +924,84 @@ try:
         AUTO_ST = None if AUTO_ST == 'off' else (names() or [None])[0]
 except (OSError, ValueError):
     AUTO_ST = None
+threading.Thread(target=_poll_state, daemon=True).start()
 sys.stdout.write("\033[?1049h\033[?25l\033[2J\033[?1000h\033[?1006h")
 try:
     while True:
-        try:
-            lines = render()
-            if LY[0]:
-                lines = lines[:3] + [''] + lyrics_lines()
-        except OSError:
-            left = max(0, 10 - int(time.time() - opened))
-            lines = ['', '  The radio is not running. Pick a station to start it.']
-            lines.append(f"  {'Speaker:':<9} {speaker()}")
-            if auto and AUTO_ST:
-                lines.append(f"  Starting {pretty(AUTO_ST)} in {left} s (press any key to cancel)")
-                if left == 0:
-                    status = switch(AUTO_ST)
-                    until = time.time() + 5
-                    auto = False
-        if not LY[0]:
-            lines += ['', '  ' + '-' * 60, ''] + station_lines()
-        lines += ['', "  Station: #   Back/next: A/D or Left/Right (hold to seek)   Volume: W/S or Up/Down   Favourite: F", "  Pause: P   Radio on/off: R   Bluetooth on/off: B   Change speaker: C   Exit: X", "  Shuffle: Z   Repeat: T   Lyrics: L   Similar songs: M   Similar albums: N   Same genre: O   Tools: E"]
-        lines.append('  ' + (status if time.time() < until else ''))
         ts = os.get_terminal_size(TTY.fileno())
-        rows = ts.lines
-        lines = fit(lines, ts.columns)
-        sys.stdout.write("\033[H" + ''.join(style(l) + "\033[K\n" for l in lines[:rows - 1]) + "\033[J")
+        width, body = max(30, ts.columns - 1), max(3, ts.lines - 3)
+        try:
+            rows = rows_of(render())
+            running = True
+        except OSError:
+            rows, running = {}, False
+        note = ''
+        if not running and auto and AUTO_ST:
+            left = max(0, 10 - int(time.time() - opened))
+            note = f"Starting {pretty(AUTO_ST)} in {left} s (press any key to cancel)"
+            if left == 0:
+                say(switch(AUTO_ST))
+                auto = False
+        try:
+            screen = build(width, running, rows, note)
+        except OSError:   # the radio stopped while drawing
+            screen = build(width, False, {}, note)
+        top = max(0, min(top, len(screen.lines) - body))
+        shown = screen.lines[top:top + body]
+        more = len(screen.lines) > top + body
+        out = "\033[H" + ''.join(paint(l, width) + "\033[K\n" for l in shown)
+        out += "\033[J\033[%d;1H" % (ts.lines - 1)
+        out += paint([('  ' + (MSG[0] if time.time() < MSG[1] else ('↓ more below: scroll or Page Down' if more else '')), 'yel' if time.time() < MSG[1] else 'dim')], width) + "\033[K\n"
+        out += paint([('  ' + HELP, 'dim')], width) + "\033[K"
+        sys.stdout.write(out)
         sys.stdout.flush()
-        if select.select([TTY], [], [], 1)[0]:
-            ch = readkey()
-            if ch == b'mouse':
-                continue
-            auto = False
-            if ch[:1] == b'\x1b':
-                seq = ch[1:]
-                if seq[:1] in (b'[', b'O') and seq[1:] in (b'C', b'D'):
-                    arrow(seq[1:])
-                elif seq[:1] in (b'[', b'O') and seq[1:] in (b'A', b'B') and time.time() - lastvol >= 0.12:
-                    status = volume(5 if seq[1:] == b'A' else -5)
-                    until = time.time() + 3
-                    lastvol = time.time()
-                continue
-            if ch.lower() == b'x':
+        if not select.select([TTY], [], [], 1)[0]:
+            continue
+        ch = readkey()
+        if ch == b'mouse':
+            continue
+        auto = False
+        if ch in (b'wheelup', b'wheeldown'):
+            top = max(0, top + (3 if ch == b'wheeldown' else -3))
+            continue
+        if ch == b'click':
+            x, y = CLICK[0]
+            line = top + y - 1
+            hit = next((h for h in screen.hits if y <= body and h[0] == line and h[1] <= x - 1 < h[2]), None)
+            if hit and not act(hit[3]):
                 break
-            if ch.lower() in (b'a', b'd'):
-                letter(ch.lower())
-                continue
-            if ch.lower() in (b'w', b's'):
-                if time.time() - lastvol >= 0.12:
-                    status = volume(5 if ch.lower() == b'w' else -5)
-                    until = time.time() + 3
-                    lastvol = time.time()
-                continue
-            if ch.lower() == b'p':
-                send(["cycle", "pause"])
-            elif ch.lower() == b'r':
-                if subprocess.run(['systemctl', '--user', 'is-active', '--quiet', 'plex-radio']).returncode == 0:
-                    status = do_stop()
-                else:
-                    status = do_start()
-                until = time.time() + 5
-            elif ch.lower() == b'b':
-                try:
-                    up = 'Connected: yes' in subprocess.run(['bluetoothctl', 'info', mac()], capture_output=True, text=True, timeout=3).stdout
-                except Exception:
-                    up = False
-                status = do_disconnect() if up else do_connect()
-                _sp[0] = 0
-                until = time.time() + 5
-            elif ch.lower() == b'f':
-                status = do_favourite()
-                until = time.time() + 4
-            elif ch.lower() == b'e':
-                status = tools_menu()
-                until = time.time() + 5
-            elif ch.lower() == b'l':
-                LY[0] = not LY[0]
-                status = 'Lyrics on' if LY[0] else 'Lyrics off'
-                until = time.time() + 3
-            elif ch.lower() in (b'z', b't', b'm', b'n', b'o'):
-                status = web({b'z': 'shuffle', b't': 'repeat', b'm': 'trackradio', b'n': 'albumradio', b'o': 'randomalbums'}[ch.lower()])
-                until = time.time() + 5
-            elif ch.lower() == b'c':
-                status = do_speaker()
-                until = time.time() + 5
-            elif ch.isdigit() and ch != b'0':
-                n = int(ch)
-                ns = names()
-                if n * 10 <= len(ns) and select.select([TTY], [], [], 1)[0]:
-                    ch2 = readkey()
-                    if ch2.isdigit():
-                        n = n * 10 + int(ch2)
-                if 1 <= n <= len(ns):
-                    status = switch(ns[n - 1])
-                else:
-                    status = ''
-                until = time.time() + 5
+            continue
+        if ch[:1] == b'\x1b':
+            seq = ch[1:]
+            if seq[:1] in (b'[', b'O') and seq[1:] in (b'C', b'D'):
+                arrow(seq[1:])
+            elif seq[:1] in (b'[', b'O') and seq[1:] in (b'A', b'B') and time.time() - lastvol >= 0.12:
+                say(volume(5 if seq[1:] == b'A' else -5), 3)
+                lastvol = time.time()
+            elif seq in (b'[5', b'[6'):
+                if select.select([TTY], [], [], 0.05)[0]:
+                    os.read(TTY.fileno(), 1)   # the closing ~
+                top = max(0, top + (body - 2 if seq == b'[6' else 2 - body))
+            continue
+        k = ch.lower()
+        if k in (b'a', b'd'):
+            letter(k)
+        elif k in (b'w', b's'):
+            if time.time() - lastvol >= 0.12:
+                say(volume(5 if k == b'w' else -5), 3)
+                lastvol = time.time()
+        elif k in KEYS:
+            if not act(KEYS[k]):
+                break
+        elif ch.isdigit() and ch != b'0':
+            n = int(ch)
+            ns = names()
+            if n * 10 <= len(ns) and select.select([TTY], [], [], 1)[0]:
+                ch2 = readkey()
+                if ch2.isdigit():
+                    n = n * 10 + int(ch2)
+            if 1 <= n <= len(ns):
+                say(switch(ns[n - 1]))
 except KeyboardInterrupt:
     pass
 finally:
