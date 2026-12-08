@@ -1,256 +1,119 @@
 # Plex Radio Player
 
-**Turn your personal Plex music library into your own radio station.**
+A radio for your Plex music library. Automatically plays music when a speaker is detected and connected — no need to open the application or press Play.
 
-Plex Radio Player creates genre and decade-based radio stations from your Plex music library, with a web player, terminal interface and support for Bluetooth and AirPlay speakers.
+Create genre and decade stations from your own music tags, listen through a web player or terminal, and use Bluetooth and AirPlay speakers. You can also keep separate libraries for audiobooks, DJ sets and radio shows, playing them album by album and continuing where you left off.
 
-Listen to your music the way you want: discover music through automatically generated stations, create your own stations, play Plex playlists, or enjoy separate libraries such as audiobooks, DJ sets and radio shows.
+## Automatic playback
 
-## Features
+Once Plex Radio Player is set up, it takes care of playback for you.
 
-- **Genre and style stations** – Automatically generated from the genres and styles in your Plex music library.
-- **Decade stations** – Discover music by year and decade.
-- **Custom stations** – Create, edit and customize your own stations.
-- **Plex playlists** – Play Plex playlists as stations, including a dedicated Favourites station.
-- **Separate libraries** – Keep audiobooks, DJ sets and radio shows separate from regular music, with album-by-album playback.
-- **Playback memory** – Separate libraries remember where you stopped listening.
-- **Web player** – Control playback, stations and speakers from your browser.
-- **Terminal interface** – Access the radio and its tools directly from a terminal.
-- **Bluetooth speakers** – Discover, pair and manage Bluetooth speakers.
-- **AirPlay speakers** – Automatically discover compatible AirPlay speakers on your network.
-- **Playback scheduling** – Automatically change stations or turn the radio off at scheduled times.
-- **Night mode** – Reduce bass levels during specified hours.
-- **Automatic cache updates** – Refresh years, stations and track lists daily.
+- Automatically detects supported speakers when they become available.
+- Connects to the detected speaker and starts playing music.
+- No need to open the application, visit the web page or press Play.
+- No interaction with the application is needed for normal playback after setup.
 
----
+Set it up once and let the music play.
 
 ## Installation
 
-Plex Radio Player runs on Ubuntu and Debian.
-
-### 1. Install the package
-
-On your Plex server, install the downloaded `.deb` package:
+On your Plex server (Ubuntu or Debian), install the package:
 
 ```bash
 sudo apt install ./plex-radio-player_1.0.10_all.deb
 ```
 
-APT installs the dependencies required by the radio, including mpv, PipeWire, BlueZ, ttyd and other components.
+APT installs everything the radio needs, including mpv, PipeWire, BlueZ and ttyd.
 
-### 2. Run the setup wizard
-
-Run setup as the Linux user who will operate the radio.
-
-**Do not run setup with sudo.**
+Then run the setup as the Linux user who should run the radio — **do not use sudo**:
 
 ```bash
 plex-radio-setup
 ```
 
-The interactive setup wizard guides you through the configuration.
+The setup wizard asks about:
 
-### 3. Configure Plex
+- **Plex:** Enter your server address and sign in. If the Plex token cannot be read from the server on this machine, a QR code and link are provided. Scan the code with your phone, or open the link, sign in to Plex and approve access.
+- **Libraries:** Choose which Plex music libraries to use and how each one should play.
+  - **Grouped:** Libraries are mixed into stations and search, and played in shuffle mode.
+  - **Separate:** Libraries such as audiobooks and DJ sets get their own tab. Albums play one at a time, in order, and continue where you left off. This is recommended when Plex's "Store track progress" setting is enabled.
+- **Stations:** Stations are created from the genres and styles in your libraries.
+- **Bluetooth speakers:** Optional speaker configuration.
+- **Web page:** Configure the web player and terminal page.
 
-Enter your Plex server address and authenticate with your Plex account.
+Press Enter at any question to accept the suggested answer in brackets.
 
-If the Plex token cannot be read directly from the server, setup displays a QR code and a link.
+At the end, setup starts the radio services and displays the addresses for the player and terminal pages, using this machine's network address and the ports listed below.
 
-Scan the QR code with your phone, or open the link in a browser, sign in to Plex and approve access.
-
-### 4. Select your music libraries
-
-Choose which Plex libraries the radio should use and how each library should behave.
-
-**Grouped libraries**
-
-Music is combined into the radio stations and search, with tracks shuffled.
-
-**Separate libraries**
-
-Libraries such as audiobooks, DJ sets and radio shows get their own tab.
-
-Playback is album by album, in order, and remembers where you stopped.
-
-Separate playback is recommended when Plex's **Store track progress** setting is enabled.
-
-### 5. Configure stations and speakers
-
-Setup generates stations from the genres and styles found in your selected libraries.
-
-You can also configure Bluetooth speakers and web player settings.
-
-Bluetooth configuration can be skipped and completed later.
-
-Press Enter at any question to accept the suggested value shown in brackets.
-
-When setup finishes, it starts the radio services and displays the player and terminal page addresses, using the server's own network address and configured ports.
-
----
-
-## Accessing the radio
-
-The installation provides two interfaces:
-
-| Interface | Default port | Description |
-|---|---:|---|
-| Web player | 7682 | Browser-based radio player and controls |
-| Terminal page | 7681 | Terminal-based interface and tools |
-
-Open the addresses displayed at the end of setup from another device on your local network.
-
-The ports can be changed during setup.
-
----
-
-## Network and firewall configuration
+## Network ports
 
 The following incoming ports are used on the radio server:
 
-| Port | Protocol | Purpose |
-|---|---|---|
-| 7682 | TCP | Web player |
-| 7681 | TCP | Terminal page |
-| 5353 | UDP | AirPlay speaker discovery (mDNS) |
-| 6001–6002 | UDP | AirPlay control and timing |
+| Port | Used for |
+|---|---|
+| 7682/tcp | Web player page (configurable in setup) |
+| 7681/tcp | Terminal page (configurable in setup) |
+| 5353/udp | Finding AirPlay speakers (mDNS) |
+| 6001–6002/udp | AirPlay control and timing, sent back by the speaker |
 
-Bluetooth does not require additional network ports.
+Bluetooth does not require any network ports.
 
-### UFW firewall
+If UFW is enabled, setup works out your local network from the server's address and prints the commands needed to open the ports for that network.
 
-If UFW is enabled, setup determines the local network from the server's address and prints the appropriate firewall commands.
-
-They look like this:
+The commands look like this. Replace `<local-network>` with your own network:
 
 ```bash
 sudo ufw allow from <local-network> to any port 7682,7681 proto tcp
-
 sudo ufw allow from <local-network> to any port 5353,6001:6002 proto udp
 ```
 
-Replace `<local-network>` with your actual local network range.
+PipeWire uses ports 6001 and 6002 first, and moves up one port only if one is already in use.
 
-### AirPlay across VLANs
-
-AirPlay speakers on another network or VLAN require mDNS traffic to be forwarded between networks by your router.
-
-The corresponding network range must also be allowed through the firewall.
-
-PipeWire uses UDP ports 6001 and 6002 first, moving to the next port only when one is already occupied.
-
----
+For AirPlay speakers on another network or VLAN, mDNS must be forwarded between the networks by your router. The relevant network range must also be allowed through the firewall.
 
 ## Using the web player
 
-Open **System details**, below the speaker buttons, to access additional settings and tools.
+Open the web player using the address displayed at the end of setup.
 
-### Schedule
+The player lets you manage stations, playback and speakers. Normal playback is automatic after setup; you do not need to use the web player to start music.
 
-Schedule station changes or automatically turn the radio off at specified times.
+### System details
 
-### Night mode
+Open **System details** below the speaker buttons to access the following features:
 
-Configure times when bass levels should be reduced on your speakers.
+- **Schedule:** Automatically switch stations or turn the radio off at specified times.
+- **Night mode:** Set times to lower the bass on your speakers using a low shelf filter, and choose how much to reduce it.
+- **Plex playlists:** Enable **Station** to play a Plex playlist as a station alongside All Music. Use the heart to choose which playlist the Favourites station plays.
+- **Speakers:**
+  - Bluetooth speakers can be scanned for, paired and added. Speakers you do not want can be hidden until the next scan.
+  - AirPlay speakers appear automatically when they are on the same network.
+  - Rename or remove speakers as needed.
+  - The radio tests an AirPlay speaker when you add or select it. If the speaker refuses the connection, playback stays on the speaker already in use and the reason is displayed.
+  - Apple devices (a Mac with AirPlay Receiver enabled, Apple TV and HomePod) and some AirPlay 2 speakers require Apple pairing, which PipeWire 1.6 cannot provide. These devices may refuse the connection.
+- **Tools:** Restart the radio or web page, update stations and rebuild caches.
 
-Night mode uses a low-shelf filter, with an adjustable reduction level.
-
-### Plex playlists
-
-Enable **Station** for a Plex playlist to make it available as a station alongside All Music.
-
-Use the heart icon to select which playlist the Favourites station plays.
-
-### Speakers
-
-Manage your Bluetooth and AirPlay speakers.
-
-**Bluetooth**
-- Scan for nearby speakers.
-- Pair and add speakers.
-- Hide unwanted devices until the next scan.
-- Rename or remove configured speakers.
-
-**AirPlay**
-- Speakers appear automatically when available on the same network.
-- Rename or remove speakers.
-- The radio tests an AirPlay speaker when you add or select it.
-- If a speaker refuses the connection, the radio stays on the current speaker and explains why.
-
-**AirPlay compatibility note**
-
-Apple devices such as Macs with AirPlay Receiver enabled, Apple TV and HomePod, along with some AirPlay 2 speakers, require Apple pairing.
-
-PipeWire 1.6 cannot perform this pairing, so these devices may refuse the connection.
-
-### Tools
-
-The Tools section provides options to:
-
-- Restart the radio.
-- Restart the web page.
-- Update stations.
-- Rebuild caches.
-
-### Custom stations
+### Managing stations
 
 Use the pencil icon beside a station to edit it.
 
-You can also create stations using:
+You can also create stations using **+ New station** or **+ New decade**.
 
-- **+ New station**
-- **+ New decade**
-
-The terminal interface provides the same tools under **E**.
-
----
-
-## Stations
-
-Stations are generated from a built-in map of music genres and styles.
-
-A station is only created when it contains at least `min_tracks` tracks. The default minimum is 30.
-
-Genres and styles not recognized by the built-in map are matched using keywords. Any remaining unmatched genres and styles are listed.
-
-Your own station changes are preserved when stations are updated. Edited, added and deleted stations remain that way.
-
-### Station entries
-
-Station definitions support the following entries:
-
-| Entry | Description |
-|---|---|
-| `Genre name` | Include a genre |
-| `style:Name` | Include a specific style |
-| `-Name` | Exclude a genre |
-| `-style:Name` | Exclude a style |
-| `years:1970-1979` | Limit a station to a year range |
-| `playlist:<Plex playlist id>` | Use a Plex playlist |
-
-Year ranges can be used on their own or to limit a genre station to a particular period.
-
----
+The terminal page provides the same tools under **E**.
 
 ## Commands
 
-All commands are run as the Linux user operating Plex Radio Player, unless otherwise indicated.
+The following commands are available from the terminal:
 
 | Command | Description |
 |---|---|
 | `plex-radio` | Open the terminal interface in the current terminal |
-| `plex-radio-setup` | Run the full setup wizard |
-| `plex-radio-setup signin` | Authenticate with Plex again (displays QR code) |
-| `plex-radio-setup libraries` | Configure Plex libraries |
-| `plex-radio-setup stations` | Configure stations |
-| `plex-radio-setup speakers` | Configure speakers |
-| `plex-radio-setup network` | Configure network settings |
-| `plex-radio-recache` | Rebuild years, stations and station track lists |
-| `plex-radio-stations` | List available stations |
-| `plex-radio-uninstall` | Turn off and uninstall the radio |
+| `plex-radio-setup` | Run setup again, or configure one part: `libraries`, `stations`, `speakers` or `network` |
+| `plex-radio-setup signin` | Sign in to Plex again (displays the QR code) |
+| `plex-radio-recache` | Rebuild years, stations and all station track lists |
+| `plex-radio-stations` | List the stations |
+| `plex-radio-uninstall` | Turn off the radio and run the uninstall process |
 
-### Restart services
-
-Restart the radio while preserving its playback position:
+Restart the radio while keeping its current playback position:
 
 ```bash
 systemctl --user restart plex-radio
@@ -262,186 +125,90 @@ Restart the web player:
 systemctl --user restart plex-radio-gui
 ```
 
-### Rebuild caches
+The cache rebuild also runs automatically every day at 05:00.
 
-Rebuild years, stations and all station track lists:
+**Speaker signal strength:** Displaying signal strength for a speaker requires a small sudo rule. Run `plex-radio-setup speakers` to be offered the option to add it. This cannot be configured from the web page.
 
-```bash
-plex-radio-recache
-```
+## Stations
 
-This also runs automatically every day at 05:00.
+Stations are generated from a built-in map of music genres and styles.
 
-### Speaker signal strength
+A station is kept when it contains at least `min_tracks` tracks (30 by default).
 
-Displaying speaker signal strength requires a small sudo rule.
+Genres and styles not recognised by the built-in map are matched by keyword. Anything that still cannot be matched is listed.
 
-Run:
+Your changes are preserved when stations are updated. Edited, added and deleted stations remain as you configured them.
 
-```bash
-plex-radio-setup speakers
-```
+### Station entries
 
-The setup wizard offers to add the required rule. This cannot be configured from the web player.
+Station definitions support:
 
----
+| Entry | Description |
+|---|---|
+| `Rock` | Include a genre |
+| `style:Name` | Include a specific style |
+| `-Name` | Exclude a genre |
+| `-style:Name` | Exclude a style |
+| `years:1970-1979` | Include tracks from a decade or year range |
+| `playlist:<Plex playlist id>` | Use a Plex playlist |
+
+A year range can be used by itself or combined with a genre station to limit that station to specific years.
 
 ## Updating
 
-Download the new `.deb` package and install it using:
+Install the newer Debian package when an update is available:
 
 ```bash
 sudo apt install ./plex-radio-player_<new-version>_all.deb
 ```
 
-For example:
-
-```bash
-sudo apt install ./plex-radio-player_1.0.11_all.deb
-```
-
-Your existing configuration and settings are preserved.
-
-The web player automatically restarts with the new version.
-
-There is no need to run the full setup wizard after a normal update.
-
----
+Your settings are retained during updates, and the web page restarts with the new version.
 
 ## Configuration and files
 
-Plex Radio Player stores its program files, services and user configuration in the following locations.
+The program and its configuration are stored in the following locations:
 
-### Program files
-
-| Location | Description |
+| Location | Contents |
 |---|---|
-| `/opt/plex-radio-player/` | Application program files |
-| `/usr/lib/systemd/user/plex-radio-*` | User systemd services |
-| `/etc/pipewire/` | Server audio configuration |
-| `/etc/wireplumber/` | Audio and AirPlay discovery configuration |
-
-### User configuration
-
-All user settings are stored in:
-
-```bash
-~/Plex-Radio/
-```
-
-| File | Description |
-|---|---|
-| `config.json` | Plex, libraries, web player, schedule, night mode and playlists |
-| `stations.json` | Station definitions |
-| `speakers.json` | Bluetooth speaker configuration |
-| `token` | Plex authentication token |
-| `README.md` | This guide |
-
-Other generated files include track lists, years, playback positions and the web page certificate.
-
-**Important:** Keep your Plex token private.
-
-### Editing configuration manually
+| `/opt/plex-radio-player/` | The program |
+| `/usr/lib/systemd/user/plex-radio-*` | User services (one set per user who runs setup) |
+| `/etc/pipewire/` | Audio settings |
+| `/etc/wireplumber/` | Audio settings and AirPlay discovery |
+| `~/Plex-Radio/config.json` | Settings for Plex, libraries, web page, schedule, night mode and playlists |
+| `~/Plex-Radio/stations.json` | Station definitions |
+| `~/Plex-Radio/speakers.json` | Bluetooth speaker settings |
+| `~/Plex-Radio/token` | Plex authentication token |
+| `~/Plex-Radio/README.md` | This guide, copied here by setup and updates |
+| `~/Plex-Radio/...` | Generated track lists, years, playback positions and web page certificate |
 
 `config.json` is safe to edit by hand.
 
-Schedule and night mode changes are picked up automatically.
-
-Other manual changes require restarting the web player:
+Schedule and night mode changes are detected automatically. Other manual changes require restarting the web player:
 
 ```bash
 systemctl --user restart plex-radio-gui
 ```
 
----
+**Important:** Keep the Plex token file private.
 
-## Uninstallation
+## Uninstalling
 
-To remove Plex Radio Player, run:
+To uninstall using the supplied command:
 
 ```bash
 plex-radio-uninstall
 ```
 
-The uninstaller:
+This turns off the radio for your user, asks whether you want to delete your settings and track lists in `~/Plex-Radio`, and offers to remove the program.
 
-1. Turns off the radio for your user.
-2. Asks whether you want to delete your settings and track lists in `~/Plex-Radio`.
-3. Offers to remove the program.
-
-Alternatively, remove only the installed package:
+Alternatively, remove only the program using APT:
 
 ```bash
 sudo apt remove plex-radio-player
 ```
 
-This leaves your `~/Plex-Radio` directory intact.
-
-If you install the package again later, the existing configuration is picked up.
-
----
-
-## Troubleshooting
-
-### Setup command not found
-
-Make sure the package is installed:
-
-```bash
-dpkg -l | grep plex-radio-player
-```
-
-### Plex authentication
-
-Run the Plex sign-in setup again:
-
-```bash
-plex-radio-setup signin
-```
-
-Follow the QR code or link to authorize access.
-
-### Restart the radio
-
-```bash
-systemctl --user restart plex-radio
-```
-
-### Restart the web player
-
-```bash
-systemctl --user restart plex-radio-gui
-```
-
-### Check service status
-
-```bash
-systemctl --user status plex-radio
-systemctl --user status plex-radio-gui
-```
-
-### View radio logs
-
-```bash
-journalctl --user -u plex-radio -n 100 --no-pager
-```
-
-### View web player logs
-
-```bash
-journalctl --user -u plex-radio-gui -n 100 --no-pager
-```
-
-### Rebuild station caches
-
-```bash
-plex-radio-recache
-```
-
----
+This leaves your `~/Plex-Radio` folder and settings intact. If you install the program again, it can use the existing configuration.
 
 ## Disclaimer
 
-Plex is a trademark of Plex, Inc.
-
-Plex Radio Player is an independent project and is not made by, affiliated with, or endorsed by Plex, Inc.
+Plex is a trademark of Plex, Inc. This program is not made by or affiliated with Plex, Inc.
