@@ -57,11 +57,11 @@ Once Plex Radio Player is set up, it takes care of playback for you.
 
 Set it up once and let the music play.
 
-## Plex Radio vs Plexamp – What's the difference?
+## Plex Radio vs Plexamp: What's the difference?
 
 Plexamp is a fantastic music player, designed for people who want to browse their music, discover new music, build mixes and control what they're listening to.
 
-**Plex Radio is designed for people who just want their music to play – automatically!**
+**Plex Radio is designed for people who want their music to play automatically, like having their own personal FM radio station!**
 
 Think of the difference between using a music player and switching on a traditional FM radio.
 
@@ -70,18 +70,19 @@ With Plex Radio:
 - **No phone or computer needed for playback:** It runs independently on your Plex server. Your phone, tablet and computer remain free for everyday use.
 - **Automatic speaker detection:** It detects supported Bluetooth and AirPlay speakers and starts playing without you having to open an app or press Play.
 - **Real radio-style stations:** Automatically creates stations from your own music collection, organised by genres, styles and decades.
-- **Multiple Plex libraries:** Combine music from different Plex libraries into one unified radio experience, or keep selected libraries separate.
+- **Multiple Plex libraries:** Combine music from multiple Plex libraries into one unified radio experience. You can also keep selected libraries separate, which is ideal for audiobooks, DJ sets and other collections.
+- **Unified music search:** Search across your selected Plex libraries from one place instead of having to search each library individually.
 - **Server-powered playback:** Your Plex Radio server handles playback independently, without requiring your phone or computer to act as the music player.
 - **Always ready:** Set it up once and let it run in the background. No need to keep selecting albums, building queues or managing playback.
 - **Simple control:** When you do want to make changes, use the web player or terminal interface from any suitable device.
 
 Plexamp is brilliant when you want to actively choose and explore your music.
 
-Plex Radio is for when you want to switch on your own personal radio station and let it take care of the music.
+Plex Radio is for when you want to switch on your own personal radio station and let it take care of the music, while bringing your different Plex libraries together.
 
-**They're not competing products – they offer two different ways to enjoy your Plex music library.**
+**They're not competing products. They offer two different ways to enjoy your Plex music collection.**
 
-**Plexamp is a music player. Plex Radio is your own radio station.**
+**Plexamp is a music player. Plex Radio is your own radio station, bringing all your music together.**
 
 ## Installation
 
