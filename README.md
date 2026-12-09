@@ -2,9 +2,9 @@
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Building from source](#building-from-source)**
 
-Homewave turns your Plex music libraries into your own FM radio station. It runs on your Plex server,
-finds your Bluetooth and AirPlay speakers and starts playing by itself: no app to open, no album or playlist to
-choose, no Play button. Your phone, tablet and computer stay free for everything else.
+Homewave is a headless radio player for your Plex music. It runs on your Plex server with no screen or app of
+its own, finds your Bluetooth and AirPlay speakers and starts playing by itself: no app to open, no album or
+playlist to choose, no Play button. Your phone, tablet and computer stay free for everything else.
 
 Stations are built from the genres, styles and decades in your own libraries. A web player and a terminal page
 are there for when you do want to change something.
