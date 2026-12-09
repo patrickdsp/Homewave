@@ -1,4 +1,4 @@
-# Homewave for Plex 1.1.0
+# Homewave for Plex 1.1.1
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Building from source](#building-from-source)**
 
@@ -85,6 +85,8 @@ on and let it play. They are not competing products, and they work side by side.
 
 ## Changes
 
+- **1.1.1** (2026-12-09): the web player's browser tab shows the Homewave icon. This guide describes Homewave as a
+  headless radio player.
 - **1.1.0** (2026-12-08): renamed from Plex Radio Player to Homewave. Installing it replaces Plex Radio Player,
   moves your settings from `~/Plex-Radio` to `~/Homewave` and turns the radio back on. The commands now start
   with `homewave` (for example `homewave-setup`).
