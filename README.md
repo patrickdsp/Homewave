@@ -64,6 +64,7 @@ on and let it play. They are not competing products, and they work side by side.
 
 <table>
   <tr>
+    <td><img src="docs/images/player-full.png" alt="The full player with Track details, speakers and System details"></td>
     <td><img src="docs/images/stations.png" alt="Radio stations"></td>
     <td><img src="docs/images/system.png" alt="Speaker management"></td>
     <td><img src="docs/images/edit-stations.png" alt="Editing a station"></td>
@@ -71,6 +72,7 @@ on and let it play. They are not competing products, and they work side by side.
     <td><img src="docs/images/phone.png" alt="Phone display"></td>
   </tr>
   <tr>
+    <td align="center">Full player</td>
     <td align="center">Radio stations</td>
     <td align="center">Speaker management</td>
     <td align="center">Editing a station</td>
