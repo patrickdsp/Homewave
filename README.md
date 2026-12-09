@@ -1,4 +1,4 @@
-# Homewave for Plex 1.1.2
+# Homewave for Plex 1.1.3
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Building from source](#building-from-source)**
 
@@ -87,6 +87,7 @@ on and let it play. They are not competing products, and they work side by side.
 
 ## Changes
 
+- **1.1.3** (2026-12-09): the version line under System details on the web player links to the Homewave website.
 - **1.1.2** (2026-12-09): the version number shows in small print under System details, on the web player and the
   terminal page.
 - **1.1.1** (2026-12-09): the web player's browser tab shows the Homewave icon. This guide describes Homewave as a
