@@ -66,12 +66,14 @@ on and let it play. They are not competing products, and they work side by side.
   <tr>
     <td><img src="docs/images/stations.png" alt="Radio stations"></td>
     <td><img src="docs/images/system.png" alt="Speaker management"></td>
+    <td><img src="docs/images/edit-stations.png" alt="Editing a station"></td>
     <td><img src="docs/images/terminal.png" alt="Terminal page"></td>
     <td><img src="docs/images/phone.png" alt="Phone display"></td>
   </tr>
   <tr>
     <td align="center">Radio stations</td>
     <td align="center">Speaker management</td>
+    <td align="center">Editing a station</td>
     <td align="center">Terminal page</td>
     <td align="center">Phone display</td>
   </tr>
