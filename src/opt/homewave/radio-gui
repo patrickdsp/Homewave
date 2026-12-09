@@ -1818,7 +1818,7 @@ PAGE = r'''<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#171518">
 <title>Homewave</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%2328252c'/><g fill='%2369a8aa'><rect x='9' y='26' width='6' height='12' rx='3'/><rect x='19' y='16' width='6' height='32' rx='3'/><rect x='29' y='9' width='6' height='46' rx='3'/><rect x='39' y='19' width='6' height='26' rx='3'/><rect x='49' y='24' width='6' height='16' rx='3'/></g></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%23171518'/><g transform='translate(4 4) scale(1.75)'><circle cx='16' cy='16' r='14' fill='none' stroke='%2369a8aa' stroke-width='2.2'/><path d='M6 17c3-6 5-6 7 0s4 6 6 0 4-6 7 0' fill='none' stroke='%23e2e2da' stroke-width='2.4' stroke-linecap='round'/></g></svg>">
 <style>
 :root{--bg:#171518;--fg:#9f9f99;--hi:#d6d6cf;--lab:#5580a8;--key:#6c98c0;--teal:#69a8aa;--yel:#80819c;--red:#b0605a;--mut:#7a889b;--card:#1f1c22;--card2:#28252c;--line:#322e37}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
