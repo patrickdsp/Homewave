@@ -2341,6 +2341,7 @@ html{--tc:#171518;--tc2:#171518;transition:--tc 2s ease,--tc2 2s ease;background
 .btf-h{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin:6px 2px 0}
 @media (max-width:480px){.btr .mac.bt{display:none}}
 .ngn{color:var(--mut);font-size:12px;margin:0 2px 8px}
+.ver{color:var(--mut);font-size:11px;text-align:center;margin:12px 0 2px;opacity:.8}
 .scha .ngto{align-self:center;color:var(--mut);font-size:13px}
 .scha .sp{flex:1}
 .scha.ngs label{display:flex;align-items:center;gap:6px;color:var(--mut);font-size:13px;white-space:nowrap}
@@ -2484,6 +2485,7 @@ html{--tc:#171518;--tc2:#171518;transition:--tc 2s ease,--tc2 2s ease;background
 <details data-k="tls"><summary><span class="an">Tools</span><span class="as" id="sum-tls"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab" id="tlp">
 <div class="tlg"><button type="button" data-a="restartradio" title="Stop and start the radio, keeping your place">Restart radio</button><button type="button" data-a="restartweb" title="Restart this web page's server">Restart web page</button><button type="button" data-a="updatestations" title="Read genres and styles from Plex and update the stations you have not edited">Update stations</button><button type="button" data-a="rebuildcaches" title="Read years, update stations and rebuild every station's track list (also runs daily at 05:00)">Rebuild caches</button></div>
 <div id="jobo" class="hid"><div class="jr"><span id="jobh"></span><button type="button" id="jobt">Details</button></div><pre id="jobl" class="hid"></pre></div></div></details>
+<div class="ver">@@VERSION@@</div>
 </div>
 <button type="button" class="infot" id="sysd"><span>System details</span><svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5z"/></svg></button>
 <div class="tgs">
@@ -2986,6 +2988,19 @@ refresh();setInterval(refresh,1000);
 /* out switch */$("osw").addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.o==='here'){toggleL();}else if(want){toggleL();}else if(window._lis){act('listenoff');}});
 /* spk toggle */$("spsw").addEventListener('click',e=>{const b=e.target.closest('button');if(b)act('spk/'+encodeURIComponent(b.dataset.n));});
 </script></body></html>'''
+
+
+def app_version():
+    """This package's version, for the small line under System details."""
+    try:
+        return subprocess.run(['dpkg-query', '-W', '-f=${Version}', 'homewave'],
+                              capture_output=True, text=True, timeout=5).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return ''
+
+
+VERSION = app_version()
+PAGE = PAGE.replace('@@VERSION@@', 'Homewave' + (' v' + VERSION if VERSION else '') + ' by Patrick DSP')
 
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):

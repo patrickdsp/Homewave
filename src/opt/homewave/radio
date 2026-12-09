@@ -555,8 +555,13 @@ def tools_menu():
     sys.stdout.write("\033[H\033[2J\n  \033[1mSystem details\033[0m\n\n")
     for i, (label, _) in enumerate(TOOLS, 1):
         sys.stdout.write(f"   \033[38;2;85;128;168m{i}\033[0m  {label}\n")
+    try:
+        ver = subprocess.run(['dpkg-query', '-W', '-f=${Version}', 'homewave'], capture_output=True, text=True, timeout=5).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        ver = ''
     sys.stdout.write("\n  \033[2mPlex playlists are set on the web page.\033[0m"
-                     "\n  Press a number or click an item. Any other key or click goes back.\n")
+                     "\n  Press a number or click an item. Any other key or click goes back.\n"
+                     f"\n  \033[2mHomewave{' v' + ver if ver else ''} by Patrick DSP\033[0m\n")
     sys.stdout.flush()
     ch = readkey()
     while ch in (b'mouse', b'wheelup', b'wheeldown'):
