@@ -60,6 +60,8 @@ p{margin:0 0 16px}
 figure{margin:0}
 figure img{width:100%;height:auto;display:block;border-radius:14px;border:1px solid var(--line)}
 figcaption{font-size:14px;margin-top:10px}
+.shots.more{grid-template-columns:repeat(3,1fr);margin-top:28px}
+.shots .wide{grid-column:1/-1}
 
 .does{columns:2 300px;column-gap:56px;padding:0;margin:8px 0 0;list-style:none}
 .does li{break-inside:avoid;padding:14px 0 16px;border-top:1px solid var(--line)}
@@ -83,6 +85,8 @@ footer{margin:110px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
   .st.far{display:none}
   .shots{grid-template-columns:1fr 1fr}
   .shots figure:first-child{grid-column:1/-1}
+  .shots.more{grid-template-columns:1fr 1fr}
+  .shots.more figure:first-child{grid-column:auto}
   .steps,.pair{grid-template-columns:1fr;gap:28px}
   section{padding-top:72px}
 }
@@ -129,6 +133,12 @@ footer{margin:110px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
     <figure><img src="images/player.png" alt="The web player showing the song that is playing, track details and the controls" loading="lazy"><figcaption>The web player</figcaption></figure>
     <figure><img src="images/phone.png" alt="The web player on a phone" loading="lazy"><figcaption>On a phone</figcaption></figure>
     <figure><img src="images/stations.png" alt="The list of stations: playlists, decades and genres" loading="lazy"><figcaption>Your stations</figcaption></figure>
+  </div>
+  <div class="shots more">
+    <figure><img src="images/player-full.png" alt="The full player with track details, speakers and system details" loading="lazy"><figcaption>The full player</figcaption></figure>
+    <figure><img src="images/system.png" alt="System details: schedule, night mode, playlists, speakers and tools" loading="lazy"><figcaption>System details and speakers</figcaption></figure>
+    <figure><img src="images/edit-stations.png" alt="Editing a station: the genres and styles it includes" loading="lazy"><figcaption>Editing a station</figcaption></figure>
+    <figure class="wide"><img src="images/terminal.png" alt="The terminal page with the same layout as the web player" loading="lazy"><figcaption>The terminal page</figcaption></figure>
   </div>
 </section>
 
