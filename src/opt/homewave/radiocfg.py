@@ -676,7 +676,7 @@ def airplay2_pair(key, password):
 BT_PREF = ['LDAC', 'aptX HD', 'aptX', 'SBC-XQ', 'AAC', 'SBC']
 BT_PREF_WEAK = ['SBC', 'AAC', 'aptX', 'SBC-XQ', 'aptX HD', 'LDAC']
 BT_WEAK_AT, BT_WEAK_N = -16, 2      # weak: this many signal readings in a row at or below this
-BT_GOOD_AT, BT_GOOD_N = -8, 6       # strong again: this many readings in a row at or above this
+BT_GOOD_AT, BT_GOOD_N = -14, 6      # strong again: this many readings in a row at or above this (about a minute)
 BT_WEAK = CFG + '/bt-weak'          # speakers (addresses) on a weak link right now
 _BT_TRY, _BT_SIG = {}, {}
 
