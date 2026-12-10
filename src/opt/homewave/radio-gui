@@ -1208,8 +1208,8 @@ def _do_spk(name):
     was = radio_on()
     if cur in sp:
         radiocfg.airplay_leave(sp[cur])
-    # a Bluetooth speaker switched away from stays connected, so switching back is instant; it is
-    # disconnected after 10 minutes unused (link_watch)
+    # a Bluetooth speaker switched away from stays connected, so switching back is instant; it stays
+    # connected until it is disconnected in the speaker list
     try:
         os.remove(R['CFG'] + '/bt-off')
     except OSError:
