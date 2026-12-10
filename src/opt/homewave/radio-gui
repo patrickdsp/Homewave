@@ -971,6 +971,11 @@ def link_watch():
             night_sync()
         except Exception as e:
             print('night_sync error:', e, flush=True)
+        if n % 30 == 0 and radiocfg.airplay2_installed():
+            try:
+                radiocfg.a2_sync_offered()  # names the engine did not know yet at start
+            except Exception as e:
+                print('a2_sync_offered:', e, flush=True)
         if n % 9 == 0:
             try:
                 bt_best()
@@ -1773,6 +1778,11 @@ def spk_save(d):
     json.dump(d, open(SPK_FILE + '.tmp', 'w'), indent=1)
     os.replace(SPK_FILE + '.tmp', SPK_FILE)
     try:
+        if radiocfg.airplay2_installed():
+            radiocfg.a2_sync_offered()  # only added AirPlay 2 speakers get an output
+    except Exception as e:
+        print('a2_sync_offered:', e, flush=True)
+    try:
         cur = open(CFG + '/speaker').read().strip()
     except OSError:
         cur = ''
@@ -1821,6 +1831,10 @@ def bt_list():
     adapter = 'Controller' in btctl('list')
     sp = spk_load()
     air = radiocfg.airplay_sinks(ips=True)
+    if radiocfg.airplay2_installed():
+        # AirPlay 2 speakers not added have no output: list them from the engine
+        have = {a['key'] for a in air}
+        air += [a for a in radiocfg.airplay2_available() if a['key'] not in have]
     here = {a['key'] for a in air}
     ips = {a['key']: a['ip'] for a in air}
     # a speaker AirPlay 2 plays on is offered once, as AirPlay 2, not also over AirPlay 1
@@ -1873,6 +1887,11 @@ def do_airplay_add(dev, name):
     d[name] = dev
     spk_save(d)
     key = dev[8:]
+    if radiocfg.is_a2(key):
+        for _ in range(20):  # its output appears within a few seconds of being added
+            if radiocfg.airplay_sink(key):
+                break
+            time.sleep(1)
     # find out now, not when it is picked; an AirPlay 2 speaker is sent a few seconds of near silence
     st = radiocfg.airplay2_check(key, test=True) if radiocfg.is_a2(key) else radiocfg.airplay_probe(key)
     why = radiocfg.airplay_refusal(st)
@@ -3528,6 +3547,20 @@ try:
 except Exception:
     pass
 threading.Thread(target=rate_watch, daemon=True).start()
+def a2_start():
+    """AirPlay 2 outputs only for the speakers added in Homewave (settings from before 1.2.18 offered all)."""
+    try:
+        if not radiocfg.airplay2_installed():
+            return
+        radiocfg.a2_sync_offered()
+        if radiocfg.a2_conf_upgrade():
+            print('airplay2.conf: only added AirPlay 2 speakers get an output now', flush=True)
+            subprocess.run(['systemctl', '--user', 'try-restart', 'homewave-airplay2'], capture_output=True, timeout=30)
+    except Exception as e:
+        print('a2_start:', e, flush=True)
+
+
+threading.Thread(target=a2_start, daemon=True).start()
 threading.Thread(target=link_watch, daemon=True).start()
 _host, _port = str(radiocfg.C['web'].get('host') or '0.0.0.0').strip(), int(radiocfg.C['web']['port'])
 try:
