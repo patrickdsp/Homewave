@@ -1,4 +1,4 @@
-# Homewave for Plex 1.1.3
+# Homewave for Plex 1.1.4
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Building from source](#building-from-source)**
 
@@ -31,6 +31,10 @@ on and let it play. They are not competing products, and they work side by side.
 ### Plex playlists
 - Switch on **Station** to play a Plex playlist as a station alongside All Music.
 - The heart picks which playlist the Favourites station plays.
+- **Add to Plex playlists** in the station editor turns a genre, style or decade station into a Plex smart
+  playlist named "Station (Hw)", one per music library. It is updated when you change or rename the station,
+  removed when you delete it, and hidden from the playlist list on the player. Smart playlists use the album
+  year in Plex, while decade stations use the year in each file's tags, so track counts can differ.
 
 ### Multiple libraries
 - **Grouped:** libraries are mixed into stations and search, and played in shuffle mode.
@@ -89,6 +93,7 @@ on and let it play. They are not competing products, and they work side by side.
 
 ## Changes
 
+- **1.1.4** (2026-12-10): **Add to Plex playlists** in the station editor makes a Plex smart playlist from a genre, style or decade station.
 - **1.1.3** (2026-12-09): the version line under System details on the web player links to the Homewave website.
 - **1.1.2** (2026-12-09): the version number shows in small print under System details, on the web player and the
   terminal page.
