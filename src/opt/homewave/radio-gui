@@ -1081,7 +1081,8 @@ def state():
                         except Exception:
                             pass
                 try:
-                    d['fav'] = float(R['rating'](path)[0] or 0) >= 10
+                    d['stars'] = int(float(R['rating'](path)[0] or 0))
+                    d['fav'] = d['stars'] >= 10
                 except (TypeError, ValueError):
                     pass
         except OSError:
@@ -1930,6 +1931,8 @@ ACTIONS = {
     'volup': lambda: R['volume'](5),
     'voldown': lambda: R['volume'](-5),
     'fav': R['do_favourite'],
+    'rateup': lambda: R['do_rate_step'](1),
+    'ratedown': lambda: R['do_rate_step'](-1),
     'speaker': R['do_speaker'],
     'listenon': listen_on,
     'listenoff': listen_off,
@@ -2014,6 +2017,11 @@ button:focus-visible{outline:2px solid var(--lab);outline-offset:2px}
 .rf{display:flex;align-items:center;gap:10px}
 .rate{font-size:15px;color:var(--yel);letter-spacing:1px;min-height:4px;line-height:1.3}
 .rate span{display:block;letter-spacing:0;font-size:13px;color:var(--fg);opacity:.7}
+.stars{display:flex;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;font-size:18px;line-height:1.2;letter-spacing:0}
+.stars b{position:relative;font-weight:400;padding:0 2px;color:rgba(255,255,255,.28)}
+.stars b i{position:absolute;left:2px;top:0;overflow:hidden;font-style:normal;white-space:nowrap;color:var(--yel)}
+.stars b i.h{width:calc(50% - 2px)}
+.stars:focus-visible{outline:2px solid var(--teal);outline-offset:2px;border-radius:4px}
 #fav{width:52px;height:44px;display:grid;place-items:center;border-radius:12px;background:var(--card2);border:1px solid var(--line)}
 #fav svg{width:24px;height:24px;fill:none}
 @media (max-width:420px){
@@ -2729,7 +2737,8 @@ function show(s){
  $('rep').classList.toggle('on',!!s.loop);$('shf').classList.toggle('on',!!s.shuf);$('shf').disabled=!!s.book;
  $('artx').textContent=(r['Album:']||[]).filter(x=>!x.includes('Compilation')).join(' ');
  const rt=r['Rating:']||[];const st=rt[0]&&rt[0]!=='-'&&!rt[0].startsWith('Album:')?rt[0]:'';const ar=part(rt,'Critic Rating:')||part(rt,'Album:');
- $('rate').innerHTML=esc(st||'\u2606\u2606\u2606\u2606\u2606')+(ar?'<span>Critic '+esc(ar)+'</span>':'');
+ if(!RATING){RATING=1;$('rate').innerHTML='<div class="stars" id="stars" role="slider" tabindex="0" aria-label="Your rating" aria-valuemin="0" aria-valuemax="5"></div><span id="critic"></span>';}
+ if(!rateHold)drawStars(s.rk?(s.stars||0):0);$('critic').textContent=ar?'Critic '+ar:'';$('critic').style.display=ar?'':'none';
  const p=s.pos,d=s.dur;
  curDur=d;if(!drag){const w=(p!=null&&d)?Math.min(100,p/d*100):0;$('fill').style.width=w+'%';$('knob').style.left=w+'%';drawWave(w/100);}
  if(!drag)$('pos').textContent=fmt(p)+(s.paused?'  (paused)':'');
@@ -2802,7 +2811,16 @@ let drag=false,curDur=null;
  sk.addEventListener('pointermove',e=>{if(drag)set(at(e));});
  sk.addEventListener('pointerup',()=>{if(!drag)return;drag=false;sk.classList.remove('drag');act('seekto/'+(frac*curDur).toFixed(1),true);});
  sk.addEventListener('pointercancel',()=>{drag=false;sk.classList.remove('drag');});})();
-const KEYS={w:'volup',arrowup:'volup',s:'voldown',arrowdown:'voldown',p:'pause',f:'fav',r:'radio',b:'bt',c:'speaker'};
+const KEYS={w:'volup',arrowup:'volup',s:'voldown',arrowdown:'voldown',p:'pause',f:'fav','+':'rateup','-':'ratedown',r:'radio',b:'bt',c:'speaker'};
+/* star rating: 0-10 like Plex, odd values are half stars */let RATING=0,STARV=0,rateHold=0;
+function drawStars(v){STARV=v;const el=$('stars');if(!el)return;let h='';for(let i=1;i<=5;i++){const f=v>=2*i?'':v===2*i-1?' class="h"':null;h+='<b data-i="'+i+'">\u2606'+(f===null?'':'<i'+f+'>\u2605</i>')+'</b>';}
+ el.innerHTML=h;el.setAttribute('aria-valuenow',v/2);el.setAttribute('aria-valuetext',v?(v/2)+' stars':'Not rated');}
+function starAt(e){const b=e.target.closest('b[data-i]');if(!b)return null;const r=b.getBoundingClientRect();return 2*(+b.dataset.i)-(e.clientX-r.left<r.width/2?1:0);}
+function setRating(v){v=Math.max(0,Math.min(10,v));rateHold=Date.now();drawStars(v);act('rate/'+v).finally(()=>{setTimeout(()=>{rateHold=0;},1500);});}
+document.addEventListener('click',e=>{if(!e.target.closest('#stars'))return;const v=starAt(e);if(v==null)return;setRating(v===STARV?0:v);});
+document.addEventListener('pointermove',e=>{const el=e.target.closest&&e.target.closest('#stars');if(!el||e.pointerType!=='mouse')return;const v=starAt(e);if(v!=null){const keep=STARV;drawStars(v);STARV=keep;}});
+document.addEventListener('pointerout',e=>{if(e.target.closest&&e.target.closest('#stars')&&!e.relatedTarget?.closest?.('#stars'))drawStars(STARV);});
+document.addEventListener('keydown',e=>{if(e.target.id!=='stars')return;if(e.key==='ArrowRight'||e.key==='ArrowUp'){e.preventDefault();e.stopPropagation();setRating(STARV+1);}else if(e.key==='ArrowLeft'||e.key==='ArrowDown'){e.preventDefault();e.stopPropagation();setRating(STARV-1);}},true);
 const kh={};let lastVol=0;
 let numN=0,numT=null;
 function numGo(){clearTimeout(numT);numT=null;const n=numN;numN=0;const c=((window.S||{}).stations||[]).length;if(n>=1&&n<=c)act('station/'+n);else $('msg').textContent='';}
@@ -3085,7 +3103,7 @@ const TIPS=[
 ['button[aria-label="Back"]','Previous track'],['button[aria-label="Next"]','Next track'],['button[aria-label="Play or pause"]','Play / pause'],
 ['#prv','Tap: previous track · Hold: rewind'],['#nxt','Tap: next track · Hold: fast forward'],['#rew','Tap: back 10 s · Hold: rewind'],['#ff','Tap: forward 10 s · Hold: fast forward'],['#shf','Shuffle on / off'],['#rep','Repeat this song on / off'],
 ['.vb[onclick*=voldown]','Volume down'],['.vb[onclick*=volup]','Volume up'],['.vwrap','Speaker volume'],
-['#fav','Favourite (5 stars in Plex) · Tap again to undo'],['#rate','Your rating · Album critic rating from Plex'],
+['#fav','Favourite (5 stars in Plex) · Tap again to undo'],['#rate','Your rating, saved in Plex · Tap the left or right half of a star for half stars · Tap your rating again to clear it'],
 ['#radio','Start or stop the radio'],['#bt','Connect or disconnect the Bluetooth speaker'],['.tg[onclick*=speaker]','Switch to the next speaker'],
 ['#art','Show the cover larger'],['#artist','Play everything by this artist'],['#album','Play this album'],['#aa','Play everything by the album artist'],
 ['#label','Play everything on this label'],['#year','Play songs from this year'],['.gl','Play everything in this genre'],['.pln','Play this playlist again in a new order'],['#seek','Drag or tap to jump within the song'],
@@ -3372,6 +3390,8 @@ class H(BaseHTTPRequestHandler):
             elif a.startswith('listenon?') or a.startswith('listenoff?'):
                 lid = urllib.parse.parse_qs(a.split('?', 1)[1]).get('id', [''])[0] or None
                 msg = listen_on(lid) if a.startswith('listenon?') else listen_off(lid)
+            elif re.fullmatch(r'rate/\d+', a):
+                msg = R['do_rate'](int(a.split('/')[1]))
             elif a in ACTIONS:
                 msg = ACTIONS[a]()
             else:
