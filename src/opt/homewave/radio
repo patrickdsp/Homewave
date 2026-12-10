@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 import json, os, re, select, socket, ssl, subprocess, sys, termios, textwrap, threading, time, tty
-import urllib.request
+import urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 sys.path.insert(0, '/opt/homewave')
 import radiocfg
@@ -878,8 +878,14 @@ def build(width, running, rows, status_auto):
            (chip.replace(': not connected', ''), ''), (': not connected' if 'not connected' in chip else '', 'bad')])
     if rows.get('Data'):
         s.add([('    ' + rows['Data'], 'dim')])
-    s.buttons([('Radio', 'radio', running), ('Bluetooth: ' + ('on' if up else 'off'), 'bt', up),
-               ('Change speaker', 'speaker', False), ('System details', 'tools', False)])
+    # as on the web page: one button per speaker picks it (disconnecting is in the speaker list), Radio is on/off
+    try:
+        spk = list(json.load(open(CFG + '/speakers.json')))
+    except (OSError, ValueError):
+        spk = []
+    cur_spk = sname()
+    s.buttons([('Radio', 'radio', running)] + [(n, 'spk/' + urllib.parse.quote(n), n == cur_spk) for n in spk]
+              + [('System details', 'tools', False)])
     s.gap()
     if LY[0] and running:
         s.add([('  Lyrics', 'head')])
@@ -900,7 +906,7 @@ def build(width, running, rows, status_auto):
 
 
 HELP = ['P pause', 'A/D back/next (hold to seek)', 'W/S volume', 'F favourite', '+/- rating (half stars)', 'Z shuffle', 'T repeat',
-        'M/N/O similar songs/albums/same genre', 'L lyrics', 'H night', 'R radio', 'B Bluetooth', 'C speaker',
+        'M/N/O similar songs/albums/same genre', 'L lyrics', 'H night', 'R radio', 'C next speaker',
         'E system details', 'number: station', 'wheel or Page Up/Down: scroll', 'X exit']
 
 
@@ -916,7 +922,7 @@ def help_lines(width):
     return lines + [cur]
 
 WEBACTS = {'shuffle', 'repeat', 'trackradio', 'albumradio', 'randomalbums', 'night', 'reshuffle', 'back10', 'fwd10'}
-BUSY = {'trackradio': 'Finding similar songs…', 'albumradio': 'Finding similar albums…',
+BUSY = {'spk': 'Switching speakers…', 'trackradio': 'Finding similar songs…', 'albumradio': 'Finding similar albums…',
         'randomalbums': 'Finding albums in the same genre…'}
 MSG = ['', 0]
 
@@ -941,8 +947,8 @@ def act(a):
             x = CLICK[0][0] - 1 - x0
             send(['seek', max(0.0, dur * min(max(x, 0), n) / n), 'absolute'])
         return True
-    if a in WEBACTS or a.startswith('play/'):
-        say(BUSY.get(a, '…'), 60)
+    if a in WEBACTS or a.startswith(('play/', 'spk/')):
+        say(BUSY.get(a.split('/')[0], '…'), 60)
         in_background(web, a)
     elif a == 'pause':
         send(['cycle', 'pause'])
@@ -970,7 +976,18 @@ def act(a):
         say(do_disconnect() if up else do_connect())
         _sp[0] = 0
     elif a == 'speaker':
-        say(do_speaker())
+        # C: the next speaker, through the web page's service like the speaker buttons
+        try:
+            ns = list(json.load(open(CFG + '/speakers.json')))
+        except (OSError, ValueError):
+            ns = []
+        if len(ns) < 2:
+            say('Only one speaker configured')
+        else:
+            cur = sname()
+            nxt = ns[(ns.index(cur) + 1) % len(ns)] if cur in ns else ns[0]
+            say('Switching speakers…', 60)
+            in_background(web, 'spk/' + urllib.parse.quote(nxt))
     elif a == 'tools':
         say(tools_menu())
     elif a == 'exit':
@@ -979,7 +996,7 @@ def act(a):
 
 
 KEYS = {b'p': 'pause', b'f': 'fav', b'+': 'rateup', b'-': 'ratedown', b'z': 'shuffle', b't': 'repeat', b'm': 'trackradio', b'n': 'albumradio',
-        b'o': 'randomalbums', b'l': 'lyrics', b'h': 'night', b'r': 'radio', b'b': 'bt',
+        b'o': 'randomalbums', b'l': 'lyrics', b'h': 'night', b'r': 'radio',
         b'c': 'speaker', b'e': 'tools', b'x': 'exit'}
 
 TTY = open('/dev/tty')
