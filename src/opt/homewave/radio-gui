@@ -2017,11 +2017,12 @@ button:focus-visible{outline:2px solid var(--lab);outline-offset:2px}
 .rf{display:flex;align-items:center;gap:10px}
 .rate{font-size:15px;color:var(--yel);letter-spacing:1px;min-height:4px;line-height:1.3}
 .rate span{display:block;letter-spacing:0;font-size:13px;color:var(--fg);opacity:.7}
-.stars{display:flex;margin-left:-12px;padding:2px 22px 2px 22px;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;font-size:18px;line-height:1.2;letter-spacing:0}
-.stars b{position:relative;font-weight:400;padding:0 2px;color:rgba(255,255,255,.28)}
-.stars b i{position:absolute;left:2px;top:0;overflow:hidden;font-style:normal;white-space:nowrap;color:var(--yel)}
-.stars b i.h{width:calc(50% - 2px)}
-#critic{padding-left:12px}
+.stars{display:flex;padding:2px 0;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;font-size:min(17px,calc((100cqw - 24px) / 5.3));line-height:1.2;letter-spacing:0}
+.stars b{position:relative;font-weight:400;padding:0 1px;color:rgba(255,255,255,.28)}
+.stars b i{position:absolute;left:1px;top:0;overflow:hidden;font-style:normal;white-space:nowrap;color:var(--yel)}
+.stars b i.h{width:calc(50% - 1px)}
+.rf .rate{flex:1 1 auto;min-width:0;container-type:inline-size;align-self:stretch;display:flex;flex-direction:column;justify-content:center;cursor:pointer;touch-action:manipulation}
+.rf #fav{flex:0 0 auto}
 .stars:focus-visible{outline:2px solid var(--teal);outline-offset:2px;border-radius:4px}
 #fav{width:52px;height:44px;display:grid;place-items:center;border-radius:12px;background:var(--card2);border:1px solid var(--line)}
 #fav svg{width:24px;height:24px;fill:none}
@@ -2176,7 +2177,6 @@ input:placeholder-shown~.qx{display:none}
 .rf{padding-left:12px}
 .rf #fav{border-radius:0 11px 11px 0;width:50px;margin-left:10px}
 @media (max-width:420px){
-  .stars{margin-left:-8px;padding-left:18px;padding-right:16px}
   .vmid .vb{width:38px}
   .vmid .vwrap{padding:0 4px;min-width:64px}
   .rf{padding-left:8px}
@@ -2817,11 +2817,13 @@ const KEYS={w:'volup',arrowup:'volup',s:'voldown',arrowdown:'voldown',p:'pause',
 /* star rating: 0-10 like Plex, odd values are half stars */let RATING=0,STARV=0,rateHold=0;
 function drawStars(v){STARV=v;const el=$('stars');if(!el)return;let h='';for(let i=1;i<=5;i++){const f=v>=2*i?'':v===2*i-1?' class="h"':null;h+='<b data-i="'+i+'">\u2606'+(f===null?'':'<i'+f+'>\u2605</i>')+'</b>';}
  el.innerHTML=h;el.setAttribute('aria-valuenow',v/2);el.setAttribute('aria-valuetext',v?(v/2)+' stars':'Not rated');}
-function starAt(e){const b=e.target.closest('b[data-i]');if(!b){const bs=$('stars').querySelectorAll('b');if(!bs.length)return null;if(e.clientX<bs[0].getBoundingClientRect().left)return 0;if(e.clientX>bs[bs.length-1].getBoundingClientRect().right)return 10;return null;}const r=b.getBoundingClientRect();return 2*(+b.dataset.i)-(e.clientX-r.left<r.width/2?1:0);}
+function starAt(e){const bs=[...document.querySelectorAll('#stars b')];if(!bs.length)return null;const x=e.clientX;if(x<bs[0].getBoundingClientRect().left)return 0;
+ for(const b of bs){const r=b.getBoundingClientRect();if(x<=r.right)return 2*(+b.dataset.i)-(x-r.left<r.width/2?1:0);}return 10;}
+const inRate=t=>!!(t&&t.closest&&t.closest('.rf')&&!t.closest('#fav'));
 function setRating(v){v=Math.max(0,Math.min(10,v));rateHold=Date.now();drawStars(v);act('rate/'+v).finally(()=>{setTimeout(()=>{rateHold=0;},1500);});}
-document.addEventListener('click',e=>{if(!e.target.closest('#stars'))return;const v=starAt(e);if(v==null)return;setRating(v===STARV?0:v);});
-document.addEventListener('pointermove',e=>{const el=e.target.closest&&e.target.closest('#stars');if(!el||e.pointerType!=='mouse')return;const v=starAt(e);if(v!=null){const keep=STARV;drawStars(v);STARV=keep;}});
-document.addEventListener('pointerout',e=>{if(e.target.closest&&e.target.closest('#stars')&&!e.relatedTarget?.closest?.('#stars'))drawStars(STARV);});
+document.addEventListener('click',e=>{if(!inRate(e.target)||!$('stars'))return;const v=starAt(e);if(v==null)return;setRating(v===STARV?0:v);});
+document.addEventListener('pointermove',e=>{if(!inRate(e.target)||e.pointerType!=='mouse'||!$('stars'))return;const v=starAt(e);if(v!=null){const keep=STARV;drawStars(v);STARV=keep;}});
+document.addEventListener('pointerout',e=>{if(inRate(e.target)&&!inRate(e.relatedTarget))drawStars(STARV);});
 document.addEventListener('keydown',e=>{if(e.target.id!=='stars')return;if(e.key==='ArrowRight'||e.key==='ArrowUp'){e.preventDefault();e.stopPropagation();setRating(STARV+1);}else if(e.key==='ArrowLeft'||e.key==='ArrowDown'){e.preventDefault();e.stopPropagation();setRating(STARV-1);}},true);
 const kh={};let lastVol=0;
 let numN=0,numT=null;
