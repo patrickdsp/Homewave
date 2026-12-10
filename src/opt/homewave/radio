@@ -124,7 +124,7 @@ def _do_speaker():
     if cur in sp:
         radiocfg.airplay_leave(sp[cur])
     if cur in sp and sp[cur] != 'web' and not radiocfg.is_airplay(sp[cur]):
-        radiocfg.bt_block(sp[cur])
+        radiocfg.bt_release(sp[cur])
     try:
         os.remove(CFG + '/bt-off')
     except OSError:

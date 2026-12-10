@@ -776,12 +776,12 @@ def bt_blocked(mac):
     return 'Blocked: yes' in out if 'Blocked:' in out else None
 
 
-def bt_block(mac):
-    """Disconnect and block a Bluetooth speaker the radio moves away from, so it does not connect back
-    and take the sound (it stays free for phones)."""
+def bt_release(mac):
+    """Disconnect a Bluetooth speaker the radio moves away from, so it is free for phones. It is never
+    blocked: the radio sends its sound only to the speaker it is set to, so a speaker that connects
+    back cannot take the sound."""
     subprocess.run(['bluetoothctl', 'disconnect', mac], capture_output=True, timeout=30)
-    subprocess.run(['bluetoothctl', 'block', mac], capture_output=True, timeout=10)
-    print('bt: blocked', mac, flush=True)
+    print('bt: disconnected', mac, flush=True)
 
 
 def bt_unblock(mac, tries=3):

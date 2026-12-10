@@ -47,6 +47,13 @@ if [ "$1" = configure ]; then
       fi
       rm -f "$t"
     fi
+    # Homewave no longer blocks Bluetooth speakers it moves away from: unblock this user's speakers that
+    # an older version left blocked
+    for m in $(python3 -c 'import json,sys,re; print(" ".join(v for v in json.load(open(sys.argv[1])).values() if re.fullmatch(r"([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}", v)))' "$h/Homewave/speakers.json" 2>/dev/null); do
+      if bluetoothctl info "$m" 2>/dev/null | grep -q "Blocked: yes"; then
+        bluetoothctl unblock "$m" >/dev/null 2>&1 && echo "Homewave: unblocked speaker $m."
+      fi
+    done
     rt="/etc/systemd/system/user@$uid.service.d"
     if [ ! -f "$rt/homewave-realtime.conf" ]; then
       mkdir -p "$rt"
