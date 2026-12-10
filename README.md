@@ -1,4 +1,4 @@
-# Homewave for Plex 1.2.14
+# Homewave for Plex 1.2.15
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Building from source](#building-from-source)**
 
@@ -113,6 +113,7 @@ on and let it play. They are not competing products, and they work side by side.
 
 ## Changes
 
+- **1.2.15** (2026-12-10): on phones, the browser and speaker buttons share their half of the row equally, with the icons centred, and a tapped button no longer stays shaded.
 - **1.2.14** (2026-12-10): the Speaker button beside the browser button shows only its icon, like the browser button.
 - **1.2.13** (2026-12-10): playing in the browser is shown with a browser icon instead of the headphones and the word "Here", so it is not mistaken for an AirPlay speaker; its tooltip and the status line name the browser (Chrome, Safari, Firefox, Edge or Opera).
 - **1.2.12** (2026-12-10): a Bluetooth speaker that moved to standard SBC on a weak signal (-16 or weaker) goes back to its best codec once the signal is above -15 for about a minute (it waited for -8).
