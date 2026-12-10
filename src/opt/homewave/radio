@@ -220,7 +220,7 @@ def speaker():
         _sp[1], _sp[0] = sname() + ': streaming', time.time()
     if time.time() - _sp[0] > 5 and radiocfg.is_airplay(mac()):
         why = radiocfg.airplay_refusal((radiocfg.airplay_checked(mac()[8:]) or {}).get('status'))
-        _sp[1], _sp[0] = sname() + ': ' + (why or ('connected' if radiocfg.speaker_up(mac()) else 'not connected')) + '   AirPlay', time.time()
+        _sp[1], _sp[0] = sname() + ': ' + (why or ('connected' if radiocfg.speaker_up(mac()) else 'not connected')) + ('   AirPlay 2' if radiocfg.is_a2(mac()[8:]) else '   AirPlay'), time.time()
     if time.time() - _sp[0] > 5:
         try:
             r = subprocess.run(['bluetoothctl', 'info', mac()], capture_output=True, text=True, timeout=3)

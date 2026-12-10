@@ -188,7 +188,9 @@ WantedBy=timers.target
 
 # ---------------------------------------------------------------- speakers
 # A speaker in speakers.json is a Bluetooth address, or "airplay:<key>" for an AirPlay speaker
-# that PipeWire found on the network (its raop sink).
+# that PipeWire found on the network (its raop sink). With the AirPlay 2 add-on (homewave-airplay2:
+# pw-airplay, which runs OwnTone), AirPlay 2 speakers have their own outputs, and their key is
+# "2:<output>", so such a speaker is "airplay:2:<output>".
 
 def raop_addr(sink_name, props):
     """(ip, port) of an AirPlay sink: from its properties, or from its name
@@ -211,8 +213,15 @@ def airplay_sinks():
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return []
     res = []
+    ips = None
     for s in sinks:
         n = s.get('name') or ''
+        if n.startswith(A2_SINK):
+            if ips is None:
+                ips = {k: v.get('ip', '') for k, v in airplay2_found().items()}
+            name = s.get('description') or n[len(A2_SINK):]
+            res.append({'sink': n, 'name': name, 'key': '2:' + n[len(A2_SINK):], 'ip': ips.get(name, ''), 'v2': True})
+            continue
         if not n.startswith('raop_sink'):
             continue
         p = s.get('properties') or {}
@@ -227,6 +236,8 @@ def airplay_sink(key):
 
 def airplay_addr(key):
     """(ip, port) of an AirPlay speaker as PipeWire found it, or None."""
+    if is_a2(key):
+        return None
     try:
         sinks = json.loads(subprocess.run(['pactl', '-f', 'json', 'list', 'sinks'], capture_output=True,
                                           text=True, timeout=5).stdout or '[]')
@@ -245,8 +256,11 @@ REFUSED = CFG + '/airplay-check.json'
 def airplay_probe(key, timeout=5):
     """Ask an AirPlay speaker whether it will take audio from this server, the way PipeWire starts:
     OPTIONS, then ANNOUNCE. Returns the speaker's answer to ANNOUNCE (200 accepted, 401 wants a
-    password, 403 refused), or None when it could not be asked. The result is saved for the web page."""
+    password, 403 refused), or None when it could not be asked. The result is saved for the web page.
+    AirPlay 2 speakers are asked through the add-on instead (airplay2_check)."""
     import socket, random
+    if is_a2(key):
+        return airplay2_check(key)
     addr = airplay_addr(key)
     if not addr or not addr[0]:
         return None
@@ -286,6 +300,10 @@ def airplay_probe(key, timeout=5):
                         pass
     except (OSError, ValueError):
         return None
+    return _save_check(key, status)
+
+
+def _save_check(key, status):
     try:
         d = json.load(open(REFUSED))
     except (OSError, ValueError):
@@ -309,7 +327,14 @@ def airplay_checked(key):
 def airplay_refusal(status, short=False):
     """Plain words for a refused AirPlay speaker, or '' when it accepted or was not asked."""
     if short and status and status != 200:
-        return {403: 'refused: needs Apple pairing', 401: 'refused: wants a password'}.get(status, f'refused ({status})')
+        return {403: 'refused: needs Apple pairing', 401: 'refused: wants a password', A2_PAIR: 'needs pairing',
+                A2_SILENT: 'did not start playing'}.get(status, f'refused ({status})')
+    if status == A2_PAIR:
+        return 'needs pairing: enter its AirPlay password or PIN in the speaker list'
+    if status == A2_SILENT:
+        return 'did not start playing (details: journalctl --user -u pw-airplay-engine)'
+    if status == 403 and airplay2_installed():
+        return 'refused the radio over AirPlay 1: use its AirPlay 2 entry in the speaker list'
     if status == 403:
         return 'refused the radio: it needs Apple pairing, which PipeWire on this server cannot do yet'
     if status == 401:
@@ -321,6 +346,182 @@ def airplay_refusal(status, short=False):
 
 def is_airplay(dev):
     return str(dev).startswith('airplay:')
+
+
+# ---- AirPlay 2 add-on (pw-airplay + OwnTone, installed by homewave-airplay2) ----
+
+A2_SINK = 'airplay2_sink.'
+A2_API = 'http://127.0.0.1:3689/api'
+A2_CONF = HOME + '/.config/pw-airplay/pw-airplay.conf'
+A2_PAIR = 470    # status saved when an AirPlay 2 speaker asks to be paired
+A2_SILENT = 471  # status saved when it was asked to play and did not
+
+
+def is_a2(key):
+    return str(key).startswith('2:')
+
+
+def airplay2_installed():
+    return os.path.exists(HOME + '/.local/bin/pw-airplayd')
+
+
+def _a2_api(path, method='GET', body=None, timeout=5):
+    import urllib.request
+    req = urllib.request.Request(A2_API + path, method=method,
+                                 data=None if body is None else json.dumps(body).encode(),
+                                 headers={'Content-Type': 'application/json'})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        raw = r.read()
+    return json.loads(raw) if raw.strip() else {}
+
+
+def airplay2_output(key):
+    """The add-on's record of an AirPlay 2 speaker: {'id', 'name', 'selected', 'requires_auth', ...} or None."""
+    oid = str(key)[2:] if is_a2(key) else str(key)
+    try:
+        return next((o for o in _a2_api('/outputs').get('outputs', []) if o.get('id') == oid), None)
+    except Exception:
+        return None
+
+
+_FOUND = [0, {}]
+
+
+def airplay2_found(max_age=60):
+    """AirPlay 2 speakers announced on the network: {name: {'ip', 'model', 'computer'}}, from avahi."""
+    if time.time() - _FOUND[0] < max_age:
+        return _FOUND[1]
+    found = {}
+    try:
+        out = subprocess.run(['avahi-browse', '-rpt', '_airplay._tcp'], capture_output=True, text=True, timeout=8).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        out = ''
+    for line in out.splitlines():
+        f = line.split(';')
+        if len(f) < 10 or f[0] != '=':
+            continue
+        name = re.sub(r'\\(\d{3})', lambda m: chr(int(m.group(1))), f[3])
+        model = (re.search(r'"model=([^"]*)"', f[9]) or re.search(r'"am=([^"]*)"', f[9]) or [None, ''])[1]
+        d = found.setdefault(name, {'ip': '', 'model': model, 'computer': model.startswith(('Mac', 'iMac'))})
+        if f[2] == 'IPv4' and not d['ip']:
+            d['ip'] = f[7]
+    _FOUND[0], _FOUND[1] = time.time(), found
+    return found
+
+
+def _play_silence(sink, seconds=4):
+    """A moment of silence to an AirPlay 2 output: the add-on connects to the speaker when audio arrives."""
+    try:
+        return subprocess.Popen(['mpv', '--no-config', '--no-video', '--really-quiet', '--audio-device=pulse/' + sink,
+                                 f'av://lavfi:anullsrc=r=44100:cl=stereo:d={seconds}'],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        return None
+
+
+def airplay2_check(key, test=False):
+    """Can the radio play on this AirPlay 2 speaker? From what the add-on knows, or, with test=True,
+    by sending it a moment of silence. Returns 200, A2_PAIR, A2_SILENT, or None (add-on not running)."""
+    sink = airplay_sink(key)
+    if not sink:
+        return None
+    o = airplay2_output(key)
+    if o is None:
+        return None
+    if test and not o.get('requires_auth'):
+        p = _play_silence(sink)
+        status = A2_SILENT
+        for _ in range(12):
+            time.sleep(1)
+            o = airplay2_output(key) or {}
+            if o.get('requires_auth') or o.get('needs_auth_key'):
+                status = A2_PAIR
+                break
+            if o.get('selected'):
+                status = 200
+                break
+        if p:
+            p.wait(timeout=15)
+        return _save_check(key, status)
+    return _save_check(key, A2_PAIR if o.get('requires_auth') or o.get('needs_auth_key') else 200)
+
+
+def _a2_conf_speaker(name, password, ntp):
+    """Write the add-on's [speaker "name"] section. Returns True when the file changed."""
+    try:
+        lines = open(A2_CONF).read().split('\n')
+    except OSError:
+        return False
+    head = f'[speaker "{name}"]'
+    out, skip = [], False
+    for l in lines:
+        t = l.strip()
+        if t.startswith('['):
+            skip = t == head
+        if not skip:
+            out.append(l)
+    while out and not out[-1].strip():
+        out.pop()
+    sec = [head] + ([f'password = {password}'] if password else []) + (['ptp = no'] if ntp else [])
+    new = '\n'.join(out + ([''] + sec if len(sec) > 1 else [])) + '\n'
+    if new == '\n'.join(lines):
+        return False
+    with open(A2_CONF + '.tmp', 'w') as f:
+        f.write(new)
+    os.chmod(A2_CONF + '.tmp', 0o600)  # holds speaker passwords
+    os.replace(A2_CONF + '.tmp', A2_CONF)
+    return True
+
+
+def airplay2_pair(key, password):
+    """Pair with an AirPlay 2 speaker. The password is a Mac's AirPlay password or the speaker's PIN; a
+    Mac asks for it again when playback starts, so it is kept in the add-on's settings. Returns a message."""
+    password = (password or '').strip()
+    if any(c in password for c in '"\\\n'):
+        return 'The password cannot contain quotes or backslashes'
+    o = airplay2_output(key)
+    if o is None:
+        return 'The AirPlay 2 add-on is not running (homewave-airplay2 status)'
+    name = o['name']
+    computer = airplay2_found(0).get(name, {}).get('computer', False)  # a Mac takes NTP timing, not PTP
+    if _a2_conf_speaker(name, password, computer):
+        subprocess.run(['systemctl', '--user', 'restart', 'pw-airplay-engine', 'pw-airplay'], capture_output=True, timeout=30)
+        for _ in range(20):
+            time.sleep(1)
+            o = airplay2_output(key)
+            if o and airplay_sink(key):
+                break
+        else:
+            return 'The AirPlay 2 add-on did not come back after saving the password'
+    sink = airplay_sink(key)
+    p = None
+    if not o.get('requires_auth'):
+        p = _play_silence(sink, 6)  # the speaker asks to pair when something starts playing
+        for _ in range(10):
+            time.sleep(1)
+            o = airplay2_output(key) or {}
+            if o.get('requires_auth') or o.get('selected'):
+                break
+    if not o.get('requires_auth'):
+        if p:
+            p.wait(timeout=15)
+        return f"{name} plays without pairing" if airplay2_check(key, test=True) == 200 else f"{name} did not ask to pair and did not play"
+    try:
+        _a2_api('/outputs/' + o['id'], 'PUT', {'pin': password})
+    except Exception as e:
+        return f'Pairing failed ({type(e).__name__})'
+    for _ in range(10):
+        time.sleep(1)
+        o = airplay2_output(key) or {}
+        if not o.get('needs_auth_key'):
+            break
+    if p:
+        p.wait(timeout=15)
+    if o.get('needs_auth_key'):
+        _save_check(key, A2_PAIR)
+        return f'{name} did not accept the password or PIN'
+    st = airplay2_check(key, test=True)
+    return f'Paired with {name}' + ('' if st == 200 else ', but it ' + airplay_refusal(st))
 
 
 def speaker_up(dev):
