@@ -395,6 +395,8 @@ def resume_seek():
 
 _name = []
 def dev_name():
+    if not re.fullmatch(r'[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}', MAC or ''):
+        return ''  # not a Bluetooth speaker: no buttons to listen to
     if not _name:
         r = subprocess.run(['bluetoothctl', 'info', MAC], capture_output=True, text=True)
         for l in r.stdout.splitlines():
@@ -505,32 +507,90 @@ def normalize():
             pass
         time.sleep(2)
 
+HOLD = 'homewave_hold'
+HELD = [False]
+
+
+def hold_sink():
+    """A silent output that is preferred over every speaker: when the speaker in use goes away, PipeWire
+    moves the music here, never onto another speaker (an AirPlay speaker would be asked to play)."""
+    out = subprocess.run(['pactl', 'list', 'short', 'sinks'], capture_output=True, text=True, timeout=5).stdout
+    if '\t' + HOLD + '\t' not in out:
+        subprocess.run(['pactl', 'load-module', 'module-null-sink', 'sink_name=' + HOLD, 'channels=2',
+                        'sink_properties="device.description=Homewave-no-speaker priority.session=5000"'],
+                       capture_output=True, timeout=5)
+
+
 def keep_sink():
+    """Keep the music on the picked speaker. Follows a change of speaker without a restart; while the
+    speaker is gone, the music waits paused on the silent output."""
     run = lambda *a: subprocess.run(['pactl', 'list', 'short'] + list(a), capture_output=True, text=True, timeout=5).stdout
     def check():
+        global MAC
+        dev = radiocfg.speaker_dev()
+        if dev and dev != MAC:
+            print("speaker changed:", MAC, "->", dev, flush=True)
+            MAC = dev
+            _name.clear()
         want = web_sink(False) if MAC == 'web' or os.path.exists(os.path.expanduser('~/Homewave/listen')) else sink_for(MAC)
         sinks = {p[0]: p[1] for p in (l.split('\t') for l in run('sinks').splitlines()) if len(p) > 1}
-        if not want or want not in sinks.values():
-            return
+        gone = not want or want not in sinks.values()
+        if gone:
+            want = HOLD
+            if HOLD not in sinks.values():
+                hold_sink()
+                sinks = {p[0]: p[1] for p in (l.split('\t') for l in run('sinks').splitlines()) if len(p) > 1}
         mpv = {p[0] for p in (l.split('\t') for l in run('clients').splitlines()) if len(p) > 2 and p[2].strip() == 'mpv'}
-        for p in (l.split('\t') for l in run('sink-inputs').splitlines()):
-            if len(p) > 2 and p[2] in mpv and sinks.get(p[1]) != want:
+        ours = [p for p in (l.split('\t') for l in run('sink-inputs').splitlines()) if len(p) > 2 and p[2] in mpv]
+        if gone and ours and not HELD[0]:
+            try:
+                playing = not (ask(['get_property', 'pause']) or {}).get('data')
+            except OSError:
+                playing = False
+            if playing:  # only resume later what was playing; a pause by the listener stays
+                send(['set_property', 'pause', True])
+                HELD[0] = True
+                print("speaker output gone: paused on the silent output", flush=True)
+        for p in ours:
+            if sinks.get(p[1]) != want:
                 subprocess.run(['pactl', 'move-sink-input', p[0], want], timeout=5)
-                print("moved audio back to", want, "from", sinks.get(p[1]), flush=True)
+                print("moved audio to", want, "from", sinks.get(p[1]), flush=True)
+        if not gone and HELD[0]:
+            HELD[0] = False
+            send(['set_property', 'pause', False])
+            print("speaker back: playing", flush=True)
+    import select
+    try:
+        hold_sink()
+    except Exception as e:
+        print("hold_sink:", e, flush=True)
     while True:
         try:
             ev = subprocess.Popen(['pactl', 'subscribe'], stdout=subprocess.PIPE, text=True)
             check()
-            for line in ev.stdout:
-                if 'sink-input' in line or ' on sink #' in line:
+            spk = CFG + '/speaker'
+            mt = lambda: os.path.getmtime(spk) if os.path.exists(spk) else 0
+            seen = mt()
+            while ev.poll() is None:
+                r, _, _ = select.select([ev.stdout], [], [], 1.0)
+                hit = False
+                while r:  # gather a burst of events, then look once
+                    line = ev.stdout.readline()
+                    if not line:
+                        break
+                    hit = hit or 'sink-input' in line or ' on sink #' in line
+                    r, _, _ = select.select([ev.stdout], [], [], 0.3)
+                if mt() != seen:  # another speaker was picked
+                    seen = mt()
+                    hit = True
+                if hit:
                     check()
         except Exception as e:
             print("keep_sink:", e, flush=True)
         time.sleep(2)
 
 threading.Thread(target=keep_sink, daemon=True).start()
-if MAC != 'web':
-    threading.Thread(target=listen, daemon=True).start()
+threading.Thread(target=listen, daemon=True).start()  # Bluetooth speaker buttons; idle for other speakers
 threading.Thread(target=normalize, daemon=True).start()
 if resume:
     threading.Thread(target=resume_seek, daemon=True).start()
