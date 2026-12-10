@@ -534,6 +534,12 @@ def keep_sink():
             _name.clear()
         want = web_sink(False) if MAC == 'web' or os.path.exists(os.path.expanduser('~/Homewave/listen')) else sink_for(MAC)
         sinks = {p[0]: p[1] for p in (l.split('\t') for l in run('sinks').splitlines()) if len(p) > 1}
+        # the silent output is the fallback: when a speaker's output disappears (it turns off, or its codec
+        # changes), the sound system moves the music to the fallback, so never to another speaker
+        if HOLD in sinks.values():
+            d = subprocess.run(['pactl', 'get-default-sink'], capture_output=True, text=True, timeout=5).stdout.strip()
+            if d != HOLD:
+                subprocess.run(['pactl', 'set-default-sink', HOLD], capture_output=True, timeout=5)
         gone = not want or want not in sinks.values()
         if gone:
             want = HOLD

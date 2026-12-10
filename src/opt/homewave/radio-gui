@@ -794,7 +794,6 @@ def listen_on(lid=None):
         else:
             WEBRATE[0] = rate
         open(LISTEN, 'w').close()
-        subprocess.run(['pactl', 'set-default-sink', 'radio_web'], capture_output=True, timeout=5)
     with SLOCK:
         STREAMS[1] = time.time()
     R['_sp'][0] = 0
@@ -816,8 +815,6 @@ def listen_off(lid=None):
     if not radio_on():
         return 'Stopped listening'
     n = spk_sink()  # Bluetooth or AirPlay
-    if n:
-        subprocess.run(['pactl', 'set-default-sink', n], capture_output=True, timeout=5)
     # follow the speaker; while it is not there, the radio waits, paused, on the silent output until it is
     R['send'](['set_property', 'audio-device', 'pulse/' + n if n else 'auto'])
     if n:
@@ -1179,6 +1176,10 @@ def _do_spk(name):
     if os.path.exists(LISTEN):
         listen_off()  # a speaker button also brings the sound back from the browser
     cur = R['sname']()
+    # the 10 minutes before a speaker is released count from now for the one switched away from
+    if cur in sp:
+        BT_USED[sp[cur]] = time.time()
+    BT_USED[sp[name]] = time.time()
     up = cur in sp and radiocfg.speaker_up(sp[cur]) and not os.path.exists(R['CFG'] + '/listen')
     R['_sp'][0] = 0
     if radiocfg.is_airplay(sp[name]) and not (name == cur and up):

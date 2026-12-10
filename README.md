@@ -1,4 +1,4 @@
-# Homewave for Plex 1.2.24
+# Homewave for Plex 1.2.25
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Building from source](#building-from-source)**
 
@@ -121,6 +121,7 @@ on and let it play. They are not competing products, and they work side by side.
 
 ## Changes
 
+- **1.2.25** (2026-12-10): when a speaker's output disappears for a moment (it turns off, or its Bluetooth codec changes), the music no longer lands on another speaker in between, such as a Mac, which then asked to accept Homewave: the silent output is now the sound system's fallback. A Bluetooth speaker switched away from is no longer disconnected straight away when it had been in use for less than half a minute; the 10 minutes count from the switch.
 - **1.2.24** (2026-12-10): on phones, tapping a text box (a station name, a speaker name, a search) no longer zooms the page in, so genres and styles stay easy to pick: text boxes use 16 px text on touch screens, the size below which iPhones zoom.
 - **1.2.23** (2026-12-10): new command `homewave-report`: the speakers, sound outputs, Bluetooth and AirPlay state, audio priority, processor heat and recent logs in one report, with passwords and pairing keys left out.
 - **1.2.22** (2026-12-10): with the radio off, the Bluetooth speaker it is set to is disconnected after 10 minutes, like speakers not in use, so Radio off is all it takes to free a speaker; turning the radio on connects it again first.
