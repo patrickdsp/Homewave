@@ -28,7 +28,7 @@ h "Bluetooth speakers"
 for m in $(python3 -c 'import json,sys,re;print(" ".join(v for v in json.load(open(sys.argv[1])).values() if re.fullmatch(r"([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}",v)))' "$CFG/speakers.json" 2>/dev/null); do
   echo "$m: $(bluetoothctl info "$m" 2>/dev/null | grep -E "Name|Paired|Trusted|Blocked|Connected" | sed 's/^[[:space:]]*//' | tr '\n' ' ')"
   if bluetoothctl info "$m" 2>/dev/null | grep -q "Connected: yes"; then
-    echo "  signal: $(echo | sudo -n /usr/bin/timeout 3 /usr/bin/btmgmt conn-info "$m" 2>/dev/null | grep -o 'RSSI -*[0-9]*') $(hcitool lq "$m" 2>/dev/null)"
+    echo "  signal: $(hcitool rssi "$m" 2>/dev/null | grep -o -- '-*[0-9]*$' | sed 's/^/RSSI /') $(hcitool lq "$m" 2>/dev/null)"
   fi
 done
 echo "weak links: $(tr '\n' ' ' < "$CFG/bt-weak" 2>/dev/null)"
@@ -52,7 +52,7 @@ echo "slowed down by heat (count): $(cat /sys/devices/system/cpu/cpu0/thermal_th
 
 h "Radio log, last $MIN minutes"
 journalctl --user -u homewave -u homewave-gui -u homewave-bt-watch --since "-${MIN}min" --no-pager -o short 2>/dev/null \
-  | grep -vE "GET /api/|^\s*$" | tail -80 | hide
+  | grep -vE "GET /api/|^\s*$|sudo\[|pam_unix\(sudo" | tail -80 | hide
 
 h "AirPlay engine log, last 40 lines"
 grep -v '\[DEBUG\]' "$LOG" 2>/dev/null | tail -40 | hide

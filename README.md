@@ -1,4 +1,4 @@
-# Homewave for Plex 1.2.29
+# Homewave for Plex 1.2.30
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Building from source](#building-from-source)**
 
@@ -119,6 +119,7 @@ on and let it play. They are not competing products, and they work side by side.
 
 ## Changes
 
+- **1.2.30** (2026-12-10): the Bluetooth signal is read with hcitool, without sudo, so the system log is no longer filled with three sudo lines every few seconds (the sudo rule stays as a fallback). `homewave-report` leaves sudo lines out of its log section.
 - **1.2.29** (2026-12-10): tapping the album of the song playing switches to that album and carries on with the same song, at its place in the album: the playlist reads, for example, "Track 7 of 10". Picking an album elsewhere still starts at its first track. A restarted album also keeps its order.
 - **1.2.28** (2026-12-10): the speaker buttons' help text no longer says "tap again to disconnect"; it says where to disconnect a speaker (the speaker list).
 - **1.2.27** (2026-12-10): Bluetooth speakers are no longer disconnected automatically (after 10 minutes unused, or with the radio off): a speaker left alone may not answer again until it is switched off and on. They stay connected until you disconnect them in the speaker list.

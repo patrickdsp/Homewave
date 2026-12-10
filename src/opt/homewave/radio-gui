@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-import ast, json, os, random, re, socket, ssl, subprocess, threading, time
+import ast, json, os, random, re, shutil, socket, ssl, subprocess, threading, time
 import urllib.error, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -1042,8 +1042,14 @@ def link_watch():
                 LINK['codec'] = codec
                 rssi = None
                 if mac:
-                    rr = subprocess.run(['sudo', '-n', '/usr/bin/timeout', '3', '/usr/bin/btmgmt', 'conn-info', mac], input='\n', capture_output=True, text=True, timeout=3)
-                    mr = re.search(r'RSSI (-?\d+)', rr.stdout)
+                    # hcitool reads the signal without sudo, so nothing is written to the system log every
+                    # few seconds; btmgmt through the sudo rule is the fallback where hcitool is missing
+                    rr = subprocess.run(['hcitool', 'rssi', mac], capture_output=True, text=True, timeout=3) \
+                        if shutil.which('hcitool') else None
+                    mr = rr and re.search(r'RSSI return value: (-?\d+)', rr.stdout)
+                    if not mr:
+                        rr = subprocess.run(['sudo', '-n', '/usr/bin/timeout', '3', '/usr/bin/btmgmt', 'conn-info', mac], input='\n', capture_output=True, text=True, timeout=3)
+                        mr = re.search(r'RSSI (-?\d+)', rr.stdout)
                     if mr:
                         rssi = int(mr.group(1))
                     else:
