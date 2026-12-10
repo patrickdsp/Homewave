@@ -302,7 +302,16 @@ if not ordered:
     random.shuffle(files)
 
 fresh = False
+start = None  # an album picked from the song playing: carry on with that song, at its place in the album
 if albummode:
+    try:
+        start = json.load(open(CFG + '/album-start'))
+    except (OSError, ValueError):
+        start = None
+    try:
+        os.remove(CFG + '/album-start')
+    except OSError:
+        pass
     # a picked album plays from its first track, or shuffled when shuffle was left on for albums; a restart
     # of the radio carries on where it was
     fresh = os.path.exists(CFG + '/album-fresh')
@@ -323,8 +332,14 @@ try:
         resume = r
 except (OSError, ValueError):
     pass
+if start and start.get('path') in files:
+    resume = {'path': start['path'], 'pos': float(start.get('pos') or 0)}
+first = 0  # where in the list playback starts
 if resume:
-    if ordered:
+    if albummode:
+        # the album keeps its order, so the playlist shows the song's place in it ("Track 7 of 10")
+        first = files.index(resume['path'])
+    elif ordered:
         i = files.index(resume['path'])
         files = files[i:] + files[:i]
     else:
@@ -619,4 +634,4 @@ threading.Thread(target=listen, daemon=True).start()  # Bluetooth speaker button
 threading.Thread(target=normalize, daemon=True).start()
 if resume:
     threading.Thread(target=resume_seek, daemon=True).start()
-subprocess.run(['mpv', '--no-video', '--really-quiet', '--audio-device=' + SINK, '--input-ipc-server=' + SOCK, '--playlist=/tmp/radio.m3u', '--loop-playlist=inf', '--volume-gain=' + str(round(gain_cached(files[0]), 2))])
+subprocess.run(['mpv', '--no-video', '--really-quiet', '--audio-device=' + SINK, '--input-ipc-server=' + SOCK, '--playlist=/tmp/radio.m3u', '--loop-playlist=inf', '--playlist-start=' + str(first), '--volume-gain=' + str(round(gain_cached(files[first]), 2))])
