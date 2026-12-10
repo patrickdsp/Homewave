@@ -1,4 +1,4 @@
-# Homewave for Plex 1.1.6
+# Homewave for Plex 1.2.0
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Building from source](#building-from-source)**
 
@@ -52,6 +52,9 @@ on and let it play. They are not competing products, and they work side by side.
 ### Speakers
 - Bluetooth: scan, pair and add speakers from the web page. Speakers you do not want can be hidden until the next scan.
 - AirPlay: speakers on the same network appear automatically.
+- AirPlay 2: with the optional [AirPlay 2 add-on](#4-airplay-2-speakers-optional), HomePods, a Mac's AirPlay
+  Receiver and other AirPlay 2 speakers play too. A speaker that asks to be paired gets a password field in the
+  speaker list.
 - The radio tests an AirPlay speaker when you add or select it. If the speaker refuses the connection, playback
   stays on the speaker already in use and the reason is shown.
 - Rename or remove speakers.
@@ -93,13 +96,16 @@ on and let it play. They are not competing products, and they work side by side.
 </table>
 
 ## Known limits
-- Apple devices (a Mac with AirPlay Receiver switched on, Apple TV and HomePod) and some AirPlay 2 speakers
-  require Apple pairing, which PipeWire 1.6 cannot provide. These devices may refuse the connection.
+- Without the AirPlay 2 add-on, Apple devices (a Mac with AirPlay Receiver switched on, Apple TV and HomePod) and
+  some AirPlay 2 speakers refuse the connection: they require Apple pairing, which PipeWire 1.6 cannot provide.
+- The AirPlay 2 add-on has been tested with a Mac's AirPlay Receiver (macOS 27). pw-airplay, which it builds on,
+  is tested by its author with HomePods. Other AirPlay 2 speakers are expected to work but are not tested yet.
 - AirPlay speakers on another network or VLAN need mDNS forwarded between the networks by your router, and that
   network range allowed through the firewall.
 
 ## Changes
 
+- **1.2.0** (2026-12-10): AirPlay 2 speakers, with the optional add-on `homewave-airplay2`: HomePods, a Mac's AirPlay Receiver and other AirPlay 2 speakers, with pairing from the speaker list.
 - **1.1.6** (2026-12-10): bigger tap areas for clearing a rating (left of the first star) and for 5 stars (right of the last star). The stars fit the space next to the heart.
 - **1.1.5** (2026-12-10): rate songs from 0 to 5 stars, half stars included, on the web player and the terminal page. Ratings are saved in Plex.
 - **1.1.4** (2026-12-10): **Add to Plex playlists** in the station editor makes a Plex smart playlist from a genre, style or decade station.
@@ -174,6 +180,43 @@ sudo ufw allow from <local-network> to any port 7682,7681 proto tcp
 sudo ufw allow from <local-network> to any port 5353,6001:6002 proto udp
 ```
 
+### 4. AirPlay 2 speakers (optional)
+PipeWire on the server plays to AirPlay 1 speakers. For AirPlay 2 speakers (HomePod, a Mac's AirPlay Receiver,
+and most current AirPlay speakers), install the AirPlay 2 add-on. Run it as the same user as setup, **without
+sudo** (it asks for your password when needed):
+
+```bash
+homewave-airplay2 install
+```
+
+It builds [pw-airplay](https://github.com/superlemon57/pw-airplay) and the AirPlay 2 sender of
+[OwnTone](https://github.com/owntone/owntone-server) on the server, which takes a few minutes, and installs:
+- about 30 build packages (about 140 MB). Remove them afterwards with `homewave-airplay2 cleanup`.
+- `airptpd`, a small system service: the clock AirPlay 2 speakers keep in sync with.
+- pw-airplay's services for your user. They appear as one audio output per AirPlay 2 speaker.
+
+If UFW is on, it offers to open these UDP ports to your local network:
+
+| port | used for |
+|---|---|
+| 319-320/udp | PTP clock (`airptpd`) |
+| 6011-6012/udp | AirPlay 2 control and timing, sent back by speakers that use NTP timing (a Mac) |
+
+Then open **System details > Speakers** on the web player. AirPlay 2 speakers are listed as "AirPlay 2". Add one;
+the radio sends it a moment of silence to test it. If it asks to be paired, a password field appears next to it:
+- **A Mac:** in System Settings > General > AirDrop & Handoff, turn on AirPlay Receiver, set "Allow AirPlay for"
+  to "Anyone on the same network" or "Everyone", turn on **Require password** and enter that password in
+  Homewave. Accept on the Mac when it asks. A Mac is set to NTP timing automatically.
+- **Other speakers:** enter the PIN the speaker shows, if any.
+
+Other commands:
+
+```bash
+homewave-airplay2 status      # is it running, which AirPlay 2 speakers it sees
+homewave-airplay2 uninstall   # remove the add-on, its settings and firewall rules
+homewave-airplay2 cleanup     # remove the build packages
+```
+
 ### Updating
 Download the newer package from the [latest release](https://github.com/patrickdsp/Homewave/releases/latest)
 and install it the same way:
@@ -213,6 +256,7 @@ If you install the program again, it can use the existing settings.
 | `homewave-setup signin` | sign in to Plex again (shows the QR code) |
 | `homewave-recache` | rebuild years, stations and all station track lists |
 | `homewave-stations` | list the stations |
+| `homewave-airplay2` | the optional AirPlay 2 add-on: `install`, `status`, `uninstall`, `cleanup` |
 | `homewave-uninstall` | turn off the radio and run the uninstall |
 
 Restart the radio, keeping its current playback position:
@@ -252,6 +296,7 @@ A year range works on its own, or combined with a genre to limit that station to
 | `~/Homewave/stations.json` | station definitions |
 | `~/Homewave/speakers.json` | Bluetooth speaker settings |
 | `~/Homewave/token` | Plex sign-in token: keep this file private |
+| `~/.config/pw-airplay/pw-airplay.conf` | AirPlay 2 add-on settings, including saved speaker passwords: keep it private |
 | `~/Homewave/README.md` | this guide, copied here by setup and updates |
 | `~/Homewave/...` | generated track lists, years, playback positions and the web page certificate |
 
@@ -275,11 +320,14 @@ The package is written to `dist/` and the script prints its SHA-256 checksum. Th
 - `src/usr/lib/systemd/user/` - user services and timers
 - `src/etc/pipewire/`, `src/etc/wireplumber/` - audio and Bluetooth settings
 - `src/usr/bin/` - the commands (links to the program)
+- `src/opt/homewave/airplay2/` - Homewave's changes to pw-airplay, applied by `homewave-airplay2 install`
 - `src/DEBIAN/` - package information and the install and remove scripts
 - `docs/images/` - the screenshots in this guide
 
 ## Licence
 [`LICENSE`](LICENSE) - GNU General Public License v3.
+
+The AirPlay 2 add-on downloads and builds pw-airplay and OwnTone, both GNU General Public License v2 or later.
 
 Homewave works with Plex. Plex is a trademark of Plex, Inc. This program is not made by or affiliated with
 Plex, Inc.

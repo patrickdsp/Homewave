@@ -67,7 +67,7 @@ figcaption{font-size:14px;margin-top:10px}
 .does li{break-inside:avoid;padding:14px 0 16px;border-top:1px solid var(--line)}
 .does b{display:block;color:var(--hi);font-weight:600;margin-bottom:2px}
 
-.steps{list-style:none;counter-reset:s;padding:0;margin:8px 0 0;display:grid;grid-template-columns:repeat(3,1fr);gap:32px}
+.steps{list-style:none;counter-reset:s;padding:0;margin:8px 0 0;display:grid;grid-template-columns:repeat(4,1fr);gap:28px}
 .steps li{counter-increment:s}
 .steps li::before{content:counter(s);display:block;font:500 15px "JetBrains Mono",monospace;color:var(--teal);margin-bottom:10px}
 .steps b{display:block;color:var(--hi);font-weight:600;margin-bottom:4px}
@@ -152,6 +152,7 @@ footer{margin:110px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
     <li><b>More like this</b>Similar songs, Similar albums and Same genre each start a new radio from the song that's playing. Lyrics too.</li>
     <li><b>Night mode</b>Gently cuts the bass at the times you set.</li>
     <li><b>Search, ratings and favourites</b>One search across all your libraries. Star ratings, half stars included, and favourites are saved in Plex.</li>
+    <li><b>AirPlay 2 speakers</b>An optional add-on plays to HomePods, a Mac's AirPlay Receiver and other AirPlay 2 speakers, with pairing from the speaker list.</li>
     <li><b>A terminal page too</b>The same layout in a terminal, clickable with the mouse.</li>
   </ul>
 </section>
@@ -162,6 +163,7 @@ footer{margin:110px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
     <li><b>Install</b>Download the package and install it on your Plex server: <code>sudo apt install ./homewave_*.deb</code></li>
     <li><b>Run setup</b>Run <code>homewave-setup</code>. It signs in to Plex, asks which libraries to use and builds your stations.</li>
     <li><b>Turn on a speaker</b>The music starts. Open the web player from any browser at home to change stations.</li>
+    <li><b>AirPlay 2, if you want it</b>Run <code>homewave-airplay2 install</code> to add HomePods, a Mac and other AirPlay 2 speakers.</li>
   </ol>
   <p class="small" style="margin-top:28px">The full guide, network ports and commands are in the <a href="https://github.com/patrickdsp/Homewave#readme">README</a>.</p>
 </section>
@@ -173,7 +175,7 @@ footer{margin:110px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
   </div>
   <div>
     <h2>Good to know</h2>
-    <p>It plays to one speaker at a time. Apple devices (HomePod, Apple TV, a Mac) and some AirPlay 2 speakers need Apple pairing, which Homewave can't do yet, so they may refuse the connection.</p>
+    <p>It plays to one speaker at a time. Apple devices (HomePod, a Mac) and most AirPlay 2 speakers need the AirPlay 2 add-on, which builds on <a href="https://github.com/superlemon57/pw-airplay">pw-airplay</a> and OwnTone. It is tested with a Mac so far; other AirPlay 2 speakers are expected to work.</p>
   </div>
 </section>
 

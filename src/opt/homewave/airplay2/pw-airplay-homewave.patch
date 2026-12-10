@@ -1,0 +1,188 @@
+diff --git a/config/pw-airplay.conf b/config/pw-airplay.conf
+index c788797..a67de86 100644
+--- a/config/pw-airplay.conf
++++ b/config/pw-airplay.conf
+@@ -35,6 +35,12 @@ now_playing = true
+ all_speakers_sink = true
+ all_speakers_name = All speakers
+ 
++# UDP ports the speakers send timing and resend requests to. 0 picks free
++# ports at random; set fixed ports to open them in a firewall (both are
++# needed by speakers using the older NTP timing, see "ptp" below).
++#control_port = 6001
++#timing_port = 6002
++
+ # Speakers to ignore, comma separated
+ #hide = Kitchen, Office
+ 
+@@ -46,3 +52,11 @@ all_speakers_name = All speakers
+ # one speaker.
+ #[group "Downstairs"]
+ #members = Living room, Kitchen
++
++# Speakers that ask for a password (a Mac with "Require password" on, or a
++# speaker protected in its app): one section per speaker, named as it is
++# announced on the network.
++#[speaker "Mac Studio"]
++#password = secret
++# ptp = no makes the engine use the older NTP timing with this speaker
++#ptp = no
+diff --git a/src/config.c b/src/config.c
+index afa7898..e8b134e 100644
+--- a/src/config.c
++++ b/src/config.c
+@@ -118,6 +118,7 @@ static void set_defaults(struct config *cfg)
+ int config_load(struct config *cfg, const char *path)
+ {
+ 	struct group_cfg *group = NULL, **group_tail;
++	char *speaker = NULL;
+ 	char line[4096];
+ 	int lineno = 0;
+ 	FILE *f;
+@@ -146,6 +147,19 @@ int config_load(struct config *cfg, const char *path)
+ 			*end = '\0';
+ 			s = trim(s + 1);
+ 			group = NULL;
++			free(speaker);
++			speaker = NULL;
++			if (strncasecmp(s, "speaker ", 8) == 0) {
++				char *name = trim(s + 8);
++				size_t len = strlen(name);
++
++				if (len >= 2 && name[0] == '"' && name[len - 1] == '"') {
++					name[len - 1] = '\0';
++					name++;
++				}
++				speaker = xstrdup(name);
++				continue;
++			}
+ 			if (strncasecmp(s, "group ", 6) == 0) {
+ 				char *name = trim(s + 6);
+ 				size_t len = strlen(name);
+@@ -171,6 +185,30 @@ int config_load(struct config *cfg, const char *path)
+ 		key = trim(s);
+ 		value = trim(eq + 1);
+ 
++		if (speaker) {
++			int n = cfg->n_passwords - 1;
++
++			/* one entry per [speaker] section, made on its first key */
++			if (n < 0 || strcmp(cfg->pw_names[n], speaker) != 0) {
++				n = cfg->n_passwords;
++				cfg->pw_names = xrealloc(cfg->pw_names, sizeof(char *) * (n + 1));
++				cfg->pw_values = xrealloc(cfg->pw_values, sizeof(char *) * (n + 1));
++				cfg->pw_noptp = xrealloc(cfg->pw_noptp, sizeof(bool) * (n + 1));
++				cfg->pw_names[n] = xstrdup(speaker);
++				cfg->pw_values[n] = NULL;
++				cfg->pw_noptp[n] = false;
++				cfg->n_passwords = n + 1;
++			}
++			if (strcmp(key, "password") == 0) {
++				free(cfg->pw_values[n]);
++				cfg->pw_values[n] = xstrdup(value);
++			} else if (strcmp(key, "ptp") == 0)
++				cfg->pw_noptp[n] = !parse_bool(value);
++			else
++				fprintf(stderr, "%s:%d: unknown key '%s' for a speaker\n", path, lineno, key);
++			continue;
++		}
++
+ 		if (group) {
+ 			if (strcmp(key, "members") == 0) {
+ 				free_list(group->members, group->n_members);
+@@ -193,6 +231,10 @@ int config_load(struct config *cfg, const char *path)
+ 			cfg->latency_offset_ms = atoi(value);
+ 		else if (strcmp(key, "api_port") == 0)
+ 			cfg->api_port = atoi(value);
++		else if (strcmp(key, "control_port") == 0)
++			cfg->control_port = atoi(value);
++		else if (strcmp(key, "timing_port") == 0)
++			cfg->timing_port = atoi(value);
+ 		else if (strcmp(key, "engine_log_level") == 0) {
+ 			if (strcmp(value, "log") == 0 || strcmp(value, "info") == 0 || strcmp(value, "debug") == 0) {
+ 				free(cfg->engine_log_level);
+@@ -214,6 +256,7 @@ int config_load(struct config *cfg, const char *path)
+ 			fprintf(stderr, "%s:%d: unknown key '%s'\n", path, lineno, key);
+ 	}
+ 	fclose(f);
++	free(speaker);
+ 
+ 	/* AirPlay devices ignore a start buffer below their own 250 ms latency */
+ 	if (cfg->start_buffer_ms < 500)
+@@ -238,6 +281,11 @@ void config_free(struct config *cfg)
+ 		free(g);
+ 	}
+ 	free_list(cfg->hidden, cfg->n_hidden);
++	free_list(cfg->pw_names, cfg->n_passwords);
++	for (int i = 0; i < cfg->n_passwords; i++)
++		free(cfg->pw_values[i]);
++	free(cfg->pw_values);
++	free(cfg->pw_noptp);
+ 	free(cfg->all_speakers_name);
+ 	free(cfg->sender_name);
+ 	free(cfg->engine_log_level);
+@@ -331,14 +379,36 @@ int config_write_owntone_conf(const struct config *cfg, const char *path)
+ 		"}\n"
+ 		"audio {\n"
+ 		"\ttype = \"disabled\"\n"
++		"}\n"
++		"airplay_shared {\n"
++		"\tcontrol_port = %d\n"
++		"\ttiming_port = %d\n"
+ 		"}\n",
+ 		cfg->config_path, user ? user : "nobody",
+ 		cfg->data_dir, cfg->data_dir, cfg->data_dir, cfg->engine_log_level,
+ 		cfg->start_buffer_ms, sender, password, cfg->api_port, cfg->data_dir,
+-		cfg->pipe_start_buffer_ms, cfg->now_playing ? cfg->remote_fifo_path : "");
++		cfg->pipe_start_buffer_ms, cfg->now_playing ? cfg->remote_fifo_path : "",
++		cfg->control_port, cfg->timing_port);
+ 
+ 	for (int i = 0; i < cfg->n_hidden; i++)
+ 		fprintf(f, "airplay \"%s\" {\n\texclude = true\n}\n", cfg->hidden[i]);
++	/* libconfuse strings: names and passwords with quotes or backslashes are skipped */
++	for (int i = 0; i < cfg->n_passwords; i++) {
++		const char *pw = cfg->pw_values[i];
++
++		if (strpbrk(cfg->pw_names[i], "\"\\") || (pw && strpbrk(pw, "\"\\"))) {
++			fprintf(stderr, "settings for '%s' skipped: no quotes or backslashes allowed\n", cfg->pw_names[i]);
++			continue;
++		}
++		if (config_is_hidden(cfg, cfg->pw_names[i]))
++			continue;
++		fprintf(f, "airplay \"%s\" {\n", cfg->pw_names[i]);
++		if (pw)
++			fprintf(f, "\tpassword = \"%s\"\n", pw);
++		if (cfg->pw_noptp[i])
++			fprintf(f, "\tptp_disable = true\n");
++		fprintf(f, "}\n");
++	}
+ 
+ 	if (fclose(f) != 0 || rename(tmp, path) != 0)
+ 		return -errno;
+diff --git a/src/config.h b/src/config.h
+index 462a319..cdf0b4c 100644
+--- a/src/config.h
++++ b/src/config.h
+@@ -25,6 +25,10 @@ struct config {
+ 	/* Added to the reported latency, to calibrate A/V sync by ear */
+ 	int latency_offset_ms;
+ 	int api_port;
++	/* UDP ports the speakers send timing and resend requests to; 0 = random.
++	 * Fixed ports can be opened in a firewall. */
++	int control_port;
++	int timing_port;
+ 	/* How this computer shows up on the speakers and the iPhone */
+ 	char *sender_name;
+ 	/* OwnTone's log level: "log" (default), "info" or "debug" */
+@@ -33,6 +37,11 @@ struct config {
+ 	char *all_speakers_name;
+ 	char **hidden;
+ 	int n_hidden;
++	/* [speaker "Name"] password = ...: for receivers that ask for one (macOS) */
++	char **pw_names;
++	char **pw_values;	/* NULL: no password, only other settings */
++	bool *pw_noptp;		/* ptp = no: use the older NTP timing with this speaker */
++	int n_passwords;
+ 	struct group_cfg *groups;
+ 
+ 	char *config_path;
