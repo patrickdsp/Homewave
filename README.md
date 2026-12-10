@@ -1,4 +1,4 @@
-# Homewave for Plex 1.2.16
+# Homewave for Plex 1.2.17
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Building from source](#building-from-source)**
 
@@ -57,7 +57,10 @@ on and let it play. They are not competing products, and they work side by side.
   or PIN field in the speaker list.
 - The radio tests an AirPlay speaker when you add or select it. If the speaker refuses the connection, playback
   stays on the speaker already in use and the reason is shown.
-- Rename or remove speakers. Removing an AirPlay 2 speaker forgets its pairing and saved password, also while the
+- One job per button: a speaker button picks the speaker, the browser and speaker icons pick where the sound
+  plays, and **Radio** turns the radio on and off. A Bluetooth speaker the radio moves away from is disconnected,
+  so it is free for phones, and never blocked.
+- Rename or remove speakers. Removing the speaker in use moves the radio to another speaker. Removing an AirPlay 2 speaker forgets its pairing and saved password, also while the
   speaker is off, and other AirPlay speakers keep playing.
 - Bluetooth sound: the best codec the speaker offers (for example SBC-XQ), chosen before the music starts so
   connecting does not break it up. When the signal stays very weak, the speaker moves to a lower data rate
@@ -113,6 +116,7 @@ on and let it play. They are not competing products, and they work side by side.
 
 ## Changes
 
+- **1.2.17** (2026-12-10): Bluetooth speakers are never blocked any more. Switching away from one only disconnects it, and updating unblocks the speakers an older version left blocked. One job per button: tapping the speaker in use no longer turns it off (it reconnects it if it dropped), and tapping the browser button while playing in the browser no longer sends the sound back; Radio is the on and off switch. Removing the speaker in use moves the radio to another speaker, or, with none left, the radio waits, paused. The message line at the bottom of the player is larger and easier to read.
 - **1.2.16** (2026-12-10): switching from the browser back to an AirPlay speaker no longer turns the radio off (only Bluetooth speakers were looked for). If the speaker is not there at that moment, the radio waits, paused, until it is, as when a speaker turns off.
 - **1.2.15** (2026-12-10): on phones, the browser and speaker buttons share their half of the row equally, with the icons centred, and a tapped button no longer stays shaded.
 - **1.2.14** (2026-12-10): the Speaker button beside the browser button shows only its icon, like the browser button.
