@@ -175,7 +175,7 @@ def albums_of(lid):
 def albums():
     return [a for l in radiocfg.music() for a in albums_of(l['id'])]
 
-def do_album(k):
+def do_album(k, keep=False):
     a = next((x for x in albums() if x['k'] == k), None)  # /* anylib */
     if not a and k:
         try:
@@ -191,7 +191,8 @@ def do_album(k):
         return r
     open(CFG + '/album', 'w').write(k)
     open(CFG + '/album-name', 'w').write(a['title'])
-    open(CFG + '/album-fresh', 'w').close()  # a picked album starts at its first track (or shuffled)
+    if not keep:
+        open(CFG + '/album-fresh', 'w').close()  # a picked album starts at its first track (or shuffled)
     R['switch']('_album')
     return 'Album: ' + a['title']
 
@@ -271,7 +272,12 @@ def do_click(what):
     if t is None:
         return 'Track not found'
     if what == 'album':
-        return do_album(t.get('parentRatingKey') or '')
+        # the album of the song playing: carry on with this song, at its place in the album
+        try:
+            json.dump({'path': path, 'pos': R['q']('time-pos') or 0}, open(CFG + '/album-start', 'w'))
+        except Exception:
+            pass
+        return do_album(t.get('parentRatingKey') or '', keep=True)
     if what == 'albumartist':
         return do_artist(t.get('grandparentRatingKey') or '')
     if what == 'artist':
