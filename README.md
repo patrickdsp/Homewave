@@ -1,4 +1,4 @@
-# Homewave for Plex 1.2.11
+# Homewave for Plex 1.2.12
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Building from source](#building-from-source)**
 
@@ -113,6 +113,7 @@ on and let it play. They are not competing products, and they work side by side.
 
 ## Changes
 
+- **1.2.12** (2026-12-10): a Bluetooth speaker that moved to standard SBC on a weak signal (-16 or weaker) goes back to its best codec once the signal is above -15 for about a minute (it waited for -8).
 - **1.2.11** (2026-12-10): signal strength works for every Bluetooth speaker, also ones added later on the web page, without running setup again: installing or updating sets up the sudo rule itself, now for any speaker address (it still only allows reading a connection's signal). Removing Homewave removes the rule.
 - **1.2.10** (2026-12-10): the Bluetooth speaker the radio is set to can no longer stay blocked. A speaker the radio moves away from is blocked (so it does not take the sound back); switching back unblocks it, now checking that this worked and trying again if not. As a safety net, the speaker watcher unblocks the speaker the radio is set to whenever it finds it blocked. Speaker switches from the web page and the terminal page no longer run at the same time, and each switch is logged.
 - **1.2.9** (2026-12-10): an update restarts the radio too, so the new version runs straight away and Ubuntu no longer reports the radio as running outdated programs after an update. The radio saves its place whenever it stops and carries on from there.
