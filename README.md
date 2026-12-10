@@ -1,4 +1,4 @@
-# Homewave for Plex 1.2.19
+# Homewave for Plex 1.2.20
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Building from source](#building-from-source)**
 
@@ -62,7 +62,9 @@ on and let it play. They are not competing products, and they work side by side.
 - A Bluetooth speaker the radio moves away from stays connected, so switching back is instant, and is
   disconnected after 10 minutes unused, so it is free for phones and portable speakers can sleep. Speakers are
   never blocked.
-- Rename or remove speakers. Removing the speaker in use moves the radio to another speaker. Removing an AirPlay 2 speaker forgets its pairing and saved password, also while the
+- In the speaker list, tap a name to rename it, the broken-link icon to disconnect a speaker, and **×** to
+  remove and forget it (a Bluetooth speaker is unpaired too). Removing the speaker in use moves the radio to
+  another speaker. Removing an AirPlay 2 speaker forgets its pairing and saved password, also while the
   speaker is off, and other AirPlay speakers keep playing.
 - Bluetooth sound: the best codec the speaker offers (for example SBC-XQ), chosen before the music starts so
   connecting does not break it up. When the signal stays very weak, the speaker moves to a lower data rate
@@ -118,6 +120,7 @@ on and let it play. They are not competing products, and they work side by side.
 
 ## Changes
 
+- **1.2.20** (2026-12-10): speaker list: tap a name to rename it (the Rename button is gone), a broken-link icon disconnects a connected speaker (the speaker in use too, which stops the radio until you tap the speaker again), and × removes and forgets a speaker, unpairing a Bluetooth one from the server. Pressing one speaker button no longer brightens all of them. On phones, a speaker's AirPlay details go on their own line so the name stays readable.
 - **1.2.19** (2026-12-10): switching Bluetooth speakers only moves the sound: the speaker switched away from stays connected, so switching back is instant, and is disconnected after 10 minutes unused. The speaker icon beside the browser icon is gone: a speaker button also brings the sound back from the browser.
 - **1.2.18** (2026-12-10): removed is removed. Only the AirPlay 2 speakers added in Homewave get a sound output, so nothing can play to a speaker that was never added or was removed (a Mac no longer asks to accept Homewave when, for example, the Bluetooth speaker in use turns off). Speakers not added are still listed for adding, and a speaker gets its output within a few seconds of being added, without restarting AirPlay. The output playing to all AirPlay 2 speakers at once is gone. Updating changes existing AirPlay 2 settings accordingly.
 - **1.2.17** (2026-12-10): Bluetooth speakers are never blocked any more. Switching away from one only disconnects it, and updating unblocks the speakers an older version left blocked. One job per button: tapping the speaker in use no longer turns it off (it reconnects it if it dropped), and tapping the browser button while playing in the browser no longer sends the sound back; Radio is the on and off switch. Removing the speaker in use moves the radio to another speaker, or, with none left, the radio waits, paused. The message line at the bottom of the player is larger and easier to read.
