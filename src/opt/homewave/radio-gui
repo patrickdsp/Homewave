@@ -2017,10 +2017,11 @@ button:focus-visible{outline:2px solid var(--lab);outline-offset:2px}
 .rf{display:flex;align-items:center;gap:10px}
 .rate{font-size:15px;color:var(--yel);letter-spacing:1px;min-height:4px;line-height:1.3}
 .rate span{display:block;letter-spacing:0;font-size:13px;color:var(--fg);opacity:.7}
-.stars{display:flex;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;font-size:18px;line-height:1.2;letter-spacing:0}
+.stars{display:flex;margin-left:-12px;padding:2px 22px 2px 22px;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;font-size:18px;line-height:1.2;letter-spacing:0}
 .stars b{position:relative;font-weight:400;padding:0 2px;color:rgba(255,255,255,.28)}
 .stars b i{position:absolute;left:2px;top:0;overflow:hidden;font-style:normal;white-space:nowrap;color:var(--yel)}
 .stars b i.h{width:calc(50% - 2px)}
+#critic{padding-left:12px}
 .stars:focus-visible{outline:2px solid var(--teal);outline-offset:2px;border-radius:4px}
 #fav{width:52px;height:44px;display:grid;place-items:center;border-radius:12px;background:var(--card2);border:1px solid var(--line)}
 #fav svg{width:24px;height:24px;fill:none}
@@ -2175,6 +2176,7 @@ input:placeholder-shown~.qx{display:none}
 .rf{padding-left:12px}
 .rf #fav{border-radius:0 11px 11px 0;width:50px;margin-left:10px}
 @media (max-width:420px){
+  .stars{margin-left:-8px;padding-left:18px;padding-right:16px}
   .vmid .vb{width:38px}
   .vmid .vwrap{padding:0 4px;min-width:64px}
   .rf{padding-left:8px}
@@ -2815,7 +2817,7 @@ const KEYS={w:'volup',arrowup:'volup',s:'voldown',arrowdown:'voldown',p:'pause',
 /* star rating: 0-10 like Plex, odd values are half stars */let RATING=0,STARV=0,rateHold=0;
 function drawStars(v){STARV=v;const el=$('stars');if(!el)return;let h='';for(let i=1;i<=5;i++){const f=v>=2*i?'':v===2*i-1?' class="h"':null;h+='<b data-i="'+i+'">\u2606'+(f===null?'':'<i'+f+'>\u2605</i>')+'</b>';}
  el.innerHTML=h;el.setAttribute('aria-valuenow',v/2);el.setAttribute('aria-valuetext',v?(v/2)+' stars':'Not rated');}
-function starAt(e){const b=e.target.closest('b[data-i]');if(!b)return null;const r=b.getBoundingClientRect();return 2*(+b.dataset.i)-(e.clientX-r.left<r.width/2?1:0);}
+function starAt(e){const b=e.target.closest('b[data-i]');if(!b){const bs=$('stars').querySelectorAll('b');if(!bs.length)return null;if(e.clientX<bs[0].getBoundingClientRect().left)return 0;if(e.clientX>bs[bs.length-1].getBoundingClientRect().right)return 10;return null;}const r=b.getBoundingClientRect();return 2*(+b.dataset.i)-(e.clientX-r.left<r.width/2?1:0);}
 function setRating(v){v=Math.max(0,Math.min(10,v));rateHold=Date.now();drawStars(v);act('rate/'+v).finally(()=>{setTimeout(()=>{rateHold=0;},1500);});}
 document.addEventListener('click',e=>{if(!e.target.closest('#stars'))return;const v=starAt(e);if(v==null)return;setRating(v===STARV?0:v);});
 document.addEventListener('pointermove',e=>{const el=e.target.closest&&e.target.closest('#stars');if(!el||e.pointerType!=='mouse')return;const v=starAt(e);if(v!=null){const keep=STARV;drawStars(v);STARV=keep;}});
@@ -3103,7 +3105,7 @@ const TIPS=[
 ['button[aria-label="Back"]','Previous track'],['button[aria-label="Next"]','Next track'],['button[aria-label="Play or pause"]','Play / pause'],
 ['#prv','Tap: previous track · Hold: rewind'],['#nxt','Tap: next track · Hold: fast forward'],['#rew','Tap: back 10 s · Hold: rewind'],['#ff','Tap: forward 10 s · Hold: fast forward'],['#shf','Shuffle on / off'],['#rep','Repeat this song on / off'],
 ['.vb[onclick*=voldown]','Volume down'],['.vb[onclick*=volup]','Volume up'],['.vwrap','Speaker volume'],
-['#fav','Favourite (5 stars in Plex) · Tap again to undo'],['#rate','Your rating, saved in Plex · Tap the left or right half of a star for half stars · Tap your rating again to clear it'],
+['#fav','Favourite (5 stars in Plex) · Tap again to undo'],['#rate','Your rating, saved in Plex · Tap the left or right half of a star for half stars · Tap left of the first star to clear, right of the last for 5 stars'],
 ['#radio','Start or stop the radio'],['#bt','Connect or disconnect the Bluetooth speaker'],['.tg[onclick*=speaker]','Switch to the next speaker'],
 ['#art','Show the cover larger'],['#artist','Play everything by this artist'],['#album','Play this album'],['#aa','Play everything by the album artist'],
 ['#label','Play everything on this label'],['#year','Play songs from this year'],['.gl','Play everything in this genre'],['.pln','Play this playlist again in a new order'],['#seek','Drag or tap to jump within the song'],
