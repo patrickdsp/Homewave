@@ -1,4 +1,4 @@
-# Homewave for Plex 1.2.27
+# Homewave for Plex 1.2.28
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Building from source](#building-from-source)**
 
@@ -119,6 +119,7 @@ on and let it play. They are not competing products, and they work side by side.
 
 ## Changes
 
+- **1.2.28** (2026-12-10): the speaker buttons' help text no longer says "tap again to disconnect"; it says where to disconnect a speaker (the speaker list).
 - **1.2.27** (2026-12-10): Bluetooth speakers are no longer disconnected automatically (after 10 minutes unused, or with the radio off): a speaker left alone may not answer again until it is switched off and on. They stay connected until you disconnect them in the speaker list.
 - **1.2.26** (2026-12-10): picking an album plays it from its first track, instead of carrying on where it was last played; with shuffle left on while an album plays, albums picked later play shuffled. A restart of the radio still carries on where it was.
 - **1.2.25** (2026-12-10): when a speaker's output disappears for a moment (it turns off, or its Bluetooth codec changes), the music no longer lands on another speaker in between, such as a Mac, which then asked to accept Homewave: the silent output is now the sound system's fallback. A Bluetooth speaker switched away from is no longer disconnected straight away when it had been in use for less than half a minute; the 10 minutes count from the switch.
