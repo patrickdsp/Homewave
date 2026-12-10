@@ -7,6 +7,16 @@ if [ "$1" = configure ]; then
     rm -f /etc/pipewire/pipewire.conf.d/20-plex-radio-airplay.conf \
           /etc/wireplumber/bluetooth.lua.d/90-plex-radio-no-seat.lua
   fi
+  # AirPlay 2 (in the packages built for a system): its clock service runs for the whole server
+  if [ -x /opt/homewave/airplay2/owntone/sbin/airptpd ]; then
+    # the separate add-on of Homewave 1.2.0 ran its own clock on the same ports: turn it off
+    if [ -f /etc/systemd/system/airptpd.service ]; then
+      systemctl disable --now airptpd.service >/dev/null 2>&1 || true
+      echo "Homewave: turned off airptpd from the 1.2.0 AirPlay 2 add-on; AirPlay 2 is built in now."
+    fi
+    systemctl daemon-reload 2>/dev/null || true
+    systemctl enable --now homewave-airptpd.service >/dev/null 2>&1 || echo "Homewave: could not start homewave-airptpd (AirPlay 2 clock)."
+  fi
   getent passwd | while IFS=: read -r u _ uid _ _ h _; do
     [ "$uid" -ge 1000 ] 2>/dev/null && [ -d "$h" ] || continue
     moved=
@@ -32,6 +42,12 @@ if [ "$1" = configure ]; then
       # (playback itself picks up the new version the next time it starts)
       systemctl --user -M "$u@" daemon-reload 2>/dev/null || true
       systemctl --user -M "$u@" try-restart homewave-gui homewave-web homewave-bt-watch 2>/dev/null || true
+      if [ -x /opt/homewave/airplay2/bin/pw-airplayd ]; then
+        # the 1.2.0 add-on's services for this user would compete for the same speakers and ports
+        systemctl --user -M "$u@" disable --now pw-airplay pw-airplay-engine >/dev/null 2>&1 || true
+        systemctl --user -M "$u@" enable homewave-airplay2-engine homewave-airplay2 >/dev/null 2>&1 || true
+        systemctl --user -M "$u@" restart homewave-airplay2-engine homewave-airplay2 >/dev/null 2>&1 || true
+      fi
       echo "Restarted Homewave for $u."
     fi
   done

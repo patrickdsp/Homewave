@@ -1,0 +1,17 @@
+[Unit]
+Description=Homewave: AirPlay 2 speakers as audio outputs (pw-airplay)
+Documentation=https://github.com/patrickdsp/Homewave#airplay-2-speakers
+ConditionPathExists=/opt/homewave/airplay2/bin/pw-airplayd
+Requires=homewave-airplay2-engine.service
+After=pipewire.service pipewire-pulse.service wireplumber.service homewave-airplay2-engine.service
+Wants=pipewire.service
+
+[Service]
+Type=simple
+Environment=PIPEWIRE_DEBUG=2,default:3
+ExecStart=/opt/homewave/airplay2/bin/pw-airplayd -c %h/Homewave/airplay2.conf
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target
