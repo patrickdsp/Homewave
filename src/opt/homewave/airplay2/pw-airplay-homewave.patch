@@ -1,8 +1,8 @@
 diff --git a/config/pw-airplay.conf b/config/pw-airplay.conf
-index c788797..a67de86 100644
+index c788797..46c85ed 100644
 --- a/config/pw-airplay.conf
 +++ b/config/pw-airplay.conf
-@@ -35,6 +35,12 @@ now_playing = true
+@@ -35,6 +35,16 @@ now_playing = true
  all_speakers_sink = true
  all_speakers_name = All speakers
  
@@ -12,10 +12,14 @@ index c788797..a67de86 100644
 +#control_port = 6001
 +#timing_port = 6002
 +
++# A file naming the only speakers to offer, one per line (relative to this
++# file's folder). It is read again when it changes. No file: none are offered.
++#only_file = speakers
++
  # Speakers to ignore, comma separated
  #hide = Kitchen, Office
  
-@@ -46,3 +52,11 @@ all_speakers_name = All speakers
+@@ -46,3 +56,11 @@ all_speakers_name = All speakers
  # one speaker.
  #[group "Downstairs"]
  #members = Living room, Kitchen
@@ -28,7 +32,7 @@ index c788797..a67de86 100644
 +# ptp = no makes the engine use the older NTP timing with this speaker
 +#ptp = no
 diff --git a/src/config.c b/src/config.c
-index afa7898..e8b134e 100644
+index afa7898..456ceb0 100644
 --- a/src/config.c
 +++ b/src/config.c
 @@ -118,6 +118,7 @@ static void set_defaults(struct config *cfg)
@@ -101,7 +105,27 @@ index afa7898..e8b134e 100644
  		else if (strcmp(key, "engine_log_level") == 0) {
  			if (strcmp(value, "log") == 0 || strcmp(value, "info") == 0 || strcmp(value, "debug") == 0) {
  				free(cfg->engine_log_level);
-@@ -214,6 +256,7 @@ int config_load(struct config *cfg, const char *path)
+@@ -207,6 +249,19 @@ int config_load(struct config *cfg, const char *path)
+ 		else if (strcmp(key, "all_speakers_name") == 0) {
+ 			free(cfg->all_speakers_name);
+ 			cfg->all_speakers_name = xstrdup(value);
++		} else if (strcmp(key, "only_file") == 0) {
++			/* relative to the folder of this config file */
++			free(cfg->only_file);
++			if (value[0] == '/' || !strchr(path, '/'))
++				cfg->only_file = xstrdup(value);
++			else {
++				size_t dl = (size_t)(strrchr(path, '/') - path);
++
++				cfg->only_file = xmalloc(dl + 2 + strlen(value));
++				memcpy(cfg->only_file, path, dl);
++				cfg->only_file[dl] = '/';
++				strcpy(cfg->only_file + dl + 1, value);
++			}
+ 		} else if (strcmp(key, "hide") == 0) {
+ 			free_list(cfg->hidden, cfg->n_hidden);
+ 			cfg->hidden = split_list(value, &cfg->n_hidden);
+@@ -214,6 +269,7 @@ int config_load(struct config *cfg, const char *path)
  			fprintf(stderr, "%s:%d: unknown key '%s'\n", path, lineno, key);
  	}
  	fclose(f);
@@ -109,7 +133,7 @@ index afa7898..e8b134e 100644
  
  	/* AirPlay devices ignore a start buffer below their own 250 ms latency */
  	if (cfg->start_buffer_ms < 500)
-@@ -238,6 +281,11 @@ void config_free(struct config *cfg)
+@@ -238,16 +294,82 @@ void config_free(struct config *cfg)
  		free(g);
  	}
  	free_list(cfg->hidden, cfg->n_hidden);
@@ -121,7 +145,78 @@ index afa7898..e8b134e 100644
  	free(cfg->all_speakers_name);
  	free(cfg->sender_name);
  	free(cfg->engine_log_level);
-@@ -331,14 +379,36 @@ int config_write_owntone_conf(const struct config *cfg, const char *path)
+ 	free(cfg->config_path);
++	free(cfg->only_file);
+ 	free(cfg->data_dir);
+ 	free(cfg->fifo_path);
+ 	free(cfg->metadata_fifo_path);
+ 	free(cfg->remote_fifo_path);
+ }
+ 
++/* Homewave: the speakers listed in only_file are the only ones offered. The file is read again whenever
++ * it changes, so a speaker added or removed in Homewave gets or loses its output without a restart. A
++ * missing file offers none. */
++static char **only_names;
++static int n_only;
++static struct timespec only_mtime;
++static ino_t only_ino;
++static off_t only_size;
++static bool only_read;
++
++static void only_reload(const char *file)
++{
++	struct stat st;
++	FILE *f;
++	char line[1024];
++
++	if (stat(file, &st) < 0) {
++		if (only_read && n_only == 0 && only_mtime.tv_sec == 0)
++			return;
++		free_list(only_names, n_only);
++		only_names = NULL;
++		n_only = 0;
++		only_mtime = (struct timespec){0};
++		only_read = true;
++		return;
++	}
++	if (only_read && st.st_mtim.tv_sec == only_mtime.tv_sec && st.st_mtim.tv_nsec == only_mtime.tv_nsec &&
++	    st.st_ino == only_ino && st.st_size == only_size)
++		return;
++	free_list(only_names, n_only);
++	only_names = NULL;
++	n_only = 0;
++	if ((f = fopen(file, "r"))) {
++		while (fgets(line, sizeof(line), f)) {
++			char *s = trim(line);
++
++			if (!*s || *s == '#')
++				continue;
++			only_names = xrealloc(only_names, sizeof(char *) * (n_only + 1));
++			only_names[n_only++] = xstrdup(s);
++		}
++		fclose(f);
++	}
++	only_mtime = st.st_mtim;
++	only_ino = st.st_ino;
++	only_size = st.st_size;
++	only_read = true;
++}
++
++bool config_is_offered(const struct config *cfg, const char *name, const char *description)
++{
++	if (!cfg->only_file)
++		return true;
++	only_reload(cfg->only_file);
++	for (int i = 0; i < n_only; i++)
++		if (strcasecmp(only_names[i], name) == 0 || strcasecmp(only_names[i], description) == 0)
++			return true;
++	return false;
++}
++
+ bool config_is_hidden(const struct config *cfg, const char *name)
+ {
+ 	for (int i = 0; i < cfg->n_hidden; i++)
+@@ -331,14 +453,36 @@ int config_write_owntone_conf(const struct config *cfg, const char *path)
  		"}\n"
  		"audio {\n"
  		"\ttype = \"disabled\"\n"
@@ -160,7 +255,7 @@ index afa7898..e8b134e 100644
  	if (fclose(f) != 0 || rename(tmp, path) != 0)
  		return -errno;
 diff --git a/src/config.h b/src/config.h
-index 462a319..cdf0b4c 100644
+index 462a319..83f983a 100644
 --- a/src/config.h
 +++ b/src/config.h
 @@ -25,6 +25,10 @@ struct config {
@@ -174,10 +269,11 @@ index 462a319..cdf0b4c 100644
  	/* How this computer shows up on the speakers and the iPhone */
  	char *sender_name;
  	/* OwnTone's log level: "log" (default), "info" or "debug" */
-@@ -33,6 +37,11 @@ struct config {
+@@ -33,6 +37,12 @@ struct config {
  	char *all_speakers_name;
  	char **hidden;
  	int n_hidden;
++	char *only_file;	/* Homewave: file listing the only speakers to offer, one name per line */
 +	/* [speaker "Name"] password = ...: for receivers that ask for one (macOS) */
 +	char **pw_names;
 +	char **pw_values;	/* NULL: no password, only other settings */
@@ -186,3 +282,23 @@ index 462a319..cdf0b4c 100644
  	struct group_cfg *groups;
  
  	char *config_path;
+@@ -45,4 +55,5 @@ struct config {
+ int config_load(struct config *cfg, const char *path);
+ void config_free(struct config *cfg);
+ bool config_is_hidden(const struct config *cfg, const char *name);
++bool config_is_offered(const struct config *cfg, const char *name, const char *description);
+ int config_write_owntone_conf(const struct config *cfg, const char *path);
+diff --git a/src/pw-airplayd.c b/src/pw-airplayd.c
+index af7ca16..9127e88 100644
+--- a/src/pw-airplayd.c
++++ b/src/pw-airplayd.c
+@@ -288,7 +288,8 @@ static int build_units(struct daemon *d, struct unit **units, int *output_unit)
+ 				continue;
+ 		}
+ 		description = info.group ? info.group : o->name;
+-		if (config_is_hidden(&d->cfg, o->name) || config_is_hidden(&d->cfg, description)) {
++		if (config_is_hidden(&d->cfg, o->name) || config_is_hidden(&d->cfg, description) ||
++		    !config_is_offered(&d->cfg, o->name, description)) {
+ 			mdns_info_clear(&info);
+ 			continue;
+ 		}

@@ -538,9 +538,79 @@ def airplay_forget(dev):
             _a2_conf_speaker(name, '', False)  # the saved password
 
 
+A2_ONLY = CFG + '/airplay2-speakers'  # the only AirPlay 2 speakers that get an output (see airplay2.conf)
+
+
+def a2_conf_upgrade():
+    """Settings from before 1.2.18 gave every AirPlay 2 speaker on the network an output, removed ones
+    too. Add only_file (and turn the all-speakers output off). Returns True when the file changed."""
+    try:
+        txt = open(A2_CONF).read()
+    except OSError:
+        return False
+    if re.search(r'(?m)^\s*only_file\s*=', txt):
+        return False
+    txt = re.sub(r'(?m)^\s*all_speakers_sink\s*=.*$', 'all_speakers_sink = false', txt)
+    if not re.search(r'(?m)^\s*all_speakers_sink\s*=', txt):
+        txt = 'all_speakers_sink = false\n' + txt
+    txt = ('# Only the AirPlay 2 speakers added in Homewave get an output (Homewave keeps this file up to date)\n'
+           'only_file = airplay2-speakers\n\n' + txt)
+    with open(A2_CONF + '.tmp', 'w') as f:
+        f.write(txt)
+    os.chmod(A2_CONF + '.tmp', 0o600)
+    os.replace(A2_CONF + '.tmp', A2_CONF)
+    return True
+
+
+def a2_sync_offered():
+    """Write the names of the AirPlay 2 speakers added in Homewave to the file the AirPlay outputs read:
+    only those get an output, so nothing can play to a speaker that is not added (or was removed).
+    The outputs follow the file within a few seconds, without a restart."""
+    try:
+        sp = json.load(open(CFG + '/speakers.json'))
+    except (OSError, ValueError):
+        sp = {}
+    try:
+        known = json.load(open(A2_ONLY + '.json'))  # names seen before, for when the engine is not up yet
+    except (OSError, ValueError):
+        known = {}
+    names, keep = set(), {}
+    for v in sp.values():
+        if is_airplay(v) and is_a2(v[8:]):
+            n = _a2_name(v[8:]) or known.get(v[8:], '')
+            if n:
+                names.add(n)
+                keep[v[8:]] = n
+    if keep != known:
+        json.dump(keep, open(A2_ONLY + '.json', 'w'))
+    new = ''.join(n + '\n' for n in sorted(names))
+    try:
+        if open(A2_ONLY).read() == new:
+            return False
+    except OSError:
+        pass
+    with open(A2_ONLY + '.tmp', 'w') as f:
+        f.write(new)
+    os.replace(A2_ONLY + '.tmp', A2_ONLY)
+    return True
+
+
+def airplay2_available():
+    """AirPlay 2 speakers the engine has found on the network, added or not:
+    [{'key', 'name', 'ip', 'v2'}]. Speakers that are not added have no output, so they are listed from
+    the engine."""
+    try:
+        outs = _a2_api('/outputs', timeout=3).get('outputs', [])
+    except Exception:
+        return []
+    found = airplay2_found()
+    return [{'key': '2:' + str(o['id']), 'name': o.get('name', ''), 'ip': found.get(o.get('name', ''), {}).get('ip', ''),
+             'v2': True} for o in outs if str(o.get('type', '')).startswith('AirPlay')]
+
+
 def _a2_id(key):
     """The engine's id for an AirPlay 2 speaker key, as its database stores it (a signed 64-bit number)."""
-    v = int(str(key)[2:])
+    v = int(str(key)[2:]) if str(key)[2:].isdigit() else 0
     return v - (1 << 64) if v >= 1 << 63 else v
 
 
