@@ -191,6 +191,7 @@ def do_album(k):
         return r
     open(CFG + '/album', 'w').write(k)
     open(CFG + '/album-name', 'w').write(a['title'])
+    open(CFG + '/album-fresh', 'w').close()  # a picked album starts at its first track (or shuffled)
     R['switch']('_album')
     return 'Album: ' + a['title']
 
@@ -412,6 +413,8 @@ def shuffled_now():
     if pid in ORD2:
         return ORD2[pid]
     if R['current']() == '_playlist' and os.path.exists(CFG + '/list-shuffle'):
+        return True
+    if R['current']() == '_album' and os.path.exists(CFG + '/album-shuffle'):
         return True
     return R['current']() not in ('_album', '_playlist', *LST)
 
@@ -1241,6 +1244,19 @@ def batch(cmds):
     finally:
         so.close()
 
+def album_shuffle(on):
+    """Remember shuffle for albums: an album picked later then plays shuffled, or from its first track."""
+    if R['current']() != '_album':
+        return
+    try:
+        if on:
+            open(CFG + '/album-shuffle', 'w').close()
+        else:
+            os.remove(CFG + '/album-shuffle')
+    except OSError:
+        pass
+
+
 def do_shuffle():
     if R['current']() in LST and not LSRC[LST[R['current']()]].get('shuffle', True):
         return 'No shuffle in this library'
@@ -1256,6 +1272,7 @@ def do_shuffle():
         batch([['playlist-clear'], ['loadlist', '/tmp/radio-sorted.m3u', 'append']])
         ORD2.clear()
         ORD2[pid] = False
+        album_shuffle(False)
         return 'Shuffle off'
     kind = LST.get(R['current']())
     if kind:
@@ -1281,6 +1298,7 @@ def do_shuffle():
         batch([['playlist-move', pos, 0]])
     ORD2.clear()
     ORD2[R['q']('pid')] = True
+    album_shuffle(True)
     return 'Shuffled'
 
 NIGHT_LAST = [None]
