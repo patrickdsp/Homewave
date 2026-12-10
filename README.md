@@ -16,17 +16,30 @@ on and let it play. They are not competing products, and they work side by side.
 
 ## Features
 
-### Automatic playback
-- Detects supported Bluetooth and AirPlay speakers when they become available, connects and starts playing.
-- After setup, there is no need to open the app, visit the web page or press Play.
+### Plays by itself
+- Turn on a Bluetooth or AirPlay speaker and the radio connects and starts playing. After setup there is no app
+  to open, no web page to visit and no Play button to press.
+- Turn the speaker off and the music pauses on a silent output ("Homewave-no-speaker"); it never moves to
+  another speaker. After 10 seconds the radio stops and saves its place, and the same song carries on when the
+  speaker is back.
+- Schedule: switch stations or turn the radio off at set times.
+- Night mode: lowers the bass at set times with a low shelf filter, by an amount you choose.
 
 ### Stations
-- Generated from a built-in map of music genres and styles.
-- Genres and styles the map does not know are matched by keyword. Anything still unmatched is listed.
+- Generated from a built-in map of music genres and styles. Genres and styles the map does not know are
+  matched by keyword; anything still unmatched is listed.
 - A station is kept when it has at least `min_tracks` tracks (30 by default).
 - Decade and year-range stations, on their own or combined with a genre.
-- Create stations with **+ New station** or **+ New decade**, and edit one with the pencil icon beside it.
-- Your edited, added and deleted stations stay as you set them when stations are updated.
+- Create stations with **+ New station** or **+ New decade**, and edit one with the pencil icon beside it. Your
+  edited, added and deleted stations stay as you set them when stations are updated.
+- The station track lists are rebuilt automatically every day at 05:00.
+
+### More like this
+- **Similar songs**, **Similar albums** and **Same genre** each start a new radio from the song playing.
+- Tap the album of the song playing to carry on with the whole album, in order, from that song (the playlist
+  reads, for example, "Track 7 of 10"). An album picked anywhere else starts at its first track, or shuffled
+  with shuffle on.
+- Lyrics for the song playing.
 
 ### Plex playlists
 - Switch on **Station** to play a Plex playlist as a station alongside All Music.
@@ -38,8 +51,8 @@ on and let it play. They are not competing products, and they work side by side.
 
 ### Ratings
 - Rate the playing song from 0 to 5 stars, half stars included, on the web player (tap the left or right half of
-  a star) or in the terminal screen (+ and -). Tap left of the first star to clear the rating, or right of the last
-  star for 5 stars. Ratings are saved in Plex, so Plex and Plexamp show them too.
+  a star) or in the terminal screen (+ and -). Tap left of the first star to clear the rating, or right of the
+  last star for 5 stars. Ratings are saved in Plex, so Plex and Plexamp show them too.
 - The heart is a one-tap 5 stars. Tapping it again brings back the rating the song had before.
 - Ratings changed in Plex or Plexamp show in Homewave within a minute.
 
@@ -49,47 +62,48 @@ on and let it play. They are not competing products, and they work side by side.
   and continue where you left off. Recommended when Plex's "Store track progress" setting is on.
 - One search across all your selected libraries.
 
+### Switching speakers
+- One job per button: a speaker button plays on that speaker, the browser icon plays in the browser you are
+  using, and **Radio** turns the radio on and off. A speaker button also brings the music back from a browser.
+- The button in blue shows where the music plays, in every open player.
+- Switching moves the music without restarting the radio. Bluetooth speakers stay connected, so switching back
+  is instant.
+- While a browser plays, the status line names that browser (other players show "other"), and the speaker's
+  battery, codec and signal are not shown.
+
 ### Speakers
-- Bluetooth: scan, pair and add speakers from the web page. Speakers you do not want can be hidden until the next scan.
-- AirPlay: speakers on the same network appear automatically.
-- AirPlay 2: HomePods, a Mac's AirPlay Receiver and other AirPlay 2 speakers, in the packages for Ubuntu 26.04
-  and Debian 13 (see [AirPlay 2 speakers](#airplay-2-speakers)). A speaker that asks to be paired gets a password
-  or PIN field in the speaker list.
+- **Bluetooth:** scan, pair and add speakers from the web page. Speakers you do not want can be hidden until the
+  next scan. Speakers stay connected until you disconnect them, and are never blocked.
+- **AirPlay:** speakers on the same network appear by themselves.
+- **AirPlay 2:** HomePods, a Mac's AirPlay Receiver and other AirPlay 2 speakers, in the packages for Ubuntu
+  26.04 and Debian 13 (see [AirPlay 2 speakers](#airplay-2-speakers)). A speaker that asks to be paired gets a
+  password or PIN field in the speaker list. Only the AirPlay 2 speakers you added are ever played to.
 - The radio tests an AirPlay speaker when you add or select it. If the speaker refuses the connection, playback
   stays on the speaker already in use and the reason is shown.
-- One job per button: the browser icon plays in this browser, a speaker button plays on that speaker (also
-  coming back from the browser), and **Radio** turns the radio on and off. The button in blue shows where the music
-  plays, in every open player. While a browser plays, the status line names the browser ("other" in the other
-  players), and the speaker's battery, codec and signal are not shown.
-- A Bluetooth speaker the radio moves away from stays connected, so switching back is instant. Speakers stay
-  connected until you disconnect them with the broken-link icon in the speaker list; they are never blocked.
-- In the speaker list, tap a name to rename it, the broken-link icon to disconnect a speaker, and **×** to
-  remove and forget it (a Bluetooth speaker is unpaired too). Removing the speaker in use moves the radio to
-  another speaker. Removing an AirPlay 2 speaker forgets its pairing and saved password, also while the
-  speaker is off, and other AirPlay speakers keep playing.
-- Bluetooth sound: the best codec the speaker offers (for example SBC-XQ), chosen before the music starts so
-  connecting does not break it up. When the signal stays very weak, the speaker moves to a lower data rate
-  (standard SBC), which keeps the music playing; it moves back once the signal is strong again.
-- When the speaker in use turns off, the music waits, paused, on a silent output ("Homewave-no-speaker") and
-  never moves to another speaker. After 10 seconds the radio stops and saves its place.
-- Signal strength for every Bluetooth speaker, including ones added later, read with `hcitool` (no sudo).
-  Where `hcitool` is missing, a narrow sudo rule that only lets the radio's user read a connection's signal
-  (`btmgmt conn-info`) is used instead; installing or updating sets it up, and removing Homewave removes it.
+- In the speaker list, tap a name to rename it, the broken-link icon to disconnect a speaker, and **×** to remove
+  and forget it: a Bluetooth speaker is unpaired, an AirPlay 2 speaker loses its pairing and saved password.
+  Removing the speaker in use moves the radio to another speaker.
 
-### Schedule and night mode
-- Schedule: switch stations or turn the radio off at set times.
-- Night mode: lower the bass at set times with a low shelf filter, by an amount you choose.
+### Steady sound
+- The audio runs with real-time priority, so a busy processor (Plex analysing a library, for example) does not
+  break it up. Installing or updating sets this up; it takes effect after the next restart of the server.
+- Bluetooth speakers get the best codec they offer (for example SBC-XQ), set before the music moves to them. On a
+  very weak signal (-16 or weaker) a speaker moves to standard SBC, which keeps the music playing, and back once
+  the signal is above -15 for about a minute.
+- Signal strength for every Bluetooth speaker, read with `hcitool` (no sudo). Where `hcitool` is missing, a
+  narrow sudo rule that only lets the radio's user read a connection's signal (`btmgmt conn-info`) is used
+  instead; installing or updating sets it up, and removing Homewave removes it.
 
 ### Web player and terminal screen
-- The web player, on port 7682 (can be changed in setup).
-- Open **System details** below the speaker buttons for the schedule, night mode, playlists, speakers and tools.
-- Tools: restart the radio or the web page, update stations and rebuild caches.
+- The web player, on port 7682 (can be changed in setup), works in any browser at home, on a phone too.
+- **System details** below the speaker buttons holds the schedule, night mode, playlists, speakers and tools
+  (restart the radio or the web page, update stations, rebuild caches).
 - The terminal screen (the `homewave` command, for example over SSH) is laid out like the web player, with the
-  same rows, buttons and station groups. Click any button, row or station with the mouse, or use the keys listed
-  at the bottom. Scroll with the mouse wheel or Page Up and Page Down.
-- In the terminal screen, **System details** (or E) opens the schedule, night mode, speakers and tools.
-- Searching, editing stations, Plex playlists and the library tabs are on the web player only.
-- The caches are also rebuilt automatically every day at 05:00.
+  same rows, buttons and station groups. Click with the mouse or use the keys listed at the bottom; **System
+  details** (or E) opens the schedule, night mode, speakers and tools. Searching, editing stations, Plex
+  playlists and the library tabs are on the web player only.
+- `homewave-report` gathers the radio's state and recent logs into one report to paste when asking for help,
+  with passwords and pairing keys left out.
 
 <table>
   <tr>
@@ -121,13 +135,11 @@ on and let it play. They are not competing products, and they work side by side.
 
 ## Changes
 
-- **1.2.34 and 1.2.35** (2026-12-10): while the music plays in a browser, the browser button turns blue in every
-  open player, without the outlined box, and the speaker buttons do not, the status line in the other players says "other" again, and the speaker's battery, Bluetooth
-  codec, signal and AirPlay details are hidden.
-- **1.2.33** (2026-12-10): the terminal page (the terminal screen in a browser, port 7681) is removed, as it
-  repeated the web player. The `homewave` command still shows the terminal screen, for example over SSH.
-  Updating turns the terminal page off; if you opened port 7681 in your firewall, you can close it again. On
-  phones, the outline of the selected browser button keeps its rounded corners.
+- **1.2.33 to 1.2.35** (2026-12-10): the terminal page (the terminal screen in a browser, port 7681) is
+  removed, as it repeated the web player; the `homewave` command still shows the terminal screen, for example
+  over SSH. Updating turns the terminal page off; if you opened port 7681 in your firewall, you can close it.
+  While a browser plays, the browser button is blue in every open player and the speaker buttons are grey, the
+  other players' status line says "other", and the speaker's battery, codec and signal are hidden.
 - **1.2.1 to 1.2.32** (2026-12-10): AirPlay 2 and speaker handling.
   - AirPlay 2 is built into the packages for Ubuntu 26.04 and Debian 13 (amd64 and arm64), with nothing to
     compile. Speakers that ask to be paired get a password or PIN field in the speaker list, and **Password**
