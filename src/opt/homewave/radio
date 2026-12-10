@@ -279,7 +279,7 @@ def rating(path):
     if not k:
         return None, None
     r = _rating.get(path)
-    if r is None or time.time() - r[2] > 300:
+    if r is None or time.time() - r[2] > 60:
         _rating[path] = (r[0], r[1], time.time()) if r else (None, None, time.time())
         threading.Thread(target=_fetch_rating, args=(path, k), daemon=True).start()
     return _rating[path][0], _rating[path][1]
@@ -349,6 +349,54 @@ def do_favourite():
             return "Restored previous rating: " + label(path)
         return "Could not clear rating" if new else "Removed favourite: " + label(path)
     return ("Favourited: " + label(path)) if new else "Favourite failed"
+
+def do_rate(v):
+    """Set this track's rating in Plex: 0 to 10, half stars included (1 = half a star). 0 clears it."""
+    try:
+        path = q('path')
+    except OSError:
+        return "Radio not running"
+    k = rk_map().get(path) if path else None
+    if not k:
+        return "No track to rate"
+    v = max(0, min(10, int(v)))
+    old = _rating.get(path, (None, None, 0))
+    try:
+        was = float(old[0] or 0) >= 10
+    except ValueError:
+        was = False
+    try:
+        tok = open(CFG + '/token').read().strip()
+        urllib.request.urlopen(urllib.request.Request(f"{PLEX}/:/rate?key={k}&identifier=com.plexapp.plugins.library&rating={v or -1}&X-Plex-Token={tok}", method='PUT'), timeout=3)
+    except Exception:
+        return "Rating failed"
+    pf = CFG + '/fav-prev.json'
+    try:
+        prev = json.load(open(pf))
+        if prev.pop(k, None) is not None:  # a rating set by hand replaces the one the heart would restore
+            json.dump(prev, open(pf, 'w'))
+    except (OSError, ValueError):
+        pass
+    _rating[path] = (str(v) if v else None, old[1], time.time())
+    if was != (v >= 10):  # 5 stars is a favourite: the Favourites station follows
+        subprocess.Popen(['bash', '-c', 'sleep 10; RADIO_STATION=favourites RADIO_WARM=1 RADIO_FORCE=1 timeout 120 python3 "/opt/homewave/radio.py"'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    return ("Rated " + stars(v) + ": " + label(path)) if v else "Cleared rating: " + label(path)
+
+def do_rate_step(d):
+    """Half a star up (d=1) or down (d=-1)."""
+    try:
+        path = q('path')
+    except OSError:
+        return "Radio not running"
+    k = rk_map().get(path) if path else None
+    if not k:
+        return "No track to rate"
+    _fetch_rating(path, k)  # the current rating, also when it was changed in Plex a moment ago
+    try:
+        cur = int(float(_rating[path][0] or 0))
+    except (TypeError, ValueError):
+        cur = 0
+    return do_rate(cur + d)
 
 _vol = [0, '']
 def vol_text():
@@ -849,7 +897,7 @@ def build(width, running, rows, status_auto):
     return s
 
 
-HELP = ['P pause', 'A/D back/next (hold to seek)', 'W/S volume', 'F favourite', 'Z shuffle', 'T repeat',
+HELP = ['P pause', 'A/D back/next (hold to seek)', 'W/S volume', 'F favourite', '+/- rating (half stars)', 'Z shuffle', 'T repeat',
         'M/N/O similar songs/albums/same genre', 'L lyrics', 'H night', 'R radio', 'B Bluetooth', 'C speaker',
         'E system details', 'number: station', 'wheel or Page Up/Down: scroll', 'X exit']
 
@@ -903,6 +951,9 @@ def act(a):
     elif a == 'fav':
         say('…', 10)
         in_background(do_favourite)
+    elif a in ('rateup', 'ratedown'):
+        say('…', 10)
+        in_background(do_rate_step, 1 if a == 'rateup' else -1)
     elif a == 'lyrics':
         LY[0] = not LY[0]
         say('Lyrics on' if LY[0] else 'Lyrics off', 3)
@@ -925,7 +976,7 @@ def act(a):
     return True
 
 
-KEYS = {b'p': 'pause', b'f': 'fav', b'z': 'shuffle', b't': 'repeat', b'm': 'trackradio', b'n': 'albumradio',
+KEYS = {b'p': 'pause', b'f': 'fav', b'+': 'rateup', b'-': 'ratedown', b'z': 'shuffle', b't': 'repeat', b'm': 'trackradio', b'n': 'albumradio',
         b'o': 'randomalbums', b'l': 'lyrics', b'h': 'night', b'r': 'radio', b'b': 'bt',
         b'c': 'speaker', b'e': 'tools', b'x': 'exit'}
 
