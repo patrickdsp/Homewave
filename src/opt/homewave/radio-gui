@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 import ast, json, os, random, re, socket, ssl, subprocess, threading, time
-import urllib.parse, urllib.request
+import urllib.error, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -1346,6 +1346,12 @@ def st_save(b):
         except OSError:
             pass
     n, warn = st_rebuild(name)
+    try:
+        pw = hw_after_save(old, name)
+    except Exception as e:
+        pw = f'Plex playlist not updated ({type(e).__name__})'
+    if pw and not pw.startswith('Added'):
+        warn = '; '.join(x for x in (warn, pw) if x)
     if n is None:
         return {'status': 'Saved, but the station could not be built: ' + warn, 'name': name}
     return {'status': f"Saved {R['pretty'](name)}: {n:,} tracks", 'tracks': n, 'warn': warn, 'name': name}
@@ -1359,9 +1365,130 @@ def st_delete(b):
     del d[name]
     st_write(d)
     msg = f"Deleted {R['pretty'](name)}"
+    if name in hw_map():
+        try:
+            hw_remove(name)
+            msg += ' and its Plex playlist'
+        except Exception:
+            msg += ' (its Plex playlist could not be removed)'
     if sched_rename(name, None):
         msg += ' and removed it from the schedule'
     return {'status': msg}
+
+
+HW = ' (Hw)'  # marks the smart playlists Homewave makes in Plex
+
+
+def _plex_send(path, method):
+    sep = '&' if '?' in path else '?'
+    req = urllib.request.Request(f"{PLEX}{path}{sep}X-Plex-Token={radiocfg.token()}", method=method,
+                                 headers={'Accept': 'application/xml'})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        body = r.read()
+    return ET.fromstring(body) if body.strip() else None
+
+
+def hw_map():
+    return {k: [str(i) for i in v] for k, v in (radiocfg.fresh().get('plex_playlists') or {}).items()}
+
+
+def hw_filters(l, spec):
+    """Plex smart filter for one library section, or None when nothing in it can match."""
+    base = f"/library/sections/{l['id']}"
+    gk = {d.get('title'): d.get('key') for d in _plex(base + '/genre').iter('Directory')}
+    sk = {d.get('title'): d.get('key') for d in _plex(base + '/style').iter('Directory')}
+    ig = [gk[x] for x in spec if not x.startswith(('style:', '-', 'years:')) and x in gk]
+    ist = [sk[x[6:]] for x in spec if x.startswith('style:') and x[6:] in sk]
+    xg = [gk[x[1:]] for x in spec if x.startswith('-') and not x.startswith('-style:') and x[1:] in gk]
+    xs = [sk[x[7:]] for x in spec if x.startswith('-style:') and x[7:] in sk]
+    yrs = [x for x in spec if x.startswith('years:')][:1]
+    if any(not x.startswith(('-', 'years:')) for x in spec) and not (ig or ist):
+        return None
+    anyof = []
+    if ig:
+        anyof += [f"album.genre={','.join(ig)}", f"track.genre={','.join(ig)}"]
+    if ist:
+        anyof.append(f"album.style={','.join(ist)}")
+    q = ['type=10']
+    if len(anyof) > 1:
+        q += ['push=1', '&or=1&'.join(anyof), 'pop=1']
+    else:
+        q += anyof
+    if xg:
+        q += [f"album.genre!={','.join(xg)}", f"track.genre!={','.join(xg)}"]
+    if xs:
+        q.append(f"album.style!={','.join(xs)}")
+    if yrs:
+        lo, hi = (int(y) for y in yrs[0][6:].split('-'))
+        q += [f"album.year>>={lo - 1}", f"album.year<<={hi + 1}"]
+    return '&'.join(q)
+
+
+def hw_remove(name, quiet=False):
+    """Delete the smart playlists made for this station."""
+    c = radiocfg.load()
+    ids = (c.get('plex_playlists') or {}).pop(name, None)
+    if ids is None:
+        return 'Not in Plex playlists'
+    for i in ids:
+        try:
+            _plex_send(f'/playlists/{i}', 'DELETE')
+        except urllib.error.HTTPError as e:
+            if e.code != 404:
+                raise
+    radiocfg.save(c)
+    CACHE.pop('playlists', None)
+    return f"Removed {R['pretty'](name)} from Plex playlists"
+
+
+def hw_add(name):
+    """Make (or remake) a Plex smart playlist per music library for this station: "Name (Hw)"."""
+    try:
+        spec = st_load().get(name)
+    except (OSError, ValueError):
+        spec = None
+    if not st_editable(spec):
+        return {'status': 'Only genre, style and decade stations can be added'}
+    try:
+        if name in hw_map():
+            hw_remove(name)
+        mid = _plex('/identity').get('machineIdentifier')
+        libs = radiocfg.music()
+        made, total = [], 0
+        for l in libs:
+            f = hw_filters(l, spec)
+            if f is None:
+                continue
+            title = R['pretty'](name) + (f" - {l.get('title') or l['id']}" if len(libs) > 1 else '') + HW
+            uri = f"server://{mid}/com.plexapp.plugins.library/library/sections/{l['id']}/all?{f}"
+            r = _plex_send('/playlists?type=audio&smart=1&title=' + urllib.parse.quote(title) + '&uri=' + urllib.parse.quote(uri, safe=''), 'POST')
+            p = r.find('Playlist') if r is not None else None
+            if p is None or not p.get('ratingKey'):
+                continue
+            made.append(p.get('ratingKey'))
+            total += int(p.get('leafCount') or 0)
+    except Exception as e:
+        return {'status': f'Could not make the Plex playlist ({type(e).__name__}: {e})'}
+    if not made:
+        return {'status': 'Nothing in your Plex libraries matches this station'}
+    c = radiocfg.load()
+    c.setdefault('plex_playlists', {})[name] = made
+    radiocfg.save(c)
+    CACHE.pop('playlists', None)
+    n = f"{len(made)} smart playlists" if len(made) > 1 else 'a smart playlist'
+    return {'status': f"Added {R['pretty'](name)} to Plex as {n} ({total:,} tracks)", 'plex': True}
+
+
+def hw_after_save(old, name):
+    """Keep a station's Plex playlists in step when it is renamed or changed."""
+    m = hw_map()
+    if (old or name) not in m:
+        return ''
+    if old and old != name:
+        c = radiocfg.load()
+        c['plex_playlists'][name] = c['plex_playlists'].pop(old)
+        radiocfg.save(c)
+    return hw_add(name)['status']
 
 
 def night_get():
@@ -1408,7 +1535,8 @@ def pl_get():
     try:
         pls = _cached('playlists', 60, lambda: [{'id': p.get('ratingKey'), 'title': p.get('title') or '', 'smart': p.get('smart') == '1',
                                                   'count': int(p.get('leafCount') or 0)}
-                                                 for p in _plex('/playlists?playlistType=audio').iter('Playlist')])
+                                                 for p in _plex('/playlists?playlistType=audio').iter('Playlist')
+                                                 if not (p.get('title') or '').endswith(HW)])
     except Exception as e:
         return {'error': f'Could not read playlists from Plex ({type(e).__name__})'}
     c = radiocfg.fresh()
@@ -2266,6 +2394,11 @@ html{--tc:#171518;--tc2:#171518;transition:--tc 2s ease,--tc2 2s ease;background
 .sbtn .dang{color:#c98e88}
 .sbtn .dang.sure{border-color:#c98e88}
 .sbtn button:disabled{opacity:.5;cursor:default}
+.stpr{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#stpl{height:36px;padding:0 14px;border-radius:10px;border:1px solid transparent;background:rgba(255,255,255,.045);color:var(--key);font:600 13px -apple-system,system-ui,sans-serif;cursor:pointer}
+#stpl:hover{background:rgba(255,255,255,.09)}
+#stpl:disabled{opacity:.5;cursor:default}
+#stpn{color:var(--mut);font-size:12px}
 .sch{margin-top:4px}
 .sch h2{margin:14px 2px 8px}
 #schl{display:flex;flex-direction:column;gap:6px}
@@ -2524,6 +2657,7 @@ html{--tc:#171518;--tc2:#171518;transition:--tc 2s ease,--tc2 2s ease;background
  <div id="str"></div>
  <div class="stl">Years (optional)</div>
  <div class="syr"><input id="sty1" inputmode="numeric" maxlength="4" placeholder="from" autocomplete="off"><span>to</span><input id="sty2" inputmode="numeric" maxlength="4" placeholder="to" autocomplete="off"></div>
+ <div id="stpx"><div class="stl">Plex</div><div class="stpr"><button type="button" id="stpl">Add to Plex playlists</button><span id="stpn"></span></div></div>
  <div id="stinfo"></div>
  <div class="sbtn"><button type="button" id="stdl" class="dang">Delete</button><span class="sp"></span><button type="button" id="stcn">Cancel</button><button type="button" id="stsv" class="pri">Save</button></div>
 </div></div>
@@ -2766,14 +2900,18 @@ const tagLabel=e=>{const x=e.replace(/^-/,'');return x.startsWith('style:')?['st
 const tagCount=e=>{if(!TT)return null;const [k,n]=tagLabel(e);const v=(TT[k]||{})[n];return v==null?null:v;};
 async function openEd(name,kind){let spec=[];
  if(!TT){try{TT=await (await fetch('/api/tagtotals')).json();}catch(e){TT={genre:{},style:{}};}}
- if(name){try{const d=await (await fetch('/api/station?name='+encodeURIComponent(name))).json();if(!d.editable)return;spec=d.spec;}catch(e){return;}}
+ let inPlex=false;if(name){try{const d=await (await fetch('/api/station?name='+encodeURIComponent(name))).json();if(!d.editable)return;spec=d.spec;inPlex=!!d.plex;}catch(e){return;}}
  ED={old:name,spec:spec.filter(x=>!x.startsWith('years:'))};const y=(spec.find(x=>x.startsWith('years:'))||'').slice(6).split('-');
  $('sty1').value=y[0]||'';$('sty2').value=y[1]||'';$('stn').value=name||'';$('stedh').textContent=name?(/^\d{4}s$/.test(name)||(spec.length&&spec.every(x=>x.startsWith('years:')||x.startsWith('-')))?'Edit decade':'Edit station'):(kind==='decade'?'New decade':'New station');edAuto();
- $('stdl').style.display=name?'':'none';$('stdl').classList.remove('sure');$('stdl').textContent='Delete';
+ $('stdl').style.display=name?'':'none';$('stpx').style.display=name?'':'none';plexBtn(inPlex);$('stdl').classList.remove('sure');$('stdl').textContent='Delete';
  EDM='i';[...$('stmode').children].forEach(x=>x.classList.toggle('on',x.dataset.m==='i'));$('stq').value='';$('stinfo').textContent='';$('stinfo').className='';edBusy(false);drawEd();drawRes();
  $('sted').classList.remove('hid');document.body.style.overflow='hidden';if(!name)$('stn').focus();}
 function closeEd(){$('sted').classList.add('hid');document.body.style.overflow='';ED=null;}
-function edBusy(b){['stsv','stdl','stcn'].forEach(i=>$(i).disabled=b);}
+function edBusy(b){['stsv','stdl','stcn','stpl'].forEach(i=>$(i).disabled=b);}
+function plexBtn(on){$('stpl').dataset.on=on?'1':'';$('stpl').textContent=on?'Remove from Plex playlists':'Add to Plex playlists';$('stpn').textContent=on?'Smart playlist, kept in step when you save':'Makes a smart playlist in Plex, named with (Hw)';}
+$('stpl').onclick=async()=>{if(!ED||!ED.old)return;const on=$('stpl').dataset.on==='1';edBusy(true);$('stinfo').className='';$('stinfo').textContent=on?'Removing...':'Making the Plex playlist...';
+ let j;try{j=await edPost(on?'hwdel':'hwadd',{name:ED.old});}catch(e){j={status:'Failed'};}edBusy(false);
+ if(j.plex!=null)plexBtn(j.plex);$('stinfo').textContent=j.status||'';$('stinfo').className=j.plex!=null?'':'err';};
 function drawEd(){const ch=(e,neg)=>{const [k,n]=tagLabel(e),c=tagCount(e);
   return '<span class="ch">'+(k==='style'?'<i>style</i>':'')+'<b>'+esc(n)+'</b>'+(c!=null?'<i>'+c.toLocaleString()+'</i>':'')+'<button type="button" data-e="'+esc(e)+'" aria-label="Remove">&times;</button></span>';};
  const pos=ED.spec.filter(e=>!e.startsWith('-')),neg=ED.spec.filter(e=>e.startsWith('-'));
@@ -3090,7 +3228,7 @@ class H(BaseHTTPRequestHandler):
                 spec = st_load().get(n)
             except (OSError, ValueError):
                 spec = None
-            self.out(json.dumps({'name': n, 'spec': spec, 'editable': st_editable(spec)}), 'application/json')
+            self.out(json.dumps({'name': n, 'spec': spec, 'editable': st_editable(spec), 'plex': n in hw_map()}), 'application/json')
         elif self.path == '/api/tagtotals':
             self.out(json.dumps(tag_totals()), 'application/json')
         elif self.path == '/api/job':
@@ -3174,10 +3312,19 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         a = self.path[len('/api/'):] if self.path.startswith('/api/') else ''
         try:
-            if a in ('stsave', 'stdel'):
+            if a in ('stsave', 'stdel', 'hwadd', 'hwdel'):
                 n = int(self.headers.get('Content-Length') or 0)
                 b = json.loads(self.rfile.read(n) or b'{}') if n else {}
-                self.out(json.dumps(st_save(b) if a == 'stsave' else st_delete(b)), 'application/json')
+                if a == 'hwadd':
+                    r = hw_add((b.get('name') or '').strip())
+                elif a == 'hwdel':
+                    try:
+                        r = {'status': hw_remove((b.get('name') or '').strip()), 'plex': False}
+                    except Exception as e:
+                        r = {'status': f'Could not remove the Plex playlist ({type(e).__name__})'}
+                else:
+                    r = st_save(b) if a == 'stsave' else st_delete(b)
+                self.out(json.dumps(r), 'application/json')
                 return
             if a.startswith('seekto/'):
                 msg = mpv(['seek', max(0.0, float(a.split('/')[1])), 'absolute'])
