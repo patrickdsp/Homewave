@@ -58,9 +58,9 @@ on and let it play. They are not competing products, and they work side by side.
 - The radio tests an AirPlay speaker when you add or select it. If the speaker refuses the connection, playback
   stays on the speaker already in use and the reason is shown.
 - One job per button: the browser icon plays in this browser, a speaker button plays on that speaker (also
-  coming back from the browser), and **Radio** turns the radio on and off. A lit speaker button shows the speaker
-  playing. While a browser plays, no button is lit and the status line names the browser ("other" in the other
-  players); the speaker's battery, codec and signal are not shown then.
+  coming back from the browser), and **Radio** turns the radio on and off. The button in blue shows where the music
+  plays, in every open player. While a browser plays, the status line names the browser ("other" in the other
+  players), and the speaker's battery, codec and signal are not shown.
 - A Bluetooth speaker the radio moves away from stays connected, so switching back is instant. Speakers stay
   connected until you disconnect them with the broken-link icon in the speaker list; they are never blocked.
 - In the speaker list, tap a name to rename it, the broken-link icon to disconnect a speaker, and **×** to
@@ -121,8 +121,8 @@ on and let it play. They are not competing products, and they work side by side.
 
 ## Changes
 
-- **1.2.34 and 1.2.35** (2026-12-10): while the music plays in a browser, no button is lit (the speaker buttons
-  were lit too), the status line in the other players says "other" again, and the speaker's battery, Bluetooth
+- **1.2.34 and 1.2.35** (2026-12-10): while the music plays in a browser, the browser button turns blue in every
+  open player, without the outlined box, and the speaker buttons do not, the status line in the other players says "other" again, and the speaker's battery, Bluetooth
   codec, signal and AirPlay details are hidden.
 - **1.2.33** (2026-12-10): the terminal page (the terminal screen in a browser, port 7681) is removed, as it
   repeated the web player. The `homewave` command still shows the terminal screen, for example over SSH.
