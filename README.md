@@ -100,7 +100,7 @@ on and let it play. They are not competing products, and they work side by side.
 
 ## Changes
 
-- **1.1.6** (2026-12-10): bigger tap areas for clearing a rating (left of the first star) and for 5 stars (right of the last star).
+- **1.1.6** (2026-12-10): bigger tap areas for clearing a rating (left of the first star) and for 5 stars (right of the last star). The stars fit the space next to the heart.
 - **1.1.5** (2026-12-10): rate songs from 0 to 5 stars, half stars included, on the web player and the terminal page. Ratings are saved in Plex.
 - **1.1.4** (2026-12-10): **Add to Plex playlists** in the station editor makes a Plex smart playlist from a genre, style or decade station.
 - **1.1.3** (2026-12-09): the version line under System details on the web player links to the Homewave website.
