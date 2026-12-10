@@ -29,6 +29,24 @@ if [ "$1" = configure ]; then
     [ -f "$h/Homewave/config.json" ] || continue
     # real-time priority for this user's audio (PipeWire), so busy programs such as Plex cannot break up
     # the sound; it takes effect when the server next starts
+    # signal strength of Bluetooth speakers: lets this user read a connection's signal (btmgmt conn-info)
+    # for any speaker address, and nothing else
+    sr="/etc/sudoers.d/homewave-signal-$uid"
+    if [ ! -f "$sr" ] && [ -x /usr/bin/btmgmt ]; then
+      x='[0-9A-Fa-f][0-9A-Fa-f]'
+      a="$x\\:$x\\:$x\\:$x\\:$x\\:$x"
+      t=$(mktemp)
+      printf '# Homewave: signal strength of Bluetooth speakers for %s\n%s ALL=(root) NOPASSWD: /usr/bin/btmgmt conn-info %s\n%s ALL=(root) NOPASSWD: /usr/bin/timeout 3 /usr/bin/btmgmt conn-info %s\n' \
+        "$u" "$u" "$a" "$u" "$a" > "$t"
+      if visudo -cqf "$t" >/dev/null 2>&1; then
+        install -m 440 -o root -g root "$t" "$sr"
+        # the older rule from homewave-setup listed single speakers; this one covers all of them
+        rm -f /etc/sudoers.d/radio-btmgmt
+      else
+        echo "Homewave: could not add the signal strength rule for $u."
+      fi
+      rm -f "$t"
+    fi
     rt="/etc/systemd/system/user@$uid.service.d"
     if [ ! -f "$rt/homewave-realtime.conf" ]; then
       mkdir -p "$rt"

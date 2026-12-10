@@ -1,4 +1,4 @@
-# Homewave for Plex 1.2.10
+# Homewave for Plex 1.2.11
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Building from source](#building-from-source)**
 
@@ -64,8 +64,9 @@ on and let it play. They are not competing products, and they work side by side.
   (standard SBC), which keeps the music playing; it moves back once the signal is strong again.
 - When the speaker in use turns off, the music waits, paused, on a silent output ("Homewave-no-speaker") and
   never moves to another speaker. After 10 seconds the radio stops and saves its place.
-- Signal strength display. It needs a small sudo rule: run `homewave-setup speakers` to be offered it (not
-  available from the web page).
+- Signal strength display, for every Bluetooth speaker, including ones added later on the web page. It uses a
+  narrow sudo rule that only lets the radio's user read a connection's signal (`btmgmt conn-info`); installing
+  or updating Homewave sets it up, and `homewave-setup` offers it on a new install. Removing Homewave removes it.
 
 ### Schedule and night mode
 - Schedule: switch stations or turn the radio off at set times.
@@ -112,6 +113,7 @@ on and let it play. They are not competing products, and they work side by side.
 
 ## Changes
 
+- **1.2.11** (2026-12-10): signal strength works for every Bluetooth speaker, also ones added later on the web page, without running setup again: installing or updating sets up the sudo rule itself, now for any speaker address (it still only allows reading a connection's signal). Removing Homewave removes the rule.
 - **1.2.10** (2026-12-10): the Bluetooth speaker the radio is set to can no longer stay blocked. A speaker the radio moves away from is blocked (so it does not take the sound back); switching back unblocks it, now checking that this worked and trying again if not. As a safety net, the speaker watcher unblocks the speaker the radio is set to whenever it finds it blocked. Speaker switches from the web page and the terminal page no longer run at the same time, and each switch is logged.
 - **1.2.9** (2026-12-10): an update restarts the radio too, so the new version runs straight away and Ubuntu no longer reports the radio as running outdated programs after an update. The radio saves its place whenever it stops and carries on from there.
 - **1.2.8** (2026-12-10): the sound gets real-time priority, so a busy processor (Plex analysing a library, for example) no longer breaks up Bluetooth playback; set up by updating or by `homewave-setup`, it takes effect after the next restart of the server. A Bluetooth speaker gets its codec before the music moves to it, so connecting no longer starts with a burst of glitches; on a very weak signal it moves to standard SBC and back once the signal is strong again. Removing an AirPlay 2 speaker forgets its pairing too, also while the speaker is off, without stopping AirPlay for other speakers. When the AirPlay engine has dropped a speaker's pairing, Homewave pairs again with the saved password, and after pairing it tries playback a second time before reporting a failure. The AirPlay engine waits for the AirPlay clock at boot, which AirPlay 2 speakers other than Macs need. The speaker list shows AirPlay addresses again.
