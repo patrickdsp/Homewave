@@ -1,4 +1,4 @@
-# Homewave for Plex 1.2.4
+# Homewave for Plex 1.2.5
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Building from source](#building-from-source)**
 
@@ -108,6 +108,7 @@ on and let it play. They are not competing products, and they work side by side.
 
 ## Changes
 
+- **1.2.5** (2026-12-10): a paired AirPlay 2 speaker that asks for a password (a Mac with "Require password") no longer asks to be paired again: Homewave took the speaker's "asks for pairing" flag, which stays on after pairing, for a missing pairing. AirPlay speakers that announce AirPlay 2 are no longer offered over AirPlay 1, even while AirPlay 2 is stopped. The speaker list no longer shows AirPlay addresses or marks an AirPlay speaker as connected while the radio plays elsewhere.
 - **1.2.4** (2026-12-10): when the speaker in use turns off, the music now waits, paused, on a silent output instead of moving to another speaker (an AirPlay speaker, even a removed one, was asked to play). Switching speakers no longer restarts the radio: the music moves to the new speaker and keeps playing. Removing a speaker takes one tap and forgets its AirPlay password. Scanning shows its progress, and renaming a speaker while scanning works. A wrong AirPlay password is reported as such. The status bar shows what is sent to an AirPlay 2 speaker and no longer its network address.
 - **1.2.3** (2026-12-10): AirPlay 2 speakers have a Password button to see or change the saved password or PIN, and the field has Show and Hide. Switching from an AirPlay 2 speaker stops it at once (it played on for a few seconds), and switching to a Bluetooth speaker tries to connect up to three times and waits for it, so one tap is enough. The status line shows the AirPlay 2 sound format.
 - **1.2.2** (2026-12-10): the password or PIN field appears for every AirPlay 2 speaker that did not start playing, including a Mac with "Require password" on, which 1.2.1 reported as "did not start playing" without offering the field.
