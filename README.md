@@ -1,4 +1,4 @@
-# Homewave for Plex 1.1.5
+# Homewave for Plex 1.1.6
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Building from source](#building-from-source)**
 
@@ -38,7 +38,8 @@ on and let it play. They are not competing products, and they work side by side.
 
 ### Ratings
 - Rate the playing song from 0 to 5 stars, half stars included, on the web player (tap the left or right half of
-  a star) or on the terminal page (+ and -). Ratings are saved in Plex, so Plex and Plexamp show them too.
+  a star) or on the terminal page (+ and -). Tap left of the first star to clear the rating, or right of the last
+  star for 5 stars. Ratings are saved in Plex, so Plex and Plexamp show them too.
 - The heart is a one-tap 5 stars. Tapping it again brings back the rating the song had before.
 - Ratings changed in Plex or Plexamp show in Homewave within a minute.
 
@@ -99,6 +100,7 @@ on and let it play. They are not competing products, and they work side by side.
 
 ## Changes
 
+- **1.1.6** (2026-12-10): bigger tap areas for clearing a rating (left of the first star) and for 5 stars (right of the last star).
 - **1.1.5** (2026-12-10): rate songs from 0 to 5 stars, half stars included, on the web player and the terminal page. Ratings are saved in Plex.
 - **1.1.4** (2026-12-10): **Add to Plex playlists** in the station editor makes a Plex smart playlist from a genre, style or decade station.
 - **1.1.3** (2026-12-09): the version line under System details on the web player links to the Homewave website.
