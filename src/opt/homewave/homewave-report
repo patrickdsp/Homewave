@@ -1,0 +1,59 @@
+#!/bin/bash
+# Homewave: one report of the radio's state and recent logs, to paste when asking for help.
+# Passwords and pairing keys are left out. Usage: homewave-report [minutes of logs, default 30]
+MIN=${1:-30}
+CFG="$HOME/Homewave"
+LOG="$HOME/.local/share/pw-airplay/log/owntone.log"
+hide() { sed -E 's/[0-9a-fA-F]{64,}/<key hidden>/g; s/(password[[:space:]]*=[[:space:]]*).*/\1<hidden>/I; s/("password"[[:space:]]*:[[:space:]]*)"[^"]*"/\1"<hidden>"/g'; }
+h() { echo; echo "== $* =="; }
+
+{
+h "Homewave"
+dpkg-query -W homewave 2>/dev/null; date '+%F %T %Z'; uname -r
+echo "speaker: $(cat "$CFG/speaker" 2>/dev/null)"; echo "listening in a browser: $([ -e "$CFG/listen" ] && echo yes || echo no)"
+echo "speakers:"; cat "$CFG/speakers.json" 2>/dev/null; echo
+
+h "Services"
+for s in homewave homewave-gui homewave-web homewave-bt-watch homewave-airplay2-engine homewave-airplay2; do
+  printf '%-28s %s\n' "$s" "$(systemctl --user is-active "$s" 2>/dev/null)"
+done
+printf '%-28s %s\n' "homewave-airptpd (system)" "$(systemctl is-active homewave-airptpd 2>/dev/null)"
+
+h "Sound outputs and what plays where"
+pactl list short sinks 2>/dev/null
+pactl list sink-inputs 2>/dev/null | grep -E "^Sink Input|Sink:|application.name" | sed 's/^[[:space:]]*/  /'
+pactl list cards 2>/dev/null | grep -E "Name: bluez|Active Profile"
+
+h "Bluetooth speakers"
+for m in $(python3 -c 'import json,sys,re;print(" ".join(v for v in json.load(open(sys.argv[1])).values() if re.fullmatch(r"([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}",v)))' "$CFG/speakers.json" 2>/dev/null); do
+  echo "$m: $(bluetoothctl info "$m" 2>/dev/null | grep -E "Name|Paired|Trusted|Blocked|Connected" | sed 's/^[[:space:]]*//' | tr '\n' ' ')"
+  if bluetoothctl info "$m" 2>/dev/null | grep -q "Connected: yes"; then
+    echo "  signal: $(echo | sudo -n /usr/bin/timeout 3 /usr/bin/btmgmt conn-info "$m" 2>/dev/null | grep -o 'RSSI -*[0-9]*') $(hcitool lq "$m" 2>/dev/null)"
+  fi
+done
+echo "weak links: $(tr '\n' ' ' < "$CFG/bt-weak" 2>/dev/null)"
+
+h "AirPlay 2"
+echo "speakers with an output: $(tr '\n' ',' < "$CFG/airplay2-speakers" 2>/dev/null)"
+curl -s --max-time 3 http://127.0.0.1:3689/api/outputs 2>/dev/null | python3 -c '
+import json,sys
+try:
+    for o in json.load(sys.stdin).get("outputs", []):
+        print("  %s: selected %s, requires_auth %s, needs_auth_key %s, has_password %s" % (o.get("name"), o.get("selected"), o.get("requires_auth"), o.get("needs_auth_key"), o.get("has_password")))
+except Exception:
+    print("  engine not reachable")'
+echo "settings:"; grep -v '^#' "$CFG/airplay2.conf" 2>/dev/null | grep -v '^[[:space:]]*$' | hide | sed 's/^/  /'
+echo "check results: $(cat "$CFG/airplay-check.json" 2>/dev/null)"
+
+h "Audio priority and processor"
+ps -eLo rtprio,ni,comm | grep -E "data-loop" | sort -u
+sensors 2>/dev/null | grep -E "Package|Core 0"
+echo "slowed down by heat (count): $(cat /sys/devices/system/cpu/cpu0/thermal_throttle/package_throttle_count 2>/dev/null)"
+
+h "Radio log, last $MIN minutes"
+journalctl --user -u homewave -u homewave-gui -u homewave-bt-watch --since "-${MIN}min" --no-pager -o short 2>/dev/null \
+  | grep -vE "GET /api/|^\s*$" | tail -80 | hide
+
+h "AirPlay engine log, last 40 lines"
+grep -v '\[DEBUG\]' "$LOG" 2>/dev/null | tail -40 | hide
+} 2>&1

@@ -1,4 +1,4 @@
-# Homewave for Plex 1.2.22
+# Homewave for Plex 1.2.23
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Building from source](#building-from-source)**
 
@@ -121,6 +121,7 @@ on and let it play. They are not competing products, and they work side by side.
 
 ## Changes
 
+- **1.2.23** (2026-12-10): new command `homewave-report`: the speakers, sound outputs, Bluetooth and AirPlay state, audio priority, processor heat and recent logs in one report, with passwords and pairing keys left out.
 - **1.2.22** (2026-12-10): with the radio off, the Bluetooth speaker it is set to is disconnected after 10 minutes, like speakers not in use, so Radio off is all it takes to free a speaker; turning the radio on connects it again first.
 - **1.2.21** (2026-12-10): AirPlay speakers on the network get the disconnect icon in the speaker list too, like Bluetooth speakers, not only the one in use.
 - **1.2.20** (2026-12-10): speaker list: tap a name to rename it (the Rename button is gone), a broken-link icon disconnects a connected speaker (the speaker in use too, which stops the radio until you tap the speaker again), and × removes and forgets a speaker, unpairing a Bluetooth one from the server. Pressing one speaker button no longer brightens all of them. On phones, a speaker's AirPlay details go on their own line so the name stays readable.
@@ -293,6 +294,7 @@ If you install the program again, it can use the existing settings.
 | `homewave-setup signin` | sign in to Plex again (shows the QR code) |
 | `homewave-recache` | rebuild years, stations and all station track lists |
 | `homewave-stations` | list the stations |
+| `homewave-report` | one report of the radio's state and recent logs, to paste when asking for help (passwords and pairing keys left out); `homewave-report 60` covers the last 60 minutes |
 | `homewave-uninstall` | turn off the radio and run the uninstall |
 
 Restart the radio, keeping its current playback position:
