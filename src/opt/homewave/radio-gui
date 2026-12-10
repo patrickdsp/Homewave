@@ -2581,7 +2581,11 @@ html{--tc:#171518;--tc2:#171518;transition:--tc 2s ease,--tc2 2s ease;background
   .tgs .spsw,.tgs .spsw.osw{grid-column:auto}
 }
 .spsw button{flex:1 1 0;min-width:0;padding:0 10px}
-.osw button{flex:0 0 auto}
+.osw button{flex:0 0 auto;min-width:56px}
+/* phones: the browser and speaker buttons share the row half equally */
+@media (max-width:600px){.osw button{flex:1 1 0}}
+/* touch screens keep a tapped button "hovered": no hover shading there */
+@media (hover:none){.spsw button:hover,.tgs .spsw:hover{background:transparent!important}}
 .spsw button svg{flex:0 0 auto}
 .spsw .sn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* speaker rows: the name box takes the free space */
