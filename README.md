@@ -1,4 +1,4 @@
-# Homewave for Plex 1.2.8
+# Homewave for Plex 1.2.9
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Building from source](#building-from-source)**
 
@@ -112,6 +112,7 @@ on and let it play. They are not competing products, and they work side by side.
 
 ## Changes
 
+- **1.2.9** (2026-12-10): an update restarts the radio too, so the new version runs straight away and Ubuntu no longer reports the radio as running outdated programs after an update. The radio saves its place whenever it stops and carries on from there.
 - **1.2.8** (2026-12-10): the sound gets real-time priority, so a busy processor (Plex analysing a library, for example) no longer breaks up Bluetooth playback; set up by updating or by `homewave-setup`, it takes effect after the next restart of the server. A Bluetooth speaker gets its codec before the music moves to it, so connecting no longer starts with a burst of glitches; on a very weak signal it moves to standard SBC and back once the signal is strong again. Removing an AirPlay 2 speaker forgets its pairing too, also while the speaker is off, without stopping AirPlay for other speakers. When the AirPlay engine has dropped a speaker's pairing, Homewave pairs again with the saved password, and after pairing it tries playback a second time before reporting a failure. The AirPlay engine waits for the AirPlay clock at boot, which AirPlay 2 speakers other than Macs need. The speaker list shows AirPlay addresses again.
 - **1.2.7** (2026-12-10): the AirPlay 2 status shows only the codec (ALAC), like Bluetooth.
 - **1.2.6** (2026-12-10): the upload rate on an AirPlay 2 speaker is now what is actually sent to it. It showed a few kbps: the engine sends the audio in a way the process counters Homewave read do not see, so the engine now counts it itself (a small patch to OwnTone, in the source). The AirPlay status no longer shows the speaker icon twice, and reads "ALAC 44.1 kHz/16-bit".
@@ -238,7 +239,8 @@ and install it the same way:
 sudo apt install ./homewave_<new-version>_all.deb
 ```
 
-Your settings are kept, and the web page restarts with the new version.
+Your settings are kept. The update restarts the web page and the radio, which carries on from where it was, so
+the new version is running straight away.
 
 Coming from Plex Radio Player (the old name)? Install Homewave the same way. APT removes Plex Radio Player,
 your settings move from `~/Plex-Radio` to `~/Homewave`, and the radio turns back on by itself. If you were not
