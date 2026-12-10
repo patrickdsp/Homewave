@@ -1,4 +1,4 @@
-# Homewave for Plex 1.2.3
+# Homewave for Plex 1.2.4
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Building from source](#building-from-source)**
 
@@ -57,7 +57,9 @@ on and let it play. They are not competing products, and they work side by side.
   or PIN field in the speaker list.
 - The radio tests an AirPlay speaker when you add or select it. If the speaker refuses the connection, playback
   stays on the speaker already in use and the reason is shown.
-- Rename or remove speakers.
+- Rename or remove speakers. Removing an AirPlay speaker also forgets its saved password.
+- When the speaker in use turns off, the music waits, paused, on a silent output ("Homewave-no-speaker") and
+  never moves to another speaker. After 10 seconds the radio stops and saves its place.
 - Signal strength display. It needs a small sudo rule: run `homewave-setup speakers` to be offered it (not
   available from the web page).
 
@@ -106,6 +108,7 @@ on and let it play. They are not competing products, and they work side by side.
 
 ## Changes
 
+- **1.2.4** (2026-12-10): when the speaker in use turns off, the music now waits, paused, on a silent output instead of moving to another speaker (an AirPlay speaker, even a removed one, was asked to play). Switching speakers no longer restarts the radio: the music moves to the new speaker and keeps playing. Removing a speaker takes one tap and forgets its AirPlay password. Scanning shows its progress, and renaming a speaker while scanning works. A wrong AirPlay password is reported as such. The status bar shows what is sent to an AirPlay 2 speaker and no longer its network address.
 - **1.2.3** (2026-12-10): AirPlay 2 speakers have a Password button to see or change the saved password or PIN, and the field has Show and Hide. Switching from an AirPlay 2 speaker stops it at once (it played on for a few seconds), and switching to a Bluetooth speaker tries to connect up to three times and waits for it, so one tap is enough. The status line shows the AirPlay 2 sound format.
 - **1.2.2** (2026-12-10): the password or PIN field appears for every AirPlay 2 speaker that did not start playing, including a Mac with "Require password" on, which 1.2.1 reported as "did not start playing" without offering the field.
 - **1.2.1** (2026-12-10): AirPlay 2 is built in: the packages for Ubuntu 26.04 and Debian 13 (amd64 and arm64) include it ready-built, so there is nothing to install or compile. Adding an AirPlay 2 speaker now reaches it (the 1.2.0 test sent pure silence, which the speaker never received), so speakers that ask to be paired get their password field. The separate `homewave-airplay2` command is gone.

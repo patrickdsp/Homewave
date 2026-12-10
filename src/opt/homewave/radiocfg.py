@@ -205,7 +205,7 @@ def raop_addr(sink_name, props):
         return ip or '', 7000
 
 
-def airplay_sinks():
+def airplay_sinks(ips=False):
     """AirPlay speakers PipeWire has found: [{'sink', 'name', 'key'}]."""
     try:
         out = subprocess.run(['pactl', '-f', 'json', 'list', 'sinks'], capture_output=True, text=True, timeout=5).stdout
@@ -213,14 +213,15 @@ def airplay_sinks():
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return []
     res = []
-    ips = None
+    found = None
     for s in sinks:
         n = s.get('name') or ''
         if n.startswith(A2_SINK):
-            if ips is None:
-                ips = {k: v.get('ip', '') for k, v in airplay2_found().items()}
             name = s.get('description') or n[len(A2_SINK):]
-            res.append({'sink': n, 'name': name, 'key': '2:' + n[len(A2_SINK):], 'ip': ips.get(name, ''), 'v2': True})
+            if ips and found is None:  # asks the network (avahi): only for the web page, not for playback
+                found = airplay2_found()
+            res.append({'sink': n, 'name': name, 'key': '2:' + n[len(A2_SINK):],
+                        'ip': (found or {}).get(name, {}).get('ip', ''), 'v2': True})
             continue
         if not n.startswith('raop_sink'):
             continue
@@ -328,9 +329,11 @@ def airplay_refusal(status, short=False):
     """Plain words for a refused AirPlay speaker, or '' when it accepted or was not asked."""
     if short and status and status != 200:
         return {403: 'refused: needs Apple pairing', 401: 'refused: wants a password', A2_PAIR: 'needs pairing',
-                A2_SILENT: 'did not start playing'}.get(status, f'refused ({status})')
+                A2_SILENT: 'did not start playing', A2_BADPW: 'wrong password'}.get(status, f'refused ({status})')
     if status == A2_PAIR:
         return 'needs pairing: enter its AirPlay password or PIN in the speaker list'
+    if status == A2_BADPW:
+        return 'did not accept the password: check it with the Password button'
     if status == A2_SILENT:
         return 'did not start playing (details: journalctl --user -u homewave-airplay2-engine)'
     if status == 403 and airplay2_installed():
@@ -357,6 +360,7 @@ A2_BIN = APP + '/airplay2/bin/pw-airplayd'
 A2_UNITS = ('homewave-airplay2-engine', 'homewave-airplay2')
 A2_PAIR = 470    # status saved when an AirPlay 2 speaker asks to be paired
 A2_SILENT = 471  # status saved when it was asked to play and did not
+A2_BADPW = 472   # status saved when it did not accept the saved password
 
 
 def is_a2(key):
@@ -426,20 +430,25 @@ A2_LOG = HOME + '/.local/share/pw-airplay/log/owntone.log'
 
 
 def _a2_wants_password(name, since):
-    """Did the AirPlay 2 engine log, after `since`, that this speaker wants a password or PIN?"""
+    """What the AirPlay 2 engine logged after `since` about this speaker's password: A2_BADPW when it
+    refused the saved one, A2_PAIR when it wants one or a PIN, else None."""
     try:
         with open(A2_LOG, 'rb') as f:
             f.seek(0, 2)
             f.seek(max(0, f.tell() - 16384))
             lines = f.read().decode('utf-8', 'replace').splitlines()
     except OSError:
-        return False
+        return None
     stamp = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(since - 1))
+    found = None
     for l in lines:
-        if l[1:20] >= stamp and f"'{name}'" in l and ('requires password' in l or 'requires a valid PIN' in l
-                                                     or 'enter PIN' in l or 'Bad or missing password' in l):
-            return True
-    return False
+        if l[1:20] < stamp or f"'{name}'" not in l:
+            continue
+        if 'Bad or missing password' in l:
+            return A2_BADPW
+        if 'requires password' in l or 'requires a valid PIN' in l or 'enter PIN' in l:
+            found = A2_PAIR
+    return found
 
 
 def airplay2_check(key, test=False):
@@ -466,10 +475,28 @@ def airplay2_check(key, test=False):
                 break
         if p:
             p.wait(timeout=15)
-        if status == A2_SILENT and _a2_wants_password(name, start):
-            status = A2_PAIR  # e.g. a Mac with "Require password" on: the engine stops before asking
+        if status == A2_SILENT:
+            # e.g. a Mac with "Require password" on: the engine stops before asking
+            status = _a2_wants_password(name, start) or A2_SILENT
         return _save_check(key, status)
     return _save_check(key, A2_PAIR if o.get('requires_auth') or o.get('needs_auth_key') else 200)
+
+
+def airplay_forget(dev):
+    """A removed AirPlay speaker: drop its last test result and, for AirPlay 2, its saved password."""
+    if not is_airplay(dev):
+        return
+    key = dev[8:]
+    try:
+        d = json.load(open(REFUSED))
+        if d.pop(key, None) is not None:
+            json.dump(d, open(REFUSED, 'w'))
+    except (OSError, ValueError):
+        pass
+    if is_a2(key):
+        o = airplay2_output(key)
+        if o and _a2_conf_speaker(o['name'], '', False):
+            subprocess.run(['systemctl', '--user', 'restart', *A2_UNITS], capture_output=True, timeout=30)
 
 
 def airplay2_password(key):
@@ -556,7 +583,7 @@ def airplay2_pair(key, password):
             _save_check(key, 200)
             return f'Paired with {name}'
         return f'{name} did not play: ' + (
-            'check the password' if st == A2_PAIR else airplay_refusal(st))
+            'it did not accept the password' if st in (A2_PAIR, A2_BADPW) else airplay_refusal(st))
     try:
         _a2_api('/outputs/' + o['id'], 'PUT', {'pin': password})
     except Exception as e:

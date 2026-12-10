@@ -115,7 +115,7 @@ def do_speaker():
         why = radiocfg.airplay_refusal(radiocfg.airplay_probe(sp[nxt][8:]))
         if why:
             return nxt + " " + why
-    subprocess.run(['systemctl', '--user', 'stop', 'homewave'])
+    # no restart: a running radio follows the new speaker by itself; 'start' only starts a stopped one
     if cur in sp:
         radiocfg.airplay_leave(sp[cur])
     if cur in sp and sp[cur] != 'web' and not radiocfg.is_airplay(sp[cur]):
