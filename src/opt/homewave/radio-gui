@@ -896,17 +896,19 @@ BT_T0 = time.time()
 
 
 def bt_idle_release():
-    """Disconnect Bluetooth speakers the radio has not been set to for BT_IDLE seconds, so they are free
-    for phones and portable ones can sleep. The speaker the radio is set to is never disconnected."""
+    """Disconnect Bluetooth speakers not used for BT_IDLE seconds, so they are free for phones and portable
+    ones can sleep: speakers the radio is not set to, and, while the radio is off, the one it is set to
+    (Radio connects it again)."""
     try:
         sp = json.load(open(R['CFG'] + '/speakers.json'))
     except (OSError, ValueError):
         return
     cur = R['mac']()
     now = time.time()
-    BT_USED[cur] = now
+    if radio_on():
+        BT_USED[cur] = now  # the speaker in use; with the radio off it counts as unused too
     for mac in sp.values():
-        if mac == cur or not re.fullmatch(r'([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}', mac):
+        if (mac == cur and radio_on()) or not re.fullmatch(r'([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}', mac):
             continue
         if now - BT_USED.get(mac, BT_T0) < BT_IDLE:
             continue
@@ -1136,7 +1138,18 @@ def state():
     return d
 
 def do_radio():
-    return R['do_stop']() if radio_on() else R['do_start']()
+    if radio_on():
+        return R['do_stop']()
+    # a Bluetooth speaker released while the radio was off (or one that dropped) is connected again first
+    mac = R['mac']()
+    if re.fullmatch(r'([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}', mac) and not os.path.exists(LISTEN) \
+            and not radiocfg.speaker_up(mac):
+        try:
+            os.remove(R['CFG'] + '/bt-off')
+        except OSError:
+            pass
+        radiocfg.bt_connect(mac)
+    return R['do_start']()
 
 def do_bt():
     up = radiocfg.speaker_up(R['mac']()) and not os.path.exists(R['CFG'] + '/listen')
