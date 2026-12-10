@@ -3,6 +3,15 @@ import json, os, re, socket, time
 SOCK = '/tmp/radio-mpv.sock'
 CFG = os.path.expanduser('~/Homewave')
 
+
+def _resumes(station):
+    """Resume is on in the station's options."""
+    try:
+        return bool((json.load(open(CFG + '/station-opts.json')).get(station) or {}).get('resume'))
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
 def q(prop):
     s = socket.socket(socket.AF_UNIX)
     s.settimeout(3)
@@ -30,7 +39,11 @@ try:
 except OSError:
     raise SystemExit
 if path and pos is not None:
-    station = open(CFG + '/station').read().strip()
+    try:  # the station actually playing (while switching, the station file already names the next one)
+        station = open(CFG + '/.playing').read().strip()
+    except OSError:
+        station = ''
+    station = station or open(CFG + '/station').read().strip()
     tmp = CFG + '/resume.json.tmp'
     json.dump({"station": station, "path": path, "pos": pos, "ts": time.time()}, open(tmp, 'w'))
     os.replace(tmp, CFG + '/resume.json')
@@ -42,7 +55,7 @@ if path and pos is not None:
                 b = CFG + '/resume-book-' + open('/tmp/radio-book').read().strip() + '.json'
             except OSError:
                 b = None
-        elif len(sp) == 1 and sp[0].startswith('ordered:'):
+        elif (len(sp) == 1 and sp[0].startswith('ordered:')) or _resumes(station):
             b = CFG + '/resume-' + re.sub(r'[^a-z0-9]+', '-', station.lower()).strip('-') + '.json'
         if b:
             json.dump({"station": station, "path": path, "pos": pos, "ts": time.time()}, open(b + '.tmp', 'w'))
