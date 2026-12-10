@@ -1,4 +1,4 @@
-# Homewave for Plex 1.2.26
+# Homewave for Plex 1.2.27
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Building from source](#building-from-source)**
 
@@ -59,10 +59,8 @@ on and let it play. They are not competing products, and they work side by side.
   stays on the speaker already in use and the reason is shown.
 - One job per button: the browser icon plays in this browser, a speaker button plays on that speaker (also
   coming back from the browser), and **Radio** turns the radio on and off.
-- A Bluetooth speaker the radio moves away from stays connected, so switching back is instant, and is
-  disconnected after 10 minutes unused, so it is free for phones and portable speakers can sleep. With the
-  radio off, the speaker it is set to is released the same way; **Radio** connects it again. Speakers are
-  never blocked.
+- A Bluetooth speaker the radio moves away from stays connected, so switching back is instant. Speakers stay
+  connected until you disconnect them with the broken-link icon in the speaker list; they are never blocked.
 - In the speaker list, tap a name to rename it, the broken-link icon to disconnect a speaker, and **×** to
   remove and forget it (a Bluetooth speaker is unpaired too). Removing the speaker in use moves the radio to
   another speaker. Removing an AirPlay 2 speaker forgets its pairing and saved password, also while the
@@ -121,6 +119,7 @@ on and let it play. They are not competing products, and they work side by side.
 
 ## Changes
 
+- **1.2.27** (2026-12-10): Bluetooth speakers are no longer disconnected automatically (after 10 minutes unused, or with the radio off): a speaker left alone may not answer again until it is switched off and on. They stay connected until you disconnect them in the speaker list.
 - **1.2.26** (2026-12-10): picking an album plays it from its first track, instead of carrying on where it was last played; with shuffle left on while an album plays, albums picked later play shuffled. A restart of the radio still carries on where it was.
 - **1.2.25** (2026-12-10): when a speaker's output disappears for a moment (it turns off, or its Bluetooth codec changes), the music no longer lands on another speaker in between, such as a Mac, which then asked to accept Homewave: the silent output is now the sound system's fallback. A Bluetooth speaker switched away from is no longer disconnected straight away when it had been in use for less than half a minute; the 10 minutes count from the switch.
 - **1.2.24** (2026-12-10): on phones, tapping a text box (a station name, a speaker name, a search) no longer zooms the page in, so genres and styles stay easy to pick: text boxes use 16 px text on touch screens, the size below which iPhones zoom.

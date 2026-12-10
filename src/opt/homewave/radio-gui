@@ -998,11 +998,8 @@ def link_watch():
             night_sync()
         except Exception as e:
             print('night_sync error:', e, flush=True)
-        if n % 30 == 15:
-            try:
-                bt_idle_release()
-            except Exception as e:
-                print('bt_idle_release:', e, flush=True)
+        # speakers are no longer disconnected automatically: a Bluetooth speaker left alone may not answer
+        # again until it is switched off and on (bt_idle_release is kept, but not called)
         if n % 30 == 0 and radiocfg.airplay2_installed():
             try:
                 radiocfg.a2_sync_offered()  # names the engine did not know yet at start
