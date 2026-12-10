@@ -247,8 +247,9 @@ def setup_speakers():
     if sp and not os.path.exists(CFG + '/speaker'):
         open(CFG + '/speaker', 'w').write(next(iter(sp)))
     print('  Saved: ' + (', '.join(sp) or 'no speakers'))
-    if sp and yes('  Show each speaker\'s signal strength? This adds a narrow sudo rule (needs your password)', True):
-        signal_rule(sp.values())
+    if sp and not os.path.exists(f'/etc/sudoers.d/homewave-signal-{os.getuid()}') and \
+            yes('  Show each speaker\'s signal strength? This adds a narrow sudo rule (needs your password)', True):
+        signal_rule()
 
 
 def pair_new():
@@ -294,20 +295,22 @@ def pair_new():
         print('  ' + ('Paired.' if ok else 'Pairing did not report success; check the speaker.'))
 
 
-def signal_rule(macs):
+def signal_rule():
+    """Let this user read the signal strength of a Bluetooth connection (btmgmt conn-info) for any speaker
+    address, and nothing else. The package sets this up itself on install and update."""
     user = os.environ.get('USER') or os.getlogin()
-    lines = []
-    for m in macs:
-        e = m.replace(':', '\\:')
-        lines.append(f"{user} ALL=(root) NOPASSWD: /usr/bin/btmgmt conn-info {e}")
-        lines.append(f"{user} ALL=(root) NOPASSWD: /usr/bin/timeout 3 /usr/bin/btmgmt conn-info {e}")
+    x = '[0-9A-Fa-f][0-9A-Fa-f]'
+    a = '\\:'.join([x] * 6)
+    lines = [f'# Homewave: signal strength of Bluetooth speakers for {user}',
+             f"{user} ALL=(root) NOPASSWD: /usr/bin/btmgmt conn-info {a}",
+             f"{user} ALL=(root) NOPASSWD: /usr/bin/timeout 3 /usr/bin/btmgmt conn-info {a}"]
     # a fresh private temp file: a fixed name in /tmp can belong to another user (root) from an earlier run
     import tempfile
     try:
         fd, tmp = tempfile.mkstemp(prefix='radio-btmgmt-')
         with os.fdopen(fd, 'w') as f:
             f.write('\n'.join(lines) + '\n')
-        r = subprocess.run(['sudo', 'sh', '-c', f'visudo -cf {tmp} && install -m 440 -o root -g root {tmp} /etc/sudoers.d/radio-btmgmt'])
+        r = subprocess.run(['sudo', 'sh', '-c', f'visudo -cf {tmp} && install -m 440 -o root -g root {tmp} /etc/sudoers.d/homewave-signal-{os.getuid()} && rm -f /etc/sudoers.d/radio-btmgmt'])
         ok = r.returncode == 0
         os.remove(tmp)
     except OSError as e:
