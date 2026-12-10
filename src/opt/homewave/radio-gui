@@ -709,6 +709,13 @@ def bt_sink():
     a, b = m.replace(':', '_').lower(), m.lower()
     return next((n for n in pa_sinks() if n.startswith('bluez_output') and (a in n.lower() or b in n.lower())), None)
 
+def spk_sink():
+    """The sound output of the speaker the radio is set to: Bluetooth or AirPlay. None when it is not there."""
+    m = R['mac']()
+    if radiocfg.is_airplay(m):
+        return radiocfg.airplay_sink(m[8:])
+    return bt_sink()
+
 WEBRATE = [None]
 CAPS = set()
 RLOCK = threading.Lock()
@@ -808,13 +815,14 @@ def listen_off(lid=None):
     R['_sp'][0] = 0
     if not radio_on():
         return 'Stopped listening'
-    n = bt_sink()
+    n = spk_sink()  # Bluetooth or AirPlay
     if n:
         subprocess.run(['pactl', 'set-default-sink', n], capture_output=True, timeout=5)
-        R['send'](['set_property', 'audio-device', 'pulse/' + n])
+    # follow the speaker; while it is not there, the radio waits, paused, on the silent output until it is
+    R['send'](['set_property', 'audio-device', 'pulse/' + n if n else 'auto'])
+    if n:
         return 'Sound back on ' + R['sname']()
-    R['do_stop']()
-    return R['sname']() + ' is not connected: radio stopped'
+    return R['sname']() + ' is not there right now: the radio waits, paused, until it is'
 
 def listen_watch():
     while True:
