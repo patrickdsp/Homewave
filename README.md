@@ -1,4 +1,4 @@
-# Homewave for Plex 1.2.1
+# Homewave for Plex 1.2.2
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Building from source](#building-from-source)**
 
@@ -106,6 +106,7 @@ on and let it play. They are not competing products, and they work side by side.
 
 ## Changes
 
+- **1.2.2** (2026-12-10): the password or PIN field appears for every AirPlay 2 speaker that did not start playing, including a Mac with "Require password" on, which 1.2.1 reported as "did not start playing" without offering the field.
 - **1.2.1** (2026-12-10): AirPlay 2 is built in: the packages for Ubuntu 26.04 and Debian 13 (amd64 and arm64) include it ready-built, so there is nothing to install or compile. Adding an AirPlay 2 speaker now reaches it (the 1.2.0 test sent pure silence, which the speaker never received), so speakers that ask to be paired get their password field. The separate `homewave-airplay2` command is gone.
 - **1.2.0** (2026-12-10): AirPlay 2 speakers, with an optional add-on that was compiled on the server: HomePods, a Mac's AirPlay Receiver and other AirPlay 2 speakers, with pairing from the speaker list.
 - **1.1.6** (2026-12-10): bigger tap areas for clearing a rating (left of the first star) and for 5 stars (right of the last star). The stars fit the space next to the heart.

@@ -1816,7 +1816,7 @@ def bt_list():
         if radiocfg.is_airplay(mac):
             st = (radiocfg.airplay_checked(mac[8:]) or {}).get('status')
             out.append({'name': name, 'mac': mac, 'kind': 'airplay', 'paired': True, 'connected': mac[8:] in here,
-                        'ip': ips.get(mac[8:], ''), 'v2': radiocfg.is_a2(mac[8:]), 'pair': st == radiocfg.A2_PAIR,
+                        'ip': ips.get(mac[8:], ''), 'v2': radiocfg.is_a2(mac[8:]), 'pair': radiocfg.is_a2(mac[8:]) and st in (radiocfg.A2_PAIR, radiocfg.A2_SILENT),
                         'why': radiocfg.airplay_refusal(st)})
             continue
         info = btctl('info', mac, timeout=4) if adapter else ''

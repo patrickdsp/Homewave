@@ -422,6 +422,26 @@ def _play_silence(sink, seconds=4):
         return None
 
 
+A2_LOG = HOME + '/.local/share/pw-airplay/log/owntone.log'
+
+
+def _a2_wants_password(name, since):
+    """Did the AirPlay 2 engine log, after `since`, that this speaker wants a password or PIN?"""
+    try:
+        with open(A2_LOG, 'rb') as f:
+            f.seek(0, 2)
+            f.seek(max(0, f.tell() - 16384))
+            lines = f.read().decode('utf-8', 'replace').splitlines()
+    except OSError:
+        return False
+    stamp = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(since - 1))
+    for l in lines:
+        if l[1:20] >= stamp and f"'{name}'" in l and ('requires password' in l or 'requires a valid PIN' in l
+                                                     or 'enter PIN' in l or 'Bad or missing password' in l):
+            return True
+    return False
+
+
 def airplay2_check(key, test=False):
     """Can the radio play on this AirPlay 2 speaker? From what AirPlay 2 knows, or, with test=True,
     by sending it a few seconds of near silence. Returns 200, A2_PAIR, A2_SILENT, or None (AirPlay 2 not running)."""
@@ -432,6 +452,7 @@ def airplay2_check(key, test=False):
     if o is None:
         return None
     if test and not o.get('requires_auth'):
+        name, start = o.get('name', ''), time.time()
         p = _play_silence(sink)
         status = A2_SILENT
         for _ in range(12):
@@ -445,6 +466,8 @@ def airplay2_check(key, test=False):
                 break
         if p:
             p.wait(timeout=15)
+        if status == A2_SILENT and _a2_wants_password(name, start):
+            status = A2_PAIR  # e.g. a Mac with "Require password" on: the engine stops before asking
         return _save_check(key, status)
     return _save_check(key, A2_PAIR if o.get('requires_auth') or o.get('needs_auth_key') else 200)
 
@@ -506,9 +529,15 @@ def airplay2_pair(key, password):
             if o.get('requires_auth') or o.get('selected'):
                 break
     if not o.get('requires_auth'):
+        # with the password saved, the engine pairs by itself (a Mac with "Require password")
         if p:
             p.wait(timeout=15)
-        return f"{name} plays without pairing" if airplay2_check(key, test=True) == 200 else f"{name} did not ask to pair and did not play"
+        st = 200 if o.get('selected') else airplay2_check(key, test=True)
+        if st == 200:
+            _save_check(key, 200)
+            return f'Paired with {name}'
+        return f'{name} did not play: ' + (
+            'check the password' if st == A2_PAIR else airplay_refusal(st))
     try:
         _a2_api('/outputs/' + o['id'], 'PUT', {'pin': password})
     except Exception as e:
