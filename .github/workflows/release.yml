@@ -1,0 +1,68 @@
+# Builds the Homewave packages for a release and attaches them to it:
+#   homewave_<version>_all.deb                  any Debian or Ubuntu, without AirPlay 2
+#   homewave_<version>+<system>_<arch>.deb      with AirPlay 2, for Ubuntu 26.04 and Debian 13 on amd64 and arm64
+# Runs when a release is published, or by hand (Actions > Release packages > Run workflow) for an existing tag.
+name: Release packages
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to build and attach to, e.g. v1.2.1
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
+jobs:
+  all:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - run: bash build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb-all
+          path: dist/*.deb
+
+  airplay2:
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['ubuntu:26.04', 'debian:13']
+        runner: ['ubuntu-24.04', 'ubuntu-24.04-arm']
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - name: Build in ${{ matrix.image }}
+        run: docker run --rm -v "$PWD:/src" -w /src ${{ matrix.image }} bash packaging/build-airplay2.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb-${{ strategy.job-index }}
+          path: dist/*.deb
+
+  attach:
+    needs: [all, airplay2]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: deb-*
+          merge-multiple: true
+          path: dist
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -l dist
+          gh release upload "$TAG" dist/*.deb --clobber -R "${{ github.repository }}"

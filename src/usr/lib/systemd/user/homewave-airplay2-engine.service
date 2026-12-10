@@ -1,0 +1,18 @@
+[Unit]
+Description=Homewave: AirPlay 2 engine (OwnTone)
+Documentation=https://github.com/patrickdsp/Homewave#airplay-2-speakers
+# only in the packages built for a system (homewave_<version>+<system>_<arch>.deb)
+ConditionPathExists=/opt/homewave/airplay2/bin/pw-airplayd
+After=network-online.target avahi-daemon.service
+PartOf=homewave-airplay2.service
+
+[Service]
+Type=simple
+ExecStartPre=/bin/sh -c 'mkdir -p "%h/Homewave" && { [ -f "%h/Homewave/airplay2.conf" ] || install -m 600 /opt/homewave/airplay2/airplay2.conf "%h/Homewave/airplay2.conf"; }'
+ExecStartPre=/opt/homewave/airplay2/bin/pw-airplayd -c %h/Homewave/airplay2.conf --write-engine-conf %h/.local/share/pw-airplay/owntone.conf
+ExecStart=/opt/homewave/airplay2/owntone/sbin/owntone -f -c %h/.local/share/pw-airplay/owntone.conf
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

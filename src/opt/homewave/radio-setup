@@ -354,13 +354,17 @@ def ports_note():
     print(f"  {w['terminal_port']}/tcp        terminal page")
     print('  5353/udp        finding AirPlay speakers (mDNS)')
     print('  6001-6002/udp   AirPlay control and timing, sent back by the speaker')
+    a2 = os.path.exists('/opt/homewave/airplay2/bin/pw-airplayd')
+    if a2:
+        print('  319-320/udp     AirPlay 2 clock (PTP)')
+        print('  6011-6012/udp   AirPlay 2 control and timing, sent back by the speaker')
     print(f"  {D}Bluetooth needs no ports. Outgoing traffic to the speakers must be allowed (it is by default).{X}")
     if ufw_on():
         nets = subnets()
         print("  The firewall (ufw) is on. To open these to your local network, run:")
         for n in nets or ['YOUR.LAN.0/24']:
             print(f"    sudo ufw allow from {n} to any port {w['port']},{w['terminal_port']} proto tcp && "
-                  f"sudo ufw allow from {n} to any port 5353,6001:6002 proto udp")
+                  f"sudo ufw allow from {n} to any port 5353,6001:6002{',319,320,6011,6012' if a2 else ''} proto udp")
         print(f"  {D}AirPlay speakers on another network (VLAN) need that network's range as well.{X}")
 
 
@@ -497,7 +501,8 @@ def write_units():
     sysctl('daemon-reload')
 
 
-SERVICES = ['homewave-gui', 'homewave-web', 'homewave-bt-watch', 'homewave-bt-reconnect', 'homewave-refresh.timer']
+SERVICES = ['homewave-gui', 'homewave-web', 'homewave-bt-watch', 'homewave-bt-reconnect', 'homewave-refresh.timer',
+            'homewave-airplay2-engine', 'homewave-airplay2']  # the AirPlay 2 ones only run where it is included
 
 
 def prepare():

@@ -4,14 +4,11 @@ B=$'\033[1m'; D=$'\033[2m'; X=$'\033[0m'
 ask() { local a; read -r -p "$1 " a; [[ "$a" =~ ^[Yy] ]]; }
 echo "${B}Homewave: uninstall${X}"
 systemctl --user disable --now homewave homewave-gui homewave-web homewave-bt-watch homewave-bt-reconnect \
-  homewave-refresh.timer homewave-schedule.timer >/dev/null 2>&1
+  homewave-refresh.timer homewave-schedule.timer homewave-airplay2 homewave-airplay2-engine >/dev/null 2>&1
 SYSD="$HOME/.config/systemd/user"
 [ -f "$SYSD/homewave-schedule.timer" ] && mv "$SYSD/homewave-schedule.timer" "$SYSD/homewave-schedule.timer.old"
 systemctl --user daemon-reload
 echo "The radio's services are stopped and turned off for $(id -un)."
-if [ -x "$HOME/.local/bin/pw-airplayd" ] && ask "Remove the AirPlay 2 add-on too? (y/N)"; then
-  /opt/homewave/homewave-airplay2 uninstall </dev/tty || true
-fi
 if [ -d "$HOME/Homewave" ]; then
   du -sh "$HOME/Homewave" 2>/dev/null | awk '{print "Your settings, stations and track lists: " $2 " (" $1 ")"}'
   if ask "Delete them? This cannot be undone. (y/N)"; then
