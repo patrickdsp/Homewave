@@ -23,11 +23,11 @@ jobs:
   all:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.TAG }}
       - run: bash build.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: deb-all
           path: dist/*.deb
@@ -40,12 +40,12 @@ jobs:
         runner: ['ubuntu-24.04', 'ubuntu-24.04-arm']
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.TAG }}
       - name: Build in ${{ matrix.image }}
         run: docker run --rm -v "$PWD:/src" -w /src ${{ matrix.image }} bash packaging/build-airplay2.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: deb-${{ strategy.job-index }}
           path: dist/*.deb
@@ -55,7 +55,7 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           pattern: deb-*
           merge-multiple: true
@@ -65,4 +65,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -l dist
+          if ! gh release view "$TAG" -R "${{ github.repository }}" >/dev/null 2>&1; then
+            echo "No release named $TAG: a test build. The packages stay with this run (Artifacts)."
+            exit 0
+          fi
           gh release upload "$TAG" dist/*.deb --clobber -R "${{ github.repository }}"
