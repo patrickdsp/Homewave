@@ -2736,6 +2736,8 @@ html{--tc:#171518;--tc2:#171518;transition:--tc 2s ease,--tc2 2s ease;background
   #ngp .ngg{grid-template-columns:72px 50px 40px 50px 20px 1fr 62px;gap:4px}
   #ngp .ngk,#ngp .ngu{font-size:12px}
 }
+/* phones: text boxes at 16px or more, or iPhones zoom the page in when one is tapped */
+@media (hover:none) and (pointer:coarse){input,select,textarea{font-size:16px!important}}
 </style></head><body>
 <div class="card">
  <div class="head"><div class="art"><div id="artx"></div><img id="art" alt="" onload="this.style.visibility='visible';this.parentNode.classList.add('has')" onerror="this.style.visibility='hidden';this.parentNode.classList.remove('has')"></div>
