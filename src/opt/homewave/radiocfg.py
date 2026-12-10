@@ -460,14 +460,14 @@ def airplay2_check(key, test=False):
     o = airplay2_output(key)
     if o is None:
         return None
-    if test and not o.get('requires_auth'):
+    if test and not o.get('needs_auth_key'):
         name, start = o.get('name', ''), time.time()
         p = _play_silence(sink)
         status = A2_SILENT
         for _ in range(12):
             time.sleep(1)
             o = airplay2_output(key) or {}
-            if o.get('requires_auth') or o.get('needs_auth_key'):
+            if o.get('needs_auth_key'):
                 status = A2_PAIR
                 break
             if o.get('selected'):
@@ -479,7 +479,9 @@ def airplay2_check(key, test=False):
             # e.g. a Mac with "Require password" on: the engine stops before asking
             status = _a2_wants_password(name, start) or A2_SILENT
         return _save_check(key, status)
-    return _save_check(key, A2_PAIR if o.get('requires_auth') or o.get('needs_auth_key') else 200)
+    # requires_auth stays true for a speaker that asks for pairing even once it is paired;
+    # needs_auth_key is what says the pairing is missing
+    return _save_check(key, A2_PAIR if o.get('needs_auth_key') else 200)
 
 
 def airplay_forget(dev):
@@ -567,14 +569,14 @@ def airplay2_pair(key, password):
             return 'AirPlay 2 did not come back after saving the password'
     sink = airplay_sink(key)
     p = None
-    if not o.get('requires_auth'):
+    if not o.get('needs_auth_key'):
         p = _play_silence(sink, 6)  # the speaker asks to pair when something starts playing
         for _ in range(10):
             time.sleep(1)
             o = airplay2_output(key) or {}
-            if o.get('requires_auth') or o.get('selected'):
+            if o.get('needs_auth_key') or o.get('selected'):
                 break
-    if not o.get('requires_auth'):
+    if not o.get('needs_auth_key'):
         # with the password saved, the engine pairs by itself (a Mac with "Require password")
         if p:
             p.wait(timeout=15)
