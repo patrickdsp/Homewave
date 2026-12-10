@@ -472,6 +472,25 @@ def airplay2_check(key, test=False):
     return _save_check(key, A2_PAIR if o.get('requires_auth') or o.get('needs_auth_key') else 200)
 
 
+def airplay2_password(key):
+    """The password saved for an AirPlay 2 speaker, or ''."""
+    o = airplay2_output(key)
+    if not o:
+        return ''
+    try:
+        lines = open(A2_CONF).read().splitlines()
+    except OSError:
+        return ''
+    inside = False
+    for l in lines:
+        t = l.strip()
+        if t.startswith('['):
+            inside = t == f'[speaker "{o["name"]}"]'
+        elif inside and t.startswith('password') and '=' in t:
+            return t.split('=', 1)[1].strip()
+    return ''
+
+
 def _a2_conf_speaker(name, password, ntp):
     """Write the AirPlay 2 [speaker "name"] section. Returns True when the file changed."""
     try:
@@ -554,6 +573,51 @@ def airplay2_pair(key, password):
         return f'{name} did not accept the password or PIN'
     st = airplay2_check(key, test=True)
     return f'Paired with {name}' + ('' if st == 200 else ', but it ' + airplay_refusal(st))
+
+
+def bt_connect(mac, tries=3):
+    """Unblock and connect a Bluetooth speaker, trying again a few times: right after being unblocked
+    (when the radio moves away from it, it is blocked) the first attempt often fails. Then wait for its
+    sound output to appear. Returns True when connected."""
+    subprocess.run(['bluetoothctl', 'unblock', mac], capture_output=True, timeout=10)
+    ok = False
+    for i in range(tries):
+        if i:
+            time.sleep(3)
+        try:
+            r = subprocess.run(['bluetoothctl', 'connect', mac], capture_output=True, text=True, timeout=30)
+            ok = 'success' in (r.stdout + r.stderr).lower()
+        except subprocess.TimeoutExpired:
+            ok = False
+        if not ok:
+            try:
+                ok = 'Connected: yes' in subprocess.run(['bluetoothctl', 'info', mac], capture_output=True,
+                                                        text=True, timeout=5).stdout
+            except (OSError, subprocess.TimeoutExpired):
+                ok = False
+        if ok:
+            break
+    if ok:
+        want = 'bluez_output.' + mac.replace(':', '_')
+        for _ in range(16):
+            try:
+                if want in subprocess.run(['pactl', 'list', 'short', 'sinks'], capture_output=True, text=True,
+                                          timeout=5).stdout:
+                    break
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+            time.sleep(0.5)
+    return ok
+
+
+def airplay_leave(dev):
+    """Moving away from an AirPlay 2 speaker: stop it now. It holds about 2.4 s of sound and would play
+    on while the next speaker starts."""
+    if is_airplay(dev) and is_a2(dev[8:]):
+        try:
+            _a2_api('/player/stop', 'PUT', timeout=3)
+        except Exception:
+            pass
 
 
 def speaker_up(dev):
