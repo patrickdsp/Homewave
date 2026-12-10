@@ -14,7 +14,7 @@ echo "speaker: $(cat "$CFG/speaker" 2>/dev/null)"; echo "listening in a browser:
 echo "speakers:"; cat "$CFG/speakers.json" 2>/dev/null; echo
 
 h "Services"
-for s in homewave homewave-gui homewave-web homewave-bt-watch homewave-airplay2-engine homewave-airplay2; do
+for s in homewave homewave-gui homewave-bt-watch homewave-airplay2-engine homewave-airplay2; do
   printf '%-28s %s\n' "$s" "$(systemctl --user is-active "$s" 2>/dev/null)"
 done
 printf '%-28s %s\n' "homewave-airptpd (system)" "$(systemctl is-active homewave-airptpd 2>/dev/null)"

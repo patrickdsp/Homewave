@@ -354,7 +354,6 @@ def ports_note():
     w = C['web']
     print(f"\n{B}Ports{X}  {D}(incoming, on this server){X}")
     print(f"  {w['port']}/tcp        player page")
-    print(f"  {w['terminal_port']}/tcp        terminal page")
     print('  5353/udp        finding AirPlay speakers (mDNS)')
     print('  6001-6002/udp   AirPlay control and timing, sent back by the speaker')
     a2 = os.path.exists('/opt/homewave/airplay2/bin/pw-airplayd')
@@ -366,7 +365,7 @@ def ports_note():
         nets = subnets()
         print("  The firewall (ufw) is on. To open these to your local network, run:")
         for n in nets or ['YOUR.LAN.0/24']:
-            print(f"    sudo ufw allow from {n} to any port {w['port']},{w['terminal_port']} proto tcp && "
+            print(f"    sudo ufw allow from {n} to any port {w['port']} proto tcp && "
                   f"sudo ufw allow from {n} to any port 5353,6001:6002{',319,320,6011,6012' if a2 else ''} proto udp")
         print(f"  {D}AirPlay speakers on another network (VLAN) need that network's range as well.{X}")
 
@@ -379,7 +378,6 @@ def setup_network():
     def show():
         h = w['host'] if w['host'] != '0.0.0.0' else (ads[0][1] if ads else 'this-server')
         print(f"  Player page:   https://{h}:{w['port']}")
-        print(f"  Terminal page: https://{h}:{w['terminal_port']}")
     show()
     if not yes('  Change the web page settings (network, ports)?', default=False):
         return
@@ -397,13 +395,12 @@ def setup_network():
     while True:
         try:
             w['port'] = int(ask('    Port for the player page', w['port']))
-            w['terminal_port'] = int(ask('    Port for the terminal page', w['terminal_port']))
         except ValueError:
-            print('      Type numbers.')
+            print('      Type a number.')
             continue
-        if w['port'] != w['terminal_port'] and all(1024 <= x <= 65535 for x in (w['port'], w['terminal_port'])):
+        if 1024 <= w['port'] <= 65535:
             break
-        print('      Two different ports from 1024 to 65535.')
+        print('      A port from 1024 to 65535.')
     C['iface'] = ask('    Network card to measure data use on (Enter for automatic)', C.get('iface') or '')
     show()
 
@@ -504,7 +501,7 @@ def write_units():
     sysctl('daemon-reload')
 
 
-SERVICES = ['homewave-gui', 'homewave-web', 'homewave-bt-watch', 'homewave-bt-reconnect', 'homewave-refresh.timer',
+SERVICES = ['homewave-gui', 'homewave-bt-watch', 'homewave-bt-reconnect', 'homewave-refresh.timer',
             'homewave-airplay2-engine', 'homewave-airplay2']  # the AirPlay 2 ones only run where it is included
 
 
@@ -541,7 +538,7 @@ def start_services():
         sysctl('restart', 'pipewire', 'pipewire-pulse', 'wireplumber')
     step('Turning on the services...')
     sysctl('enable', *SERVICES)
-    step('Restarting the web page, terminal page and speaker watcher...')
+    step('Restarting the web page and speaker watcher...')
     restart_all()
     sysctl('start', '--no-block', 'homewave-bt-reconnect')  # reconnecting speakers can take a while; don't wait
     try:
@@ -563,7 +560,7 @@ def start_services():
                             f'"{os.environ.get("USER", "")}" > "{rt}" && systemctl daemon-reload'])
     import time
     time.sleep(2)
-    bad = [s for s in ('homewave-gui', 'homewave-web', 'homewave-bt-watch')
+    bad = [s for s in ('homewave-gui', 'homewave-bt-watch')
            if getattr(sysctl('is-active', '--quiet', s, timeout=10), 'returncode', 1) != 0]
     print(f"  Not running: {', '.join(bad)}  (see: journalctl --user -u <name> -n 30)" if bad else '  All services running.')
 
@@ -575,7 +572,7 @@ def restart_all():
         subprocess.run(['/opt/homewave/radio-save'], capture_output=True, timeout=10)
     except Exception:
         pass
-    sysctl('restart', 'homewave-gui', 'homewave-web', 'homewave-bt-watch')
+    sysctl('restart', 'homewave-gui', 'homewave-bt-watch')
     sysctl('try-restart', 'homewave')
 
 
@@ -654,7 +651,6 @@ def main():
     h = C['web']['host'] if C['web']['host'] not in ('0.0.0.0', '') else (addresses() or [('', 'this-server')])[0][1]
     print(f"\n{B}Done.{X}")
     print(f"  Player:    https://{h}:{C['web']['port']}")
-    print(f"  Terminal:  https://{h}:{C['web']['terminal_port']}")
     print(f"  Settings:  {radiocfg.PATH}")
     print('  Schedule, night mode, Plex playlists, speakers and tools: System details on the player page.')
     ports_note()

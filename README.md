@@ -1,4 +1,4 @@
-# Homewave for Plex 1.2.32
+# Homewave for Plex 1.2.33
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Building from source](#building-from-source)**
 
@@ -6,8 +6,8 @@ Homewave is a headless radio player for your Plex music. It runs on your Plex se
 its own, finds your Bluetooth and AirPlay speakers and starts playing by itself: no app to open, no album or
 playlist to choose, no Play button. Your phone, tablet and computer stay free for everything else.
 
-Stations are built from the genres, styles and decades in your own libraries. A web player and a terminal page
-are there for when you do want to change something.
+Stations are built from the genres, styles and decades in your own libraries. A web player, and the `homewave` command in a
+terminal, are there for when you do want to change something.
 
 Plexamp is a music player, for browsing and choosing your music. Homewave is a radio station: switch it
 on and let it play. They are not competing products, and they work side by side.
@@ -38,7 +38,7 @@ on and let it play. They are not competing products, and they work side by side.
 
 ### Ratings
 - Rate the playing song from 0 to 5 stars, half stars included, on the web player (tap the left or right half of
-  a star) or on the terminal page (+ and -). Tap left of the first star to clear the rating, or right of the last
+  a star) or in the terminal screen (+ and -). Tap left of the first star to clear the rating, or right of the last
   star for 5 stars. Ratings are saved in Plex, so Plex and Plexamp show them too.
 - The heart is a one-tap 5 stars. Tapping it again brings back the rating the song had before.
 - Ratings changed in Plex or Plexamp show in Homewave within a minute.
@@ -78,14 +78,14 @@ on and let it play. They are not competing products, and they work side by side.
 - Schedule: switch stations or turn the radio off at set times.
 - Night mode: lower the bass at set times with a low shelf filter, by an amount you choose.
 
-### Web player and terminal page
-- The web player (port 7682) and the terminal page (port 7681). Both ports can be changed in setup.
+### Web player and terminal screen
+- The web player, on port 7682 (can be changed in setup).
 - Open **System details** below the speaker buttons for the schedule, night mode, playlists, speakers and tools.
 - Tools: restart the radio or the web page, update stations and rebuild caches.
-- The terminal page is laid out like the web player, with the same rows, buttons and station groups. Click any
+- The terminal screen (the `homewave` command, for example over SSH) is laid out like the web player, with the same rows, buttons and station groups. Click any
   button, row or station with the mouse, or use the keys listed at the bottom. Scroll with the mouse wheel or
   Page Up and Page Down. The key list at the bottom wraps onto more lines in a narrow window.
-- In the terminal page, **System details** (or E) opens the schedule, night mode, speakers and tools.
+- In the terminal screen, **System details** (or E) opens the schedule, night mode, speakers and tools.
 - Searching, editing stations, Plex playlists and the library tabs are on the web player only.
 - The caches are also rebuilt automatically every day at 05:00.
 
@@ -95,7 +95,7 @@ on and let it play. They are not competing products, and they work side by side.
     <td><img src="docs/images/stations.png" alt="Radio stations"></td>
     <td><img src="docs/images/system.png" alt="Speaker management"></td>
     <td><img src="docs/images/edit-stations.png" alt="Editing a station"></td>
-    <td><img src="docs/images/terminal.png" alt="Terminal page"></td>
+    <td><img src="docs/images/terminal.png" alt="Terminal screen"></td>
     <td><img src="docs/images/phone.png" alt="Phone display"></td>
   </tr>
   <tr>
@@ -103,7 +103,7 @@ on and let it play. They are not competing products, and they work side by side.
     <td align="center">Radio stations</td>
     <td align="center">Speaker management</td>
     <td align="center">Editing a station</td>
-    <td align="center">Terminal page</td>
+    <td align="center">Terminal screen</td>
     <td align="center">Phone display</td>
   </tr>
 </table>
@@ -119,6 +119,7 @@ on and let it play. They are not competing products, and they work side by side.
 
 ## Changes
 
+- **1.2.33** (2026-12-10): the terminal page (the browser version of the terminal screen, port 7681) is removed: it repeated what the web player does. The `homewave` command still shows the terminal screen, for example over SSH. Updating turns the terminal page off; if you opened port 7681 in your firewall, you can close it again. On phones, the outline of the selected browser button keeps its rounded corners.
 - **1.2.32** (2026-12-10): the message line at the bottom of the player uses the same green as the rest of the page.
 - **1.2.31** (2026-12-10): the terminal page matches the web player: one button per speaker picks it (the speaker in use is highlighted), Radio turns the radio on and off, and C picks the next speaker. The Bluetooth on/off button and the B key are gone; disconnecting a speaker is done in the speaker list on the web page.
 - **1.2.30** (2026-12-10): the Bluetooth signal is read with hcitool, without sudo, so the system log is no longer filled with three sudo lines every few seconds (the sudo rule stays as a fallback). `homewave-report` leaves sudo lines out of its log section.
@@ -194,7 +195,7 @@ on and let it play. They are not competing products, and they work side by side.
    sudo apt install ./homewave_<version>+ubuntu26.04_amd64.deb
    ```
 
-   APT installs everything the radio needs, including mpv, PipeWire, BlueZ and ttyd.
+   APT installs everything the radio needs, including mpv, PipeWire and BlueZ.
 
 ### 2. Run setup
 Run setup as the Linux user who should run the radio. **Do not use sudo.**
@@ -209,12 +210,12 @@ The wizard asks about:
 - **Libraries:** which Plex music libraries to use, and whether each one is Grouped or Separate.
 - **Stations:** created from the genres and styles in your libraries.
 - **Bluetooth speakers:** optional.
-- **Web page:** the web player and the terminal page.
+- **Web page:** the web player's network and port.
 - **Real-time priority** for the sound (needs your password), so busy programs such as Plex cannot break it up.
   It takes effect after the next restart of the server. Updating sets it up by itself for existing users.
 
 Press Enter at any question to accept the suggested answer in brackets. At the end, setup starts the radio
-services and shows the addresses of the player and terminal pages, using this machine's network address.
+services and shows the address of the web player, using this machine's network address.
 
 ### 3. Open the ports
 Incoming ports on the radio server:
@@ -222,7 +223,6 @@ Incoming ports on the radio server:
 | port | used for |
 |---|---|
 | 7682/tcp | web player page (can be changed in setup) |
-| 7681/tcp | terminal page (can be changed in setup) |
 | 5353/udp | finding AirPlay speakers (mDNS) |
 | 6001-6002/udp | AirPlay control and timing, sent back by the speaker |
 | 319-320/udp | AirPlay 2 clock (PTP), in the packages with AirPlay 2 |
@@ -235,7 +235,7 @@ If UFW is enabled, setup works out your local network from the server's address 
 the ports for it. They look like this, with `<local-network>` replaced by your own network:
 
 ```bash
-sudo ufw allow from <local-network> to any port 7682,7681 proto tcp
+sudo ufw allow from <local-network> to any port 7682 proto tcp
 sudo ufw allow from <local-network> to any port 5353,6001:6002,319,320,6011,6012 proto udp
 ```
 
@@ -296,7 +296,7 @@ If you install the program again, it can use the existing settings.
 
 | command | what it does |
 |---|---|
-| `homewave` | open the terminal page in the current terminal |
+| `homewave` | show the radio in the current terminal, for example over SSH |
 | `homewave-setup` | run setup again, or one part of it: `libraries`, `stations`, `speakers` or `network` |
 | `homewave-setup signin` | sign in to Plex again (shows the QR code) |
 | `homewave-recache` | rebuild years, stations and all station track lists |

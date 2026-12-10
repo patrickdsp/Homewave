@@ -47,6 +47,15 @@ if [ "$1" = configure ]; then
       fi
       rm -f "$t"
     fi
+    # the terminal page (homewave-web, ttyd on port 7681) was removed in 1.2.33: stop it and drop the
+    # link that turned it on, which now points to nothing (the homewave command stays)
+    if [ -L "$h/.config/systemd/user/default.target.wants/homewave-web.service" ]; then
+      systemctl --user -M "$u@" stop homewave-web >/dev/null 2>&1 || true
+      rm -f "$h/.config/systemd/user/default.target.wants/homewave-web.service"
+      systemctl --user -M "$u@" daemon-reload >/dev/null 2>&1 || true
+      systemctl --user -M "$u@" reset-failed homewave-web >/dev/null 2>&1 || true
+      echo "Homewave: turned off the terminal page for $u (removed in 1.2.33; the homewave command stays)."
+    fi
     # Homewave no longer blocks Bluetooth speakers it moves away from: unblock this user's speakers that
     # an older version left blocked
     for m in $(python3 -c 'import json,sys,re; print(" ".join(v for v in json.load(open(sys.argv[1])).values() if re.fullmatch(r"([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}", v)))' "$h/Homewave/speakers.json" 2>/dev/null); do
@@ -71,10 +80,10 @@ if [ "$1" = configure ]; then
         echo "Homewave: $u is not logged in; run homewave-setup once as $u to turn the radio on."
       fi
     elif systemctl --user -M "$u@" is-enabled --quiet homewave-gui 2>/dev/null; then
-      # an update: restart the web page, terminal page, speaker watcher and, if it is playing, the radio
+      # an update: restart the web page, speaker watcher and, if it is playing, the radio
       # (it saves its place when it stops and carries on from there)
       systemctl --user -M "$u@" daemon-reload 2>/dev/null || true
-      systemctl --user -M "$u@" try-restart homewave-gui homewave-web homewave-bt-watch homewave 2>/dev/null || true
+      systemctl --user -M "$u@" try-restart homewave-gui homewave-bt-watch homewave 2>/dev/null || true
       if [ -x /opt/homewave/airplay2/bin/pw-airplayd ]; then
         # the 1.2.0 add-on's services for this user would compete for the same speakers and ports
         systemctl --user -M "$u@" disable --now pw-airplay pw-airplay-engine >/dev/null 2>&1 || true

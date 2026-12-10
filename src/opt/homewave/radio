@@ -601,7 +601,7 @@ TOOLS = [
 
 
 def tools_menu():
-    """System details for the terminal page: the setup sections and the tools, as on the web page."""
+    """System details for the terminal screen: the setup sections and the tools, as on the web page."""
     sys.stdout.write("\033[H\033[2J\n  \033[1mSystem details\033[0m\n\n")
     for i, (label, _) in enumerate(TOOLS, 1):
         sys.stdout.write(f"   \033[38;2;85;128;168m{i}\033[0m  {label}\n")
@@ -694,7 +694,7 @@ if len(sys.argv) > 1:
         sys.exit("unknown station: " + a)
     sys.exit(0)
 
-# ---- terminal page: laid out like the web player, every button and row clickable ----
+# ---- terminal screen: laid out like the web player, every button and row clickable ----
 
 SGR = {'': '', 'b': '\033[1m', 'dim': '\033[2m', 'lab': '\033[38;2;85;128;168m', 'key': '\033[1;36m',
        'on': '\033[1;32m', 'bad': '\033[31m', 'yel': '\033[33m', 'head': '\033[1;38;2;85;128;168m'}
@@ -938,7 +938,7 @@ def in_background(fn, *args):
 
 
 def act(a):
-    """Run one button or row action. Returns False to leave the terminal page."""
+    """Run one button or row action. Returns False to leave the terminal screen."""
     if isinstance(a, tuple):
         if a[0] == 'station':
             say(switch(a[1]))
@@ -1006,7 +1006,7 @@ lastvol = 0
 opened, auto = time.time(), True
 top = 0          # first body line shown (mouse wheel and Page Up/Down scroll)
 screen = None
-# when the radio is off, the terminal page starts the scheduled (or last) station after 10 s
+# when the radio is off, the terminal screen starts the scheduled (or last) station after 10 s
 try:
     AUTO_ST = scheduled()
     if AUTO_ST not in names():

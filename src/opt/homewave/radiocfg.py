@@ -18,7 +18,7 @@ DEFAULTS = {
     #               "role": "grouped" or "separate", "paths": ["/media/Music/"]}
     # grouped: mixed into the stations and search; separate: its own tab, album by album, resuming
     'libraries': [],
-    'web': {'host': '0.0.0.0', 'port': 7682, 'terminal_port': 7681},
+    'web': {'host': '0.0.0.0', 'port': 7682},
     'iface': '',
     'schedule': [],
     'pinned': ['all music', 'favourites'],
@@ -819,7 +819,7 @@ def bt_set_best(mac=None):
 
 
 class speaker_switch:
-    """Held while the radio switches speakers, by the web page and the terminal page alike, so two
+    """Held while the radio switches speakers, by the web page and the terminal screen alike, so two
     switches never run together. `with speaker_switch() as ok:` ok is False when one is running."""
     def __enter__(self):
         import fcntl
