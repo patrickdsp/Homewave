@@ -1,0 +1,55 @@
+diff --git a/src/httpd_jsonapi.c b/src/httpd_jsonapi.c
+index 619dfee..b0922bd 100644
+--- a/src/httpd_jsonapi.c
++++ b/src/httpd_jsonapi.c
+@@ -35,6 +35,7 @@
+ #include <errno.h>
+ #include <limits.h>
+ #include <stdbool.h>
++#include <stdint.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
+@@ -2156,6 +2157,9 @@ jsonapi_reply_player_seek(struct httpd_request *hreq)
+   return HTTP_NOCONTENT;
+ }
+ 
++// Homewave: bytes sent to AirPlay 2 speakers (outputs/airplay.c)
++extern uint64_t airplay_tx_bytes;
++
+ static int
+ jsonapi_reply_player(struct httpd_request *hreq)
+ {
+@@ -2167,6 +2171,8 @@ jsonapi_reply_player(struct httpd_request *hreq)
+ 
+   reply = json_object_new_object();
+ 
++  json_object_object_add(reply, "airplay_tx_bytes", json_object_new_int64((int64_t)airplay_tx_bytes));
++
+   switch (status.status)
+     {
+       case PLAY_PAUSED:
+diff --git a/src/outputs/airplay.c b/src/outputs/airplay.c
+index a54a90d..1fb414a 100644
+--- a/src/outputs/airplay.c
++++ b/src/outputs/airplay.c
+@@ -487,6 +487,9 @@ static struct timeval keep_alive_tv = { AIRPLAY_KEEP_ALIVE_INTERVAL, 0 };
+ static struct airplay_master_session *airplay_master_sessions;
+ static struct airplay_session *airplay_sessions;
+ 
++// Homewave: bytes of audio sent to AirPlay 2 speakers, shown as the upload rate (/api/player)
++uint64_t airplay_tx_bytes;
++
+ /* Our own device ID, name and user agent */
+ static uint64_t airplay_device_id;
+ static const char *airplay_client_name;
+@@ -2418,6 +2421,9 @@ packet_send(struct airplay_session *session, struct rtp_packet *pkt)
+       sent = send(session->server_fd, buf, buf_len, 0);
+     }
+ 
++  if (sent > 0)
++    airplay_tx_bytes += sent;
++
+   if (sent < 0)
+     {
+       DPRINTF(E_LOG, L_AIRPLAY, "Send error for '%s': %s\n", session->devname, strerror(errno));
