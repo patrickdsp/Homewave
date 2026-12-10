@@ -748,11 +748,61 @@ def bt_set_best(mac=None):
     return done
 
 
+class speaker_switch:
+    """Held while the radio switches speakers, by the web page and the terminal page alike, so two
+    switches never run together. `with speaker_switch() as ok:` ok is False when one is running."""
+    def __enter__(self):
+        import fcntl
+        self.f = open(CFG + '/.speaker-switch', 'w')
+        try:
+            fcntl.flock(self.f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
+        except OSError:
+            self.f.close()
+            self.f = None
+            return False
+
+    def __exit__(self, *a):
+        if self.f:
+            self.f.close()  # closing releases the lock
+
+
+def bt_blocked(mac):
+    """True when the server is refusing this Bluetooth speaker, None when that cannot be read."""
+    try:
+        out = subprocess.run(['bluetoothctl', 'info', mac], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return 'Blocked: yes' in out if 'Blocked:' in out else None
+
+
+def bt_block(mac):
+    """Disconnect and block a Bluetooth speaker the radio moves away from, so it does not connect back
+    and take the sound (it stays free for phones)."""
+    subprocess.run(['bluetoothctl', 'disconnect', mac], capture_output=True, timeout=30)
+    subprocess.run(['bluetoothctl', 'block', mac], capture_output=True, timeout=10)
+    print('bt: blocked', mac, flush=True)
+
+
+def bt_unblock(mac, tries=3):
+    """Unblock a Bluetooth speaker and check that it took. Returns True when it is no longer blocked."""
+    for i in range(tries):
+        if i:
+            time.sleep(1)
+        subprocess.run(['bluetoothctl', 'unblock', mac], capture_output=True, timeout=10)
+        if bt_blocked(mac) is not True:
+            if i:
+                print('bt: unblocked', mac, 'after', i + 1, 'tries', flush=True)
+            return True
+    print('bt: could not unblock', mac, flush=True)
+    return False
+
+
 def bt_connect(mac, tries=3):
     """Unblock and connect a Bluetooth speaker, trying again a few times: right after being unblocked
     (when the radio moves away from it, it is blocked) the first attempt often fails. Then wait for its
     sound output to appear. Returns True when connected."""
-    subprocess.run(['bluetoothctl', 'unblock', mac], capture_output=True, timeout=10)
+    bt_unblock(mac)
     ok = False
     for i in range(tries):
         if i:

@@ -1,4 +1,4 @@
-# Homewave for Plex 1.2.9
+# Homewave for Plex 1.2.10
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Building from source](#building-from-source)**
 
@@ -112,6 +112,7 @@ on and let it play. They are not competing products, and they work side by side.
 
 ## Changes
 
+- **1.2.10** (2026-12-10): the Bluetooth speaker the radio is set to can no longer stay blocked. A speaker the radio moves away from is blocked (so it does not take the sound back); switching back unblocks it, now checking that this worked and trying again if not. As a safety net, the speaker watcher unblocks the speaker the radio is set to whenever it finds it blocked. Speaker switches from the web page and the terminal page no longer run at the same time, and each switch is logged.
 - **1.2.9** (2026-12-10): an update restarts the radio too, so the new version runs straight away and Ubuntu no longer reports the radio as running outdated programs after an update. The radio saves its place whenever it stops and carries on from there.
 - **1.2.8** (2026-12-10): the sound gets real-time priority, so a busy processor (Plex analysing a library, for example) no longer breaks up Bluetooth playback; set up by updating or by `homewave-setup`, it takes effect after the next restart of the server. A Bluetooth speaker gets its codec before the music moves to it, so connecting no longer starts with a burst of glitches; on a very weak signal it moves to standard SBC and back once the signal is strong again. Removing an AirPlay 2 speaker forgets its pairing too, also while the speaker is off, without stopping AirPlay for other speakers. When the AirPlay engine has dropped a speaker's pairing, Homewave pairs again with the saved password, and after pairing it tries playback a second time before reporting a failure. The AirPlay engine waits for the AirPlay clock at boot, which AirPlay 2 speakers other than Macs need. The speaker list shows AirPlay addresses again.
 - **1.2.7** (2026-12-10): the AirPlay 2 status shows only the codec (ALAC), like Bluetooth.
