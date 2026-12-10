@@ -301,6 +301,17 @@ if (stylemode or moodmode) and not files:
 if not ordered:
     random.shuffle(files)
 
+fresh = False
+if albummode:
+    # a picked album plays from its first track, or shuffled when shuffle was left on for albums; a restart
+    # of the radio carries on where it was
+    fresh = os.path.exists(CFG + '/album-fresh')
+    try:
+        os.remove(CFG + '/album-fresh')
+    except OSError:
+        pass
+    if os.path.exists(CFG + '/album-shuffle'):
+        random.shuffle(files)
 resume = None
 book = cache[:-5].replace('/cache/', '/resume-') + '.json'
 if bookmode:
@@ -308,7 +319,7 @@ if bookmode:
 try:
     pb = bookmode or (len(spec) == 1 and spec[0].startswith('ordered:'))
     r = json.load(open(book if pb else CFG + '/resume.json'))
-    if r.get('path') in files and (pb or (r.get('station') == name and time.time() - r.get('ts', 0) < 43200)):
+    if not fresh and r.get('path') in files and (pb or (r.get('station') == name and time.time() - r.get('ts', 0) < 43200)):
         resume = r
 except (OSError, ValueError):
     pass
