@@ -1,4 +1,4 @@
-# Homewave for Plex 1.2.20
+# Homewave for Plex 1.2.21
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Building from source](#building-from-source)**
 
@@ -120,6 +120,7 @@ on and let it play. They are not competing products, and they work side by side.
 
 ## Changes
 
+- **1.2.21** (2026-12-10): AirPlay speakers on the network get the disconnect icon in the speaker list too, like Bluetooth speakers, not only the one in use.
 - **1.2.20** (2026-12-10): speaker list: tap a name to rename it (the Rename button is gone), a broken-link icon disconnects a connected speaker (the speaker in use too, which stops the radio until you tap the speaker again), and × removes and forgets a speaker, unpairing a Bluetooth one from the server. Pressing one speaker button no longer brightens all of them. On phones, a speaker's AirPlay details go on their own line so the name stays readable.
 - **1.2.19** (2026-12-10): switching Bluetooth speakers only moves the sound: the speaker switched away from stays connected, so switching back is instant, and is disconnected after 10 minutes unused. The speaker icon beside the browser icon is gone: a speaker button also brings the sound back from the browser.
 - **1.2.18** (2026-12-10): removed is removed. Only the AirPlay 2 speakers added in Homewave get a sound output, so nothing can play to a speaker that was never added or was removed (a Mac no longer asks to accept Homewave when, for example, the Bluetooth speaker in use turns off). Speakers not added are still listed for adding, and a speaker gets its output within a few seconds of being added, without restarting AirPlay. The output playing to all AirPlay 2 speakers at once is gone. Updating changes existing AirPlay 2 settings accordingly.
