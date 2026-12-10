@@ -1,4 +1,4 @@
-# Homewave for Plex 1.2.6
+# Homewave for Plex 1.2.7
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Building from source](#building-from-source)**
 
@@ -108,6 +108,7 @@ on and let it play. They are not competing products, and they work side by side.
 
 ## Changes
 
+- **1.2.7** (2026-12-10): the AirPlay 2 status shows only the codec (ALAC), like Bluetooth.
 - **1.2.6** (2026-12-10): the upload rate on an AirPlay 2 speaker is now what is actually sent to it. It showed a few kbps: the engine sends the audio in a way the process counters Homewave read do not see, so the engine now counts it itself (a small patch to OwnTone, in the source). The AirPlay status no longer shows the speaker icon twice, and reads "ALAC 44.1 kHz/16-bit".
 - **1.2.5** (2026-12-10): a paired AirPlay 2 speaker that asks for a password (a Mac with "Require password") no longer asks to be paired again: Homewave took the speaker's "asks for pairing" flag, which stays on after pairing, for a missing pairing. AirPlay speakers that announce AirPlay 2 are no longer offered over AirPlay 1, even while AirPlay 2 is stopped. The speaker list no longer shows AirPlay addresses or marks an AirPlay speaker as connected while the radio plays elsewhere.
 - **1.2.4** (2026-12-10): when the speaker in use turns off, the music now waits, paused, on a silent output instead of moving to another speaker (an AirPlay speaker, even a removed one, was asked to play). Switching speakers no longer restarts the radio: the music moves to the new speaker and keeps playing. Removing a speaker takes one tap and forgets its AirPlay password. Scanning shows its progress, and renaming a speaker while scanning works. A wrong AirPlay password is reported as such. The status bar shows what is sent to an AirPlay 2 speaker and no longer its network address.

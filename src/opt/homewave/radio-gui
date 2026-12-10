@@ -881,7 +881,7 @@ def airplay_info(key):
         if not sink:
             return {'found': False}
         o = radiocfg.airplay2_output(key) or {}
-        fmt = (o['format'].upper() + ' ' if o.get('format') else '') + '44.1 kHz/16-bit'
+        fmt = (o.get('format') or 'alac').upper()  # the codec only, like Bluetooth's
         return {'found': True, 'ip': sink['ip'], 'fmt': fmt, 'state': 'RUNNING' if o.get('selected') else 'IDLE',
                 'enc': '', 'vol': o.get('volume'), 'v2': True}
     try:
