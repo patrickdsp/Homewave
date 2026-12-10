@@ -87,6 +87,124 @@ def listen():
     return [l for l in C['libraries'] if l.get('role') == 'separate']
 
 
+# ---- station options: which libraries a station plays from, whether it resumes, and its order
+OPTS = CFG + '/station-opts.json'
+OPT_DEFAULT = {'libs': 'all', 'resume': False, 'order': 'shuffle'}
+
+
+def st_opts_all():
+    try:
+        d = json.load(open(OPTS))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def st_opts(name):
+    """A station's options: libs ("all" or a list of library ids), resume (True/False), order ("shuffle"
+    or "album": album by album, track by track)."""
+    o = dict(OPT_DEFAULT)
+    o.update(st_opts_all().get(name) or {})
+    if o['libs'] != 'all':
+        ids = {str(l['id']) for l in music()}
+        o['libs'] = [str(x) for x in (o['libs'] or []) if str(x) in ids] or 'all'
+    return o
+
+
+def st_opts_write(d):
+    os.makedirs(CFG, exist_ok=True)
+    json.dump(d, open(OPTS + '.tmp', 'w'), indent=1, ensure_ascii=False)
+    os.replace(OPTS + '.tmp', OPTS)
+
+
+def st_slug(name):
+    return re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')
+
+
+def migrate_separate():
+    """Homewave 1.3: libraries are no longer Grouped or Separate; each station picks its libraries. A
+    Separate library becomes a station of its own (that library, in order, resuming), and the stations
+    there were keep playing only from the libraries they used before."""
+    global C
+    if not any(l.get('role') == 'separate' for l in C['libraries']):
+        return
+    import fcntl, glob, shutil
+    os.makedirs(CFG, exist_ok=True)
+    with open(CFG + '/.migrate-lock', 'w') as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)
+        c = load()
+        seps = [l for l in c['libraries'] if l.get('role') == 'separate']
+        if not seps:
+            C = c
+            return
+        for f in (PATH, CFG + '/stations.json', OPTS):
+            if os.path.exists(f) and not os.path.exists(f + '.pre-1.3'):
+                shutil.copyfile(f, f + '.pre-1.3')
+        try:
+            st = json.load(open(CFG + '/stations.json'))
+        except (OSError, ValueError):
+            st = {}
+        opts = st_opts_all()
+        grouped = [str(l['id']) for l in c['libraries'] if l.get('role') == 'grouped' and l.get('type', 'section') == 'section']
+        if grouped and any(l.get('type', 'section') == 'section' for l in seps):
+            # the stations there were: only the libraries they played from before
+            for name, spec in st.items():
+                if name.startswith('_') or name in opts or any(x.startswith(('playlist:', 'ordered:')) for x in spec):
+                    continue
+                opts[name] = {'libs': grouped}
+        try:
+            cur = open(CFG + '/station').read().strip()
+        except OSError:
+            cur = ''
+        sched = c.get('schedule', [])
+        keep = []
+        for l in c['libraries']:
+            if l.get('role') != 'separate':
+                keep.append(l)
+                continue
+            base = ' '.join(l['title'].lower().split())[:40] or 'library'
+            sec = l.get('type', 'section') == 'section'
+            spec = ['*'] if sec else ['playlist:' + str(l['id'])]
+            name, i = base, 2
+            while name in st and (st[name] != spec or (opts.get(name) or {}).get('libs') not in (None, 'all', [str(l['id'])])):
+                name, i = f"{base} {i}", i + 1
+            st[name] = spec
+            opts[name] = {'libs': [str(l['id'])] if sec else 'all', 'resume': True, 'order': 'album'}
+            # carry on where the library last was
+            paths = tuple(l.get('paths', []))
+            best = None
+            for f in glob.glob(CFG + '/resume-book-*.json'):
+                try:
+                    r = json.load(open(f))
+                except (OSError, ValueError):
+                    continue
+                if r.get('path') and (not sec or r['path'].startswith(paths)) and (best is None or r.get('ts', 0) > best.get('ts', 0)):
+                    best = r
+            if best and sec:
+                best['station'] = name
+                json.dump(best, open(CFG + '/resume-' + st_slug(name) + '.json', 'w'))
+            old = '_' + l['title'].lower()
+            st.pop(old, None)
+            if cur == old:
+                open(CFG + '/station', 'w').write(name)
+            sched = [[t, name if s == old else s] for t, s in sched]
+            if sec:
+                l = dict(l, role='grouped')
+                l.pop('shuffle', None)
+                keep.append(l)
+        c['libraries'] = keep
+        c['schedule'] = sched
+        json.dump(st, open(CFG + '/stations.json.tmp', 'w'), indent=1, ensure_ascii=False)
+        os.replace(CFG + '/stations.json.tmp', CFG + '/stations.json')
+        st_opts_write(opts)
+        save(c)
+        C = c
+        try:
+            write_schedule_timer(c['schedule'])
+        except Exception:
+            pass
+
+
 def hm(t):
     """Schedule time to minutes after midnight: 6, "6", "06:30", "630" all work."""
     t = str(t).strip()

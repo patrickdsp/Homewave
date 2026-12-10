@@ -53,6 +53,7 @@ def album_artist(k):
     return META[k]
 
 CFG = HOME + '/Homewave'
+radiocfg.migrate_separate()
 LSRC = {radiocfg.slug(l['title']): l for l in radiocfg.listen()}
 LST = {radiocfg.listen_station(l): k for k, l in LSRC.items()}
 FMETA = {}
@@ -1096,7 +1097,7 @@ def state():
         _sp = st_load()
     except (OSError, ValueError):
         _sp = {}
-    d['stations'] = [{'n': i + 1, 'k': s, 'name': R['pretty'](s), 'cur': s == cur, 'g': R['group'](s), 'e': st_editable(_sp.get(s))} for i, s in enumerate(R['names']())]
+    d['stations'] = [{'n': i + 1, 'k': s, 'name': R['pretty'](s), 'cur': s == cur, 'g': R['group'](s), 'e': st_editable(_sp.get(s), s), 'o': st_has_opts(s, _sp.get(s))} for i, s in enumerate(R['names']())]
     try:
         lines = R['render']()
     except OSError:
@@ -1351,11 +1352,63 @@ ST_FILE = CFG + '/stations.json'
 FIXED = ('*', 'book', 'list')
 
 
-def st_editable(spec):
-    """Genre, style and decade stations can be edited; playlists, All Music and separate ones cannot."""
+def st_editable(spec, name=None):
+    """Genre, style and decade stations can be edited, and stations of whole libraries; playlists and All
+    Music cannot (their options can)."""
+    if spec == ['*'] and name and name != 'all music' and not name.startswith('_'):
+        return True
     if not spec or any(x in FIXED or x.startswith(('playlist:', 'ordered:', 'decade:')) for x in spec):
         return False
     return any(not x.startswith('-') for x in spec)
+
+
+def st_has_opts(name, spec):
+    """Stations with options (libraries, resume, order): all but the internal ones."""
+    return bool(spec) and not name.startswith('_') and not any(x in ('book', 'list') for x in spec)
+
+
+def st_kind(spec):
+    return 'playlist' if spec and any(x.startswith(('playlist:', 'ordered:')) for x in spec) else 'tags'
+
+
+def opts_clean(o, spec=None):
+    o = o if isinstance(o, dict) else {}
+    ids = [str(l['id']) for l in radiocfg.music()]
+    libs = o.get('libs', 'all')
+    if libs != 'all':
+        libs = [x for x in ids if x in {str(y) for y in (libs or [])}] or 'all'
+    if st_kind(spec) == 'playlist':
+        libs = 'all'  # a playlist has its own songs
+    return {'libs': libs, 'resume': bool(o.get('resume')), 'order': 'album' if o.get('order') == 'album' else 'shuffle'}
+
+
+def opts_set(name, o, old=None):
+    d = radiocfg.st_opts_all()
+    if old and old != name:
+        d.pop(old, None)
+        for f in ('resume-',):
+            try:
+                os.replace(f"{CFG}/{f}{radiocfg.st_slug(old)}.json", f"{CFG}/{f}{radiocfg.st_slug(name)}.json")
+            except OSError:
+                pass
+    if o is None or o == radiocfg.OPT_DEFAULT:
+        d.pop(name, None)
+    else:
+        d[name] = o
+    radiocfg.st_opts_write(d)
+
+
+def st_opts_save(b):
+    """Options only, for stations whose songs are not edited here (All Music, playlists)."""
+    name = (b.get('name') or '').strip()
+    d = st_load()
+    if name not in d or not st_has_opts(name, d[name]):
+        return {'status': 'This station has no options'}
+    opts_set(name, opts_clean(b.get('opts'), d[name]))
+    n, warn = st_rebuild(name)
+    if n is None:
+        return {'status': 'Saved, but the station could not be built: ' + warn, 'name': name}
+    return {'status': f"Saved {R['pretty'](name)}: {n:,} tracks", 'tracks': n, 'warn': warn, 'name': name}
 
 
 def st_load():
@@ -1423,14 +1476,16 @@ def st_save(b):
     neg = [x for x in spec if x.startswith('-')]
     yrs = [x for x in spec if x.startswith('years:')][:1]
     if not pos and not yrs:
-        return {'status': 'Add a genre or style, or a range of years'}
+        if neg:
+            return {'status': 'Add a genre or style, or a range of years, for the exclusions to apply to'}
+        pos = ['*']  # everything in the station's libraries
     if yrs and not re.fullmatch(r'years:\d{4}-\d{4}', yrs[0]):
         return {'status': 'Years must be two 4-digit years'}
     spec = list(dict.fromkeys(pos)) + list(dict.fromkeys(neg)) + yrs
     d = st_load()
     if old and old not in d:
         return {'status': 'That station no longer exists'}
-    if old and not st_editable(d[old]):
+    if old and not st_editable(d[old], old):
         return {'status': 'This station cannot be edited'}
     if name in d and name != old:
         return {'status': 'A station with that name already exists'}
@@ -1439,6 +1494,7 @@ def st_save(b):
     else:
         d[name] = spec
     st_write(d)
+    opts_set(name, opts_clean(b.get('opts'), spec), old)
     if old and old != name:
         sched_rename(old, name)
         try:
@@ -1461,10 +1517,11 @@ def st_save(b):
 def st_delete(b):
     name = (b.get('name') or '').strip()
     d = st_load()
-    if name not in d or not st_editable(d[name]):
+    if name not in d or not st_editable(d[name], name):
         return {'status': 'This station cannot be deleted'}
     del d[name]
     st_write(d)
+    opts_set(name, None)
     msg = f"Deleted {R['pretty'](name)}"
     if name in hw_map():
         try:
@@ -2550,6 +2607,11 @@ html{--tc:#171518;--tc2:#171518;transition:--tc 2s ease,--tc2 2s ease;background
 .stseg{display:flex;border-radius:10px;padding:2px;gap:2px;background:rgba(255,255,255,.045)}
 .stseg button{border:0;background:none;border-radius:8px;padding:0 10px;color:var(--key);font:600 13px -apple-system,system-ui,sans-serif;cursor:pointer}
 .stseg button.on{background:var(--card2);color:var(--teal)}
+.stseg.stmulti{flex-wrap:wrap;width:fit-content;max-width:100%}
+.stseg.stmulti button,.stopt .stseg button{min-height:32px}
+.stopt{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+.stopt .stseg{width:fit-content}
+.sthint{color:var(--mut);font-size:12px}
 #stq{flex:1;min-width:0}
 #str{display:flex;flex-direction:column;gap:2px;margin-top:6px;max-height:240px;overflow-y:auto}
 #str button{display:flex;align-items:center;gap:8px;text-align:left;padding:7px 10px;border-radius:8px;background:none;border:0;color:var(--fg);font:13px -apple-system,system-ui,sans-serif;cursor:pointer}
@@ -2734,6 +2796,10 @@ html{--tc:#171518;--tc2:#171518;transition:--tc 2s ease,--tc2 2s ease;background
 .btr .nm[data-r]:hover{text-decoration:underline dotted;text-underline-offset:3px}
 .btr .disc svg{width:18px;height:18px;fill:currentColor;vertical-align:-4px}
 /* phones: the name keeps its room; AirPlay details go on their own line below it */
+/* phones: the Bluetooth or AirPlay icon goes beside the name, as the address next to it is hidden or on its own line */
+.btr .kic{display:none;color:var(--mut)}
+.btr .kic svg{width:14px;height:14px;fill:currentColor}
+@media (max-width:600px){.btr .kic{display:inline-flex;align-items:center;flex:0 0 auto}.btr .mac svg{display:none}}
 @media (max-width:600px){.btr .nm{min-width:7em}.btr .mac.air{order:8;flex-basis:100%;margin:-4px 0 2px 18px}}
 /* picked playlist, decade or station: blue text, no highlighted box */
 .stb.cur,.stb.hased.cur{background-color:rgba(255,255,255,.045)!important;border-color:transparent!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.06)!important;color:var(--key)!important}
@@ -2841,13 +2907,16 @@ html{--tc:#171518;--tc2:#171518;transition:--tc 2s ease,--tc2 2s ease;background
 <div id="sted" class="hid" role="dialog" aria-modal="true" aria-labelledby="stedh"><div class="stedc">
  <h2 id="stedh">Edit station</h2>
  <label class="stl" for="stn">Name</label><input id="stn" type="text" maxlength="40" autocomplete="off">
- <div class="stl">Includes</div><div class="chs" id="sti"></div>
+ <div id="stgen"><div class="stl">Includes</div><div class="chs" id="sti"></div>
  <div class="stl">Excludes</div><div class="chs" id="stx"></div>
  <div class="stl">Add a genre or style</div>
  <div class="sadd"><div class="stseg" id="stmode"><button type="button" data-m="i" class="on">Include</button><button type="button" data-m="x">Exclude</button></div><input id="stq" type="search" placeholder="Search genres and styles" autocomplete="off"></div>
  <div id="str"></div>
  <div class="stl">Years (optional)</div>
- <div class="syr"><input id="sty1" inputmode="numeric" maxlength="4" placeholder="from" autocomplete="off"><span>to</span><input id="sty2" inputmode="numeric" maxlength="4" placeholder="to" autocomplete="off"></div>
+ <div class="syr"><input id="sty1" inputmode="numeric" maxlength="4" placeholder="from" autocomplete="off"><span>to</span><input id="sty2" inputmode="numeric" maxlength="4" placeholder="to" autocomplete="off"></div></div>
+ <div id="stlw"><div class="stl">Libraries</div><div class="stseg stmulti" id="stlibs"></div></div>
+ <div class="stl">Play</div><div class="stopt"><div class="stseg" id="stord"><button type="button" data-v="shuffle">Shuffle</button><button type="button" data-v="album">In order</button></div><span class="sthint">In order: album by album, track by track</span></div>
+ <div class="stl">Resume</div><div class="stopt"><div class="stseg" id="stres"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></div><span class="sthint">On: coming back to this station carries on with the same song, at the same spot</span></div>
  <div id="stpx"><div class="stl">Plex</div><div class="stpr"><button type="button" id="stpl">Add to Plex playlists</button><span id="stpn"></span></div></div>
  <div id="stinfo"></div>
  <div class="sbtn"><button type="button" id="stdl" class="dang">Delete</button><span class="sp"></span><button type="button" id="stcn">Cancel</button><button type="button" id="stsv" class="pri">Save</button></div>
@@ -2963,8 +3032,8 @@ function show(s){
  if(s.error)$('msg').textContent=s.error;
  const js=JSON.stringify(s.stations);
  if(js!==lastSt){lastSt=js;const bx=[$('stations'),$('decades'),$('genres')];bx.forEach(x=>x.textContent='');
-  s.stations.forEach(x=>{const box=bx[x.g]||bx[2];const b=document.createElement('button');b.className='stb'+(x.cur?' cur':'')+(x.e?' hased':'');
-   b.innerHTML=(x.e?'<span class="stm">':'')+'<i>'+x.n+'</i><span>'+(x.name==='Favourites'?'<svg viewBox="0 0 24 24" style="width:14px;height:14px;fill:var(--teal);margin-right:6px;vertical-align:-2px"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.6 4.5 7.1 4.5c2 0 3.6 1.1 4.9 2.9 1.3-1.8 2.9-2.9 4.9-2.9 3.5 0 5.7 3.5 4.4 6.8-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg>':'')+esc(x.name).replace(/\//g,'/<wbr>')+'</span>'+(x.e?'</span><span class="ed" role="button" aria-label="Edit station" title="Edit station"><svg viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></span>':'');b.onclick=ev=>{if(ev.target.closest('.ed')){ev.stopPropagation();openEd(x.k);return;}act('station/'+x.n);};box.appendChild(b);});
+  s.stations.forEach(x=>{const box=bx[x.g]||bx[2];const b=document.createElement('button');const xe=x.e||x.o;b.className='stb'+(x.cur?' cur':'')+(xe?' hased':'');
+   b.innerHTML=(xe?'<span class="stm">':'')+'<i>'+x.n+'</i><span>'+(x.name==='Favourites'?'<svg viewBox="0 0 24 24" style="width:14px;height:14px;fill:var(--teal);margin-right:6px;vertical-align:-2px"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.6 4.5 7.1 4.5c2 0 3.6 1.1 4.9 2.9 1.3-1.8 2.9-2.9 4.9-2.9 3.5 0 5.7 3.5 4.4 6.8-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg>':'')+esc(x.name).replace(/\//g,'/<wbr>')+'</span>'+(xe?'</span><span class="ed" role="button" aria-label="Edit station" title="Edit station"><svg viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></span>':'');b.onclick=ev=>{if(ev.target.closest('.ed')){ev.stopPropagation();openEd(x.k);return;}act('station/'+x.n);};box.appendChild(b);});
   const nb=document.createElement('button');nb.className='stb stnew';nb.innerHTML='<span>+ New station</span>';nb.onclick=()=>openEd(null);bx[2].appendChild(nb);
   const nd=document.createElement('button');nd.className='stb stnew';nd.innerHTML='<span>+ New decade</span>';nd.onclick=()=>openEd(null,'decade');bx[1].appendChild(nd);}
 }
@@ -3105,10 +3174,13 @@ const tagLabel=e=>{const x=e.replace(/^-/,'');return x.startsWith('style:')?['st
 const tagCount=e=>{if(!TT)return null;const [k,n]=tagLabel(e);const v=(TT[k]||{})[n];return v==null?null:v;};
 async function openEd(name,kind){let spec=[];
  if(!TT){try{TT=await (await fetch('/api/tagtotals')).json();}catch(e){TT={genre:{},style:{}};}}
- let inPlex=false;if(name){try{const d=await (await fetch('/api/station?name='+encodeURIComponent(name))).json();if(!d.editable)return;spec=d.spec;inPlex=!!d.plex;}catch(e){return;}}
- ED={old:name,spec:spec.filter(x=>!x.startsWith('years:'))};const y=(spec.find(x=>x.startsWith('years:'))||'').slice(6).split('-');
+ let inPlex=false,d;try{d=await (await fetch('/api/station?name='+encodeURIComponent(name||''))).json();}catch(e){return;}
+ if(name){if(!d.editable&&!d.options)return;spec=d.spec||[];inPlex=!!d.plex;}
+ if(spec.length===1&&spec[0]==='*')spec=[];
+ ED={old:name,full:!name||!!d.editable,spec:spec.filter(x=>!x.startsWith('years:')),opts:Object.assign({libs:'all',resume:false,order:'shuffle'},d.opts||{}),libs:d.libs||[]};
+ $('stgen').style.display=ED.full?'':'none';$('stn').disabled=!ED.full;$('stlw').style.display=(d.kind==='playlist'||ED.libs.length<2)?'none':'';drawOpts();const y=(spec.find(x=>x.startsWith('years:'))||'').slice(6).split('-');
  $('sty1').value=y[0]||'';$('sty2').value=y[1]||'';$('stn').value=name||'';$('stedh').textContent=name?(/^\d{4}s$/.test(name)||(spec.length&&spec.every(x=>x.startsWith('years:')||x.startsWith('-')))?'Edit decade':'Edit station'):(kind==='decade'?'New decade':'New station');edAuto();
- $('stdl').style.display=name?'':'none';$('stpx').style.display=name?'':'none';plexBtn(inPlex);$('stdl').classList.remove('sure');$('stdl').textContent='Delete';
+ $('stdl').style.display=name&&ED.full?'':'none';$('stpx').style.display=name&&ED.full?'':'none';if(!ED.full)$('stedh').textContent='Station options';plexBtn(inPlex);$('stdl').classList.remove('sure');$('stdl').textContent='Delete';
  EDM='i';[...$('stmode').children].forEach(x=>x.classList.toggle('on',x.dataset.m==='i'));$('stq').value='';$('stinfo').textContent='';$('stinfo').className='';edBusy(false);drawEd();drawRes();
  $('sted').classList.remove('hid');document.body.style.overflow='hidden';if(!name)$('stn').focus();}
 function closeEd(){$('sted').classList.add('hid');document.body.style.overflow='';ED=null;}
@@ -3120,7 +3192,7 @@ $('stpl').onclick=async()=>{if(!ED||!ED.old)return;const on=$('stpl').dataset.on
 function drawEd(){const ch=(e,neg)=>{const [k,n]=tagLabel(e),c=tagCount(e);
   return '<span class="ch">'+(k==='style'?'<i>style</i>':'')+'<b>'+esc(n)+'</b>'+(c!=null?'<i>'+c.toLocaleString()+'</i>':'')+'<button type="button" data-e="'+esc(e)+'" aria-label="Remove">&times;</button></span>';};
  const pos=ED.spec.filter(e=>!e.startsWith('-')),neg=ED.spec.filter(e=>e.startsWith('-'));
- $('sti').innerHTML=pos.map(e=>ch(e)).join('')||'<span class="none">'+($('sty1').value.trim()?'All music from these years.':'Nothing yet. Add a genre or style below, or set years.')+'</span>';
+ $('sti').innerHTML=pos.map(e=>ch(e)).join('')||'<span class="none">'+($('sty1').value.trim()?'All music from these years.':'Everything in the chosen libraries. Add a genre or style below to narrow it down, or set years.')+'</span>';
  $('stx').innerHTML=neg.map(e=>ch(e,1)).join('')||'<span class="none">None</span>';
  const tot=pos.reduce((a,e)=>a+(tagCount(e)||0),0);
  if(!$('stinfo').classList.contains('err')&&!$('stsv').disabled)$('stinfo').textContent=tot?'Up to about '+tot.toLocaleString()+' tracks before exclusions and years.':'';}
@@ -3135,16 +3207,26 @@ function edAuto(){$('stn').placeholder=autoName()||'';}
 ['sty1','sty2'].forEach(i=>$(i).addEventListener('input',()=>{edAuto();drawEd();}));
 $('str').addEventListener('click',e=>{const b=e.target.closest('button[data-e]');if(!b)return;const t=b.dataset.e;ED.spec.push(EDM==='x'?'-'+t:t);drawEd();drawRes();$('stq').focus();});
 ['sti','stx'].forEach(id=>$(id).addEventListener('click',e=>{const b=e.target.closest('button[data-e]');if(!b)return;ED.spec=ED.spec.filter(x=>x!==b.dataset.e);drawEd();drawRes();}));
+function drawOpts(){const o=ED.opts,all=o.libs==='all';
+ $('stlibs').innerHTML='<button type="button" data-l="all" class="'+(all?'on':'')+'">All</button>'+ED.libs.map(l=>'<button type="button" data-l="'+esc(l.id)+'" class="'+(!all&&o.libs.includes(l.id)?'on':'')+'">'+esc(l.title)+'</button>').join('');
+ [...$('stord').children].forEach(b=>b.classList.toggle('on',b.dataset.v===o.order));[...$('stres').children].forEach(b=>b.classList.toggle('on',(b.dataset.v==='1')===!!o.resume));}
+$('stlibs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!ED)return;const o=ED.opts,id=b.dataset.l;
+ if(id==='all')o.libs='all';else{let l=o.libs==='all'?[]:o.libs.slice();l=l.includes(id)?l.filter(x=>x!==id):l.concat(id);o.libs=l.length?l:'all';}drawOpts();});
+$('stord').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!ED)return;ED.opts.order=b.dataset.v;drawOpts();});
+$('stres').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!ED)return;ED.opts.resume=b.dataset.v==='1';drawOpts();});
 $('stmode').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;EDM=b.dataset.m;[...$('stmode').children].forEach(x=>x.classList.toggle('on',x===b));});
 $('stcn').onclick=closeEd;$('sted').addEventListener('click',e=>{if(e.target===$('sted')&&!$('stsv').disabled)closeEd();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&ED&&!$('stsv').disabled)closeEd();});
 const edErr=t=>{$('stinfo').textContent=t;$('stinfo').className='err';};
 async function edPost(a,b){const r=await fetch('/api/'+a,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});return r.json();}
-$('stsv').onclick=async()=>{const y1=$('sty1').value.trim(),y2=$('sty2').value.trim();let spec=ED.spec.slice();
+$('stsv').onclick=async()=>{if(!ED.full){edBusy(true);$('stinfo').className='';$('stinfo').textContent='Saving and building the station...';
+  let j;try{j=await edPost('stopts',{name:ED.old,opts:ED.opts});}catch(e){j={status:'Failed'};}edBusy(false);lastSt='';refresh();
+  if(j.tracks!=null){$('msg').textContent=j.status+(j.warn?' ('+j.warn+')':'');clearTimeout(msgT);msgT=setTimeout(()=>{$('msg').textContent='';},6000);closeEd();}else edErr(j.status||'Failed');return;}
+ const y1=$('sty1').value.trim(),y2=$('sty2').value.trim();let spec=ED.spec.slice();
  if(y1||y2){const a=y1||y2,b=y2||y1;if(!/^\d{4}$/.test(a)||!/^\d{4}$/.test(b)||+a>+b)return edErr('Years: two 4-digit years, the first not after the second.');spec.push('years:'+a+'-'+b);}
- if(!$('stn').value.trim()){const a=autoName();if(!a)return edErr('Give the station a name.');$('stn').value=a;}if(!spec.some(e=>!e.startsWith('-')))return edErr('Add a genre or style to include, or a range of years.');
+ if(!$('stn').value.trim()){const a=autoName();if(!a)return edErr('Give the station a name.');$('stn').value=a;}if(spec.length&&!spec.some(e=>!e.startsWith('-')))return edErr('Add a genre or style to include, or a range of years, for the exclusions to apply to.');
  edBusy(true);$('stinfo').className='';$('stinfo').textContent='Saving and building the station. Large stations can take a minute...';
- let j;try{j=await edPost('stsave',{old:ED.old,name:$('stn').value,spec});}catch(e){j={status:'Failed'};}
+ let j;try{j=await edPost('stsave',{old:ED.old,name:$('stn').value,spec,opts:ED.opts});}catch(e){j={status:'Failed'};}
  edBusy(false);lastSt='';refresh();if(window.SCH_RELOAD)SCH_RELOAD();
  if(j.tracks===0){ED.old=j.name;$('stdl').style.display='';$('stedh').textContent='Edit station';edErr('Saved, but no tracks match. Check the years or the exclusions.');}
  else if(j.tracks!=null){$('msg').textContent=j.status+(j.warn?' ('+j.warn+')':'');clearTimeout(msgT);msgT=setTimeout(()=>{$('msg').textContent='';},6000);closeEd();}
@@ -3204,6 +3286,7 @@ $('tlp').querySelector('.tlg').addEventListener('click',async e=>{const b=e.targ
  if(b.dataset.a==='restartweb'){await act('restartweb');setTimeout(()=>location.reload(),4000);return;}
  await act(b.dataset.a);setTimeout(pollJob,500);});
 const btRow=(x,kind)=>'<div class="btr">'+(kind==='sp'?'<span class="dot'+(x.connected?' on':'')+'" title="'+(x.connected?'Connected':x.paired?'Paired, not connected':'Not paired')+'"></span>':'')+
+ '<span class="kic"><svg viewBox="0 0 24 24"><path d="'+(x.kind==='airplay'||String(x.mac).startsWith('airplay:')?ICW:ICB)+'"/></svg></span>'+
  (kind==='sp'?'<span class="nm" role="button" tabindex="0" data-r="'+esc(x.mac)+'" data-n="'+esc(x.name)+'" title="Tap to rename">'+esc(x.name)+'</span>':'<input type="text" maxlength="24" value="'+esc(x.name)+'" aria-label="Short name">')+
  (x.kind==='airplay'||String(x.mac).startsWith('airplay:')?'<span class="mac air" title="'+(x.v2?'AirPlay 2':'AirPlay')+' speaker on the network'+(x.ip?' at '+esc(x.ip):x.v2?'':', not found right now')+'"><svg viewBox="0 0 24 24"><path d="'+ICW+'"/></svg>'+(x.v2?'AirPlay 2'+(x.ip?' \u00b7 '+esc(x.ip):''):x.ip?esc(x.ip):'not found')+'</span>'+(x.why?'<span class="why">'+esc(x.why)+'</span>':'')+(kind==='sp'&&x.v2?'<span class="apair'+(x.pair?'':' hid')+'"><input type="password" autocomplete="off" placeholder="AirPlay password or PIN" aria-label="AirPlay password or PIN for '+esc(x.name)+'"><button type="button" class="eye" data-eye="1" aria-label="Show the password" title="Show the password">Show</button><button type="button" data-pair="'+esc(x.mac)+'">Pair</button></span>':''):'<span class="mac bt" title="Bluetooth speaker"><svg viewBox="0 0 24 24"><path d="'+ICB+'"/></svg>'+esc(x.mac)+'</span>')+(kind==='sp'?(x.v2&&!x.pair?'<button type="button" data-pw="'+esc(x.mac)+'" title="See or change the AirPlay password or PIN">Password</button>':'')+(x.connected?'<button type="button" class="schx disc" data-d="'+esc(x.mac)+'" title="Disconnect" aria-label="Disconnect '+esc(x.name)+'"><svg viewBox="0 0 24 24"><path d="M8 7H6a5 5 0 0 0 0 10h2v-2H6a3 3 0 0 1 0-6h2V7zm8 0h-2v2h2a3 3 0 0 1 0 6h-2v2h2a5 5 0 0 0 0-10zM4.4 3 3 4.4 19.6 21l1.4-1.4z"/></svg></button>':'')+'<button type="button" class="schx" data-x="'+esc(x.mac)+'" title="Remove and forget" aria-label="Remove and forget '+esc(x.name)+'">&times;</button>':'<button type="button" data-add="'+esc(x.mac)+'">'+(kind==='new'?'Pair and add':'Add')+'</button>'+(kind==='new'?'<button type="button" class="schx" data-h="'+esc(x.mac)+'" title="Hide until the next scan" aria-label="Hide">&times;</button>':''))+'</div>';
 async function loadBt(foundOnly,force){let d;try{d=await (await fetch('/api/bt')).json();}catch(e){return;}
@@ -3452,7 +3535,10 @@ class H(BaseHTTPRequestHandler):
                 spec = st_load().get(n)
             except (OSError, ValueError):
                 spec = None
-            self.out(json.dumps({'name': n, 'spec': spec, 'editable': st_editable(spec), 'plex': n in hw_map()}), 'application/json')
+            self.out(json.dumps({'name': n, 'spec': spec, 'editable': st_editable(spec, n), 'plex': n in hw_map() if n else False,
+                                 'options': bool(n) and st_has_opts(n, spec), 'kind': st_kind(spec), 'all': n == 'all music',
+                                 'opts': radiocfg.st_opts(n) if n else dict(radiocfg.OPT_DEFAULT),
+                                 'libs': [{'id': str(l['id']), 'title': l['title']} for l in radiocfg.music()]}), 'application/json')
         elif self.path == '/api/tagtotals':
             self.out(json.dumps(tag_totals()), 'application/json')
         elif self.path == '/api/job':
@@ -3550,7 +3636,7 @@ class H(BaseHTTPRequestHandler):
                         r = {'status': f'Pairing failed ({type(e).__name__})'}
                 self.out(json.dumps(r), 'application/json')
                 return
-            if a in ('stsave', 'stdel', 'hwadd', 'hwdel'):
+            if a in ('stsave', 'stdel', 'hwadd', 'hwdel', 'stopts'):
                 n = int(self.headers.get('Content-Length') or 0)
                 b = json.loads(self.rfile.read(n) or b'{}') if n else {}
                 if a == 'hwadd':
@@ -3560,6 +3646,8 @@ class H(BaseHTTPRequestHandler):
                         r = {'status': hw_remove((b.get('name') or '').strip()), 'plex': False}
                     except Exception as e:
                         r = {'status': f'Could not remove the Plex playlist ({type(e).__name__})'}
+                elif a == 'stopts':
+                    r = st_opts_save(b)
                 else:
                     r = st_save(b) if a == 'stsave' else st_delete(b)
                 self.out(json.dumps(r), 'application/json')

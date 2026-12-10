@@ -16,6 +16,7 @@ import radiocfg
 
 HOME = radiocfg.HOME
 CFG = radiocfg.CFG
+radiocfg.migrate_separate()  # 1.3: stations pick their libraries; Separate libraries become stations
 C = radiocfg.load()
 B, D, X = '\033[1m', '\033[2m', '\033[0m'
 
@@ -152,7 +153,7 @@ def track_progress(key):
 
 def setup_libraries():
     head('Libraries')
-    print('Pick the Plex music libraries to use, and how each one plays.')
+    print('Pick the Plex music libraries to use. Each station can then play from all of them or only some.')
     secs = [d for d in plex_get('/library/sections').iter('Directory') if d.get('type') == 'artist']
     if not secs:
         print('  No music libraries found in Plex.')
@@ -168,30 +169,16 @@ def setup_libraries():
         print(f"\n  {B}{title}{X}   {D}{', '.join(paths) or 'no folders'}{X}")
         if not yes('    Use this library?', default=bool(o) or first):
             continue
-        role = (o or {}).get('role') or ('separate' if prog else 'grouped')
-        print('    How should it play?')
-        print('      1  Grouped: mixed into the stations with your other music, shuffled')
-        print('      2  Separate: its own tab, one album at a time, in order, resuming where you stopped')
         if prog:
-            print(f"    {D}Plex stores track progress for this library, so 2 is suggested.{X}")
-        while True:
-            r = ask('    Choose 1 or 2', '2' if role == 'separate' else '1').lower()
-            r = {'1': 'grouped', '2': 'separate'}.get(r, radiocfg.ROLES.get(r, r))
-            if r in ('grouped', 'separate'):
-                role = r
-                break
-            print('    Type 1 or 2.')
+            print(f"    {D}Plex stores track progress for this library: for audiobooks, make a station of it on the{X}")
+            print(f"    {D}player page with Play: In order and Resume: On.{X}")
         name = ask('    Name in the player', (o or {}).get('title', title))
-        lib = {'type': 'section', 'id': key, 'title': name, 'role': role, 'paths': paths}
-        if role == 'separate':
-            sh = (o or {}).get('shuffle', not re.search(r'book', title, re.I))
-            lib['shuffle'] = yes('    When shuffling, may it jump to another album by the same artist?', sh)
-        libs.append(lib)
+        libs.append({'type': 'section', 'id': key, 'title': name, 'role': 'grouped', 'paths': paths})
     # playlists (separate lists and the Favourites station) are picked on the web page;
     # keep the ones already chosen
     libs += [l for l in C['libraries'] if l.get('type') == 'playlist']
     C['libraries'] = libs
-    print('\n  Using: ' + ', '.join(f"{l['title']} ({l['role']})" for l in libs))
+    print('\n  Using: ' + ', '.join(l['title'] for l in libs))
 
 
 # ---------------------------------------------------------------- Bluetooth

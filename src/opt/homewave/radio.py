@@ -43,6 +43,7 @@ KEYS = {163: ["playlist-next"], 165: ["playlist-prev"], 200: ["cycle", "pause"],
 CFG = os.path.expanduser('~/Homewave')
 sys.path.insert(0, '/opt/homewave')
 import radiocfg
+radiocfg.migrate_separate()
 PLEX = radiocfg.plex()
 SECTIONS = [(radiocfg.section_url(l), tuple(l.get('paths', []))) for l in radiocfg.music()]
 BASE = SECTIONS[0][0] if SECTIONS else PLEX + '/library/sections/0'
@@ -52,6 +53,20 @@ stations = json.load(open(CFG + '/stations.json'))
 name = os.environ.get('RADIO_STATION') or open(CFG + '/station').read().strip()
 if name not in stations:
     sys.exit("unknown station: " + name)
+# the station's own options: its libraries, resume, order
+OPT = radiocfg.st_opts(name)
+LIBPATHS = ()
+if OPT['libs'] != 'all':
+    _sel = [(radiocfg.section_url(l), tuple(l.get('paths', []))) for l in radiocfg.music() if str(l['id']) in OPT['libs']]
+    if _sel:
+        SECTIONS = _sel
+        BASE = SECTIONS[0][0]
+        LIBPATHS = tuple(p for _, ps in SECTIONS for p in ps)
+if not os.environ.get('RADIO_WARM'):
+    try:  # which station is playing, for radio-save (the station file already names the next one while switching)
+        open(CFG + '/.playing', 'w').write(name)
+    except OSError:
+        pass
 
 def get(path, base=BASE):
     sep = '&' if '?' in path else '?'
@@ -127,6 +142,8 @@ if bookmode:
         else:
             sys.exit("nothing selected")
         open(CFG + '/book', 'w').write(bk)
+    ordered = True
+if OPT['order'] == 'album':
     ordered = True
 os.makedirs(CFG + '/cache', exist_ok=True)
 cache = CFG + '/cache/' + re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-') + '.json'
@@ -295,6 +312,10 @@ if ordered and root is not None:
         except ValueError:
             return ('', '', 0, 0)
     files = [p.get('file') for t in sorted(root.iter('Track'), key=_ok) for p in t.iter('Part') if p.get('file')]
+if LIBPATHS:
+    files = [f for f in files if f.startswith(LIBPATHS)]
+if OPT['order'] == 'album' and root is None:
+    files.sort()  # album by album: the folders keep each album's tracks together and in order
 print("station", name, "-", len(files), "tracks", flush=True)
 if (stylemode or moodmode) and not files:
     sys.exit("no tracks for " + tagname)
@@ -326,7 +347,7 @@ book = cache[:-5].replace('/cache/', '/resume-') + '.json'
 if bookmode:
     book = CFG + '/resume-book-' + bk + '.json'
 try:
-    pb = bookmode or (len(spec) == 1 and spec[0].startswith('ordered:'))
+    pb = bookmode or OPT['resume'] or (len(spec) == 1 and spec[0].startswith('ordered:'))
     r = json.load(open(book if pb else CFG + '/resume.json'))
     if not fresh and r.get('path') in files and (pb or (r.get('station') == name and time.time() - r.get('ts', 0) < 43200)):
         resume = r

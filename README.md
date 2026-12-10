@@ -1,4 +1,4 @@
-# Homewave for Plex 1.2.35
+# Homewave for Plex 1.3.0
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Website](https://patrickdsp.github.io/Homewave/)**
 
@@ -34,8 +34,10 @@ button. Anyone at home can change the station from a phone or computer.
 - One search across all your libraries.
 
 ### Several libraries
-- Mix music libraries into one radio.
-- Keep audiobooks and DJ sets separate: they play in order and continue where you left off.
+- Each station picks its libraries: All, or only the ones you choose.
+- Play shuffled, or in order: album by album, track by track.
+- Resume: coming back to a station carries on with the same song, at the same spot.
+- Audiobooks and DJ sets: a station of that library, in order, with Resume on.
 
 ### Speakers
 - One tap to switch between speakers, or to the browser you are using. Blue shows where it plays.
@@ -80,6 +82,10 @@ button. Anyone at home can change the station from a phone or computer.
 - AirPlay speakers on another network (VLAN) need mDNS forwarded by your router.
 
 ## Changelog
+- **1.3.0** (2026-12-11): each station picks its libraries (All, or only some), plays shuffled or in order, and
+  can resume where it left off. Libraries are no longer Grouped or Separate: updating turns each Separate library
+  into a station of its own (in order, resuming) and keeps the other stations on the libraries they used. On
+  phones, the speaker list shows the Bluetooth or AirPlay icon beside each name.
 - **1.2.33 to 1.2.35** (2026-12-10): the terminal page in the browser is removed (the `homewave` command stays).
   While a browser plays, its button is blue in every player and the speaker's details are hidden.
 - **1.2.1 to 1.2.32** (2026-12-10): AirPlay 2 built in, with pairing. One tap to switch speakers, a simpler
@@ -122,7 +128,7 @@ homewave-setup
 The wizard asks about:
 - **Plex:** your server address and sign-in. If the Plex token cannot be read from the server on this machine,
   it shows a QR code and a link: scan the code with your phone or open the link, sign in to Plex and approve access.
-- **Libraries:** which Plex music libraries to use, and whether each one is Grouped or Separate.
+- **Libraries:** which Plex music libraries to use. Each station then picks its own on the player page.
 - **Stations:** created from the genres and styles in your libraries.
 - **Bluetooth speakers:** optional.
 - **Web page:** the web player's network and port.
@@ -254,6 +260,7 @@ A year range works on its own, or combined with a genre to limit that station to
 | `/etc/wireplumber/` | audio settings and AirPlay discovery |
 | `~/Homewave/config.json` | settings for Plex, libraries, web page, schedule, night mode and playlists |
 | `~/Homewave/stations.json` | station definitions |
+| `~/Homewave/station-opts.json` | each station's libraries, order and resume |
 | `~/Homewave/speakers.json` | Bluetooth speaker settings |
 | `~/Homewave/token` | Plex sign-in token: keep this file private |
 | `~/Homewave/airplay2.conf` | AirPlay 2 settings, including saved speaker passwords: keep it private |
