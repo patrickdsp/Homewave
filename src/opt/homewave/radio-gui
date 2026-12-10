@@ -841,7 +841,6 @@ def split(v):
     return [p for p in re.split(r'\s{3,}', v.strip()) if p]
 
 LINK = {}
-APID = [None]
 STRB = [0]
 
 BT_PREF = ['LDAC', 'aptX HD', 'aptX', 'SBC-XQ', 'AAC', 'SBC']
@@ -882,7 +881,7 @@ def airplay_info(key):
         if not sink:
             return {'found': False}
         o = radiocfg.airplay2_output(key) or {}
-        fmt = '44.1 kHz · 16-bit' + (' · ' + o['format'].upper() if o.get('format') else '')
+        fmt = (o['format'].upper() + ' ' if o.get('format') else '') + '44.1 kHz/16-bit'
         return {'found': True, 'ip': sink['ip'], 'fmt': fmt, 'state': 'RUNNING' if o.get('selected') else 'IDLE',
                 'enc': '', 'vol': o.get('volume'), 'v2': True}
     try:
@@ -936,24 +935,21 @@ def link_watch():
                             pid = d; break
                     except OSError:
                         pass
-            # AirPlay 2: what the AirPlay engine sends to the speaker (its writes, mostly the audio stream)
+            # AirPlay 2: the audio bytes the AirPlay engine has sent to speakers (counted by Homewave's
+            # engine patch; the engine sends with send(), which the process I/O counters do not see)
             dev = R['mac']()
             if radiocfg.is_airplay(dev) and radiocfg.is_a2(dev[8:]):
-                apid = APID[0] if APID[0] and os.path.exists('/proc/' + APID[0]) else None
-                if not apid:
-                    for d in os.listdir('/proc'):
-                        if d.isdigit():
-                            try:
-                                if b'/opt/homewave/airplay2/owntone/sbin/owntone' in open('/proc/' + d + '/cmdline', 'rb').read():
-                                    apid = d; break
-                            except OSError:
-                                pass
-                    APID[0] = apid
-                if apid:
-                    wc = int(re.search(r'wchar: (\d+)', open('/proc/' + apid + '/io').read()).group(1))
-                    ha = [x for x in ha if x[2] == apid and t - x[0] <= 3.5] + [(t, wc, apid)]
+                try:
+                    tx = int(radiocfg._a2_api('/player', timeout=1)['airplay_tx_bytes'])
+                except Exception:
+                    tx = None
+                if tx is None:
+                    ha = []
+                    LINK['airtx'] = None
+                else:
+                    ha = [x for x in ha if t - x[0] <= 3.5 and x[1] <= tx] + [(t, tx, '')]
                     if len(ha) > 1:
-                        LINK['airtx'] = max(0, ha[-1][1] - ha[0][1]) * 8 / (t - ha[0][0])
+                        LINK['airtx'] = (ha[-1][1] - ha[0][1]) * 8 / (t - ha[0][0])
             else:
                 ha = []
                 LINK['airtx'] = None
@@ -2808,7 +2804,7 @@ function show(s){
  if(L.air){const a=L.air;x+='<div class="chip btc air" title="AirPlay speaker on the network'+(a.ip?' at '+esc(a.ip):'')+'"><svg class="nic" viewBox="0 0 24 24"><path d="'+ICW+'"/></svg><span class="k">'+(a.v2?'AirPlay 2':'AirPlay')+'</span>'+(!a.found?'<span class="bad">not found on the network</span>':a.why?'<span class="bad" title="'+esc(a.why)+'">'+esc(a.short||a.why)+'</span>':'<b>'+esc(a.fmt||'connected')+'</b>')+'</div>';}
  if(L.player!=null)x+='<div class="chip net" title="Player network use: down = reading music from the NAS, up = streaming to the listening browser"><svg class="nic" viewBox="0 0 24 24"><path d="M7 3 3 7h3v7h2V7h3L7 3zm10 18 4-4h-3v-7h-2v7h-3l4 4z"/></svg><span class="k">Data</span><span class="dn">\u2193 '+mb(L.player)+'</span>'+'<span class="up">\u2191 '+mb(L.stream||0)+'</span>'+'</div>';
  if(x)$('chips').insertAdjacentHTML('beforeend','<div class="lrow">'+x+'</div>');}
- /* bt merge */{const c=$('chips'),bt=c.querySelector('.btc'),d=c.querySelector('.dot'),sp=d&&d.parentNode;if(bt&&sp){const k=bt.querySelector('.k');if(k)k.remove();const g=document.createElement('span');g.className='btg';while(bt.firstChild)g.appendChild(bt.firstChild);/* chip trim */const kids=[...sp.childNodes],bi=kids.findIndex(n=>n.nodeName.toLowerCase()==='svg'&&n.innerHTML.includes('M16 6V4'));kids.slice(0,bi<0?kids.length:bi).forEach(n=>{if(!(n.classList&&(n.classList.contains('dot')||n.classList.contains('bad'))))n.remove();});if(bi>=0)sp.insertAdjacentHTML('beforeend','<span class="bsep">\u00b7</span>');sp.appendChild(g);sp.title=bt.title;bt.remove();}}
+ /* bt merge */{const c=$('chips'),bt=c.querySelector('.btc'),d=c.querySelector('.dot'),sp=d&&d.parentNode;if(bt&&sp){const k=bt.querySelector('.k');if(k)k.remove();bt.querySelectorAll('.nic').forEach(n=>n.remove());/* the speaker icon is already in the chip */const g=document.createElement('span');g.className='btg';while(bt.firstChild)g.appendChild(bt.firstChild);/* chip trim */const kids=[...sp.childNodes],bi=kids.findIndex(n=>n.nodeName.toLowerCase()==='svg'&&n.innerHTML.includes('M16 6V4'));kids.slice(0,bi<0?kids.length:bi).forEach(n=>{if(!(n.classList&&(n.classList.contains('dot')||n.classList.contains('bad'))))n.remove();});if(bi>=0)sp.insertAdjacentHTML('beforeend','<span class="bsep">\u00b7</span>');sp.appendChild(g);sp.title=bt.title;bt.remove();}}
  /* cpu in chip */{const cp=(s.link||{}).cpu,d=$('chips').querySelector('.dot'),c=d&&d.parentNode;if(cp!=null&&c)c.insertAdjacentHTML('beforeend','<span class="bsep">\u00b7</span><span class="cpuv" title="CPU use of the player (100% = one full core)"><svg class="nic" viewBox="0 0 24 24"><path d="M15 9H9v6h6V9zm-2 4h-2v-2h2v2zm8-2V9h-2V7c0-1.1-.9-2-2-2h-2V3h-2v2h-2V3H9v2H7c-1.1 0-2 .9-2 2v2H3v2h2v2H3v2h2v2c0 1.1.9 2 2 2h2v2h2v-2h2v2h2v-2h2c1.1 0 2-.9 2-2v-2h2v-2h-2v-2h2zm-4 6H7V7h10v10z"/></svg>'+cp.toFixed(1)+'%</span>');}
  /* listen in chip */{const d=$('chips').querySelector('.dot');const w=s.listen?'<svg class="nic" viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0-9 9v7c0 1.1.9 2 2 2h3v-8H5v-1a7 7 0 0 1 14 0v1h-3v8h3c1.1 0 2-.9 2-2v-7a9 9 0 0 0-9-9z"/></svg>'+((s.lid&&s.lid!==LID)?'other':'here'):((on&&s.scur)?'<svg class="nic" viewBox="0 0 24 24"><path d="'+((s.spkk||{})[s.scur]==='airplay'?ICW:ICB)+'"/></svg>'+esc(s.scur):'');if(w&&d)d.insertAdjacentHTML('afterend','<span class="lsn">'+w+'</span><span class="bsep">\u00b7</span>');}
  $('nx').innerHTML=[['Previous','Previous:'],['Next up','Next up:']].filter(x=>r[x[1]]||!s.radio).map(x=>'<div class="nxr" data-a="'+(x[0]==='Previous'?'prev':'next')+'"><span class="k">'+x[0]+'</span><span>'+esc((r[x[1]]||['\u00a0']).join(' '))+'</span></div>').join('');

@@ -36,6 +36,7 @@ apt-get install -y -q --no-install-recommends ca-certificates git build-essentia
   libwebsockets-dev libavahi-client-dev libasound2-dev libgcrypt20-dev libunistring-dev \
   libpipewire-0.3-dev libsystemd-dev pkg-config
 
+root=$PWD
 work=$(mktemp -d)
 extra=$(mktemp -d)
 trap 'rm -rf "$work" "$extra"' EXIT
@@ -52,6 +53,8 @@ echo "==> OwnTone $OWNTONE_VERSION"
 tar xzf "$OWNTONE_TAR" -C "$work/owntone" --strip-components=1
 cd "$work/owntone"
 git apply "$work/pw-airplay/engine/owntone-$OWNTONE_VERSION.patch"
+# Homewave: count the audio bytes sent to AirPlay 2 speakers, for the upload rate on the web page
+git apply "$root/src/opt/homewave/airplay2/owntone-homewave.patch"
 # libplist older than 2.4 has no plist_new_unix_date(): give it the same time in Apple's epoch (2001)
 if ! grep -q plist_new_unix_date /usr/include/plist/plist.h; then
   sed -i 's/plist_new_unix_date(\([^)]*\))/plist_new_date((int32_t)((\1) - 978307200), 0)/' src/outputs/airplay.c
