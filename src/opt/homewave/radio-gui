@@ -881,7 +881,8 @@ def airplay_info(key):
         if not sink:
             return {'found': False}
         o = radiocfg.airplay2_output(key) or {}
-        return {'found': True, 'ip': sink['ip'], 'fmt': 'AirPlay 2', 'state': 'RUNNING' if o.get('selected') else 'IDLE',
+        fmt = '44.1 kHz · 16-bit' + (' · ' + o['format'].upper() if o.get('format') else '')
+        return {'found': True, 'ip': sink['ip'], 'fmt': fmt, 'state': 'RUNNING' if o.get('selected') else 'IDLE',
                 'enc': '', 'vol': o.get('volume'), 'v2': True}
     try:
         sinks = json.loads(subprocess.run(['pactl', '-f', 'json', 'list', 'sinks'], capture_output=True, text=True, timeout=5).stdout or '[]')
@@ -1125,6 +1126,8 @@ def do_spk(name):
     if name == cur:
         return R['do_disconnect']() if up else R['do_connect']()
     was = radio_on()
+    if cur in sp:
+        radiocfg.airplay_leave(sp[cur])
     if cur in sp and not radiocfg.is_airplay(sp[cur]):
         subprocess.run(['bluetoothctl', 'disconnect', sp[cur]], capture_output=True, timeout=30)
         subprocess.run(['bluetoothctl', 'block', sp[cur]], capture_output=True, timeout=10)
@@ -1136,12 +1139,7 @@ def do_spk(name):
     if radiocfg.is_airplay(sp[name]):
         ok = radiocfg.speaker_up(sp[name])  # AirPlay needs no connecting, only to be on the network
     else:
-        subprocess.run(['bluetoothctl', 'unblock', sp[name]], capture_output=True, timeout=10)
-        try:
-            r = subprocess.run(['bluetoothctl', 'connect', sp[name]], capture_output=True, text=True, timeout=30)
-            ok = 'success' in (r.stdout + r.stderr).lower()
-        except subprocess.TimeoutExpired:
-            ok = False
+        ok = radiocfg.bt_connect(sp[name])
     R['_sp'][0] = 0
     if was:
         subprocess.run(['systemctl', '--user', 'restart' if ok else 'stop', 'homewave'])
@@ -2492,6 +2490,7 @@ html{--tc:#171518;--tc2:#171518;transition:--tc 2s ease,--tc2 2s ease;background
 .btr .why{flex-basis:100%;order:9;font:12px -apple-system,system-ui,sans-serif;color:var(--red);margin:-4px 0 2px 14px}
 .btr .apair{flex-basis:100%;order:10;display:flex;gap:8px;margin:0 0 4px 14px}
 .btr .apair input{flex:1;min-width:0;max-width:240px}
+.btr .apair.hid{display:none}
 .btf-n{font:12px -apple-system,system-ui,sans-serif;color:var(--mut);margin:0 2px 6px}
 .btr .mac.air{}
 .btr .dot{width:8px;height:8px;border-radius:50%;background:var(--red);flex:0 0 auto}
@@ -2775,7 +2774,7 @@ function show(s){
  {const L=(k=>{/* up combined */k=Object.assign({},k);if(k.bttx!=null)k.stream=(k.stream||0)+k.bttx;delete k.bttx;return k;})(s.link||{}),mb=v=>v==null?'-':v>=1e6?(v/1e6).toFixed(1)+' Mbps':Math.round(v/1e3)+' kbps';let x='';
  if(L.codec){const q=L.rssi,b=q==null?0:q>=0?4:q>=-5?3:q>=-12?2:1,w=q==null?'':q>=0?'strong':q>=-5?'good':q>=-12?'fair':'weak';
  x+='<div class="chip btc" title="Bluetooth codec'+(q==null?'':' \u00b7 signal '+w+' ('+q+' dB from ideal range)')+'"><span class="k">BT</span><b>'+esc(L.codec)+'</b>'+(q==null?'':'<span class="sig s'+b+'"><i></i><i></i><i></i><i></i></span><span class="sw">'+w+'</span>')+(L.bttx!=null?'<span class="up">\u2191 '+mb(L.bttx)+'</span>':'')+'</div>';}
- if(L.air){const a=L.air;x+='<div class="chip btc air" title="AirPlay speaker on the network'+(a.ip?' at '+esc(a.ip):'')+'"><svg class="nic" viewBox="0 0 24 24"><path d="'+ICW+'"/></svg><span class="k">AirPlay</span>'+(!a.found?'<span class="bad">not found on the network</span>':a.why?'<span class="bad" title="'+esc(a.why)+'">'+esc(a.short||a.why)+'</span>'+(a.ip?'<span class="sw">'+esc(a.ip)+'</span>':''):'<b>'+esc(a.fmt||'connected')+'</b>'+(a.ip?'<span class="sw">'+esc(a.ip)+'</span>':''))+'</div>';}
+ if(L.air){const a=L.air;x+='<div class="chip btc air" title="AirPlay speaker on the network'+(a.ip?' at '+esc(a.ip):'')+'"><svg class="nic" viewBox="0 0 24 24"><path d="'+ICW+'"/></svg><span class="k">'+(a.v2?'AirPlay 2':'AirPlay')+'</span>'+(!a.found?'<span class="bad">not found on the network</span>':a.why?'<span class="bad" title="'+esc(a.why)+'">'+esc(a.short||a.why)+'</span>'+(a.ip?'<span class="sw">'+esc(a.ip)+'</span>':''):'<b>'+esc(a.fmt||'connected')+'</b>'+(a.ip?'<span class="sw">'+esc(a.ip)+'</span>':''))+'</div>';}
  if(L.player!=null)x+='<div class="chip net" title="Player network use: down = reading music from the NAS, up = streaming to the listening browser"><svg class="nic" viewBox="0 0 24 24"><path d="M7 3 3 7h3v7h2V7h3L7 3zm10 18 4-4h-3v-7h-2v7h-3l4 4z"/></svg><span class="k">Data</span><span class="dn">\u2193 '+mb(L.player)+'</span>'+'<span class="up">\u2191 '+mb(L.stream||0)+'</span>'+'</div>';
  if(x)$('chips').insertAdjacentHTML('beforeend','<div class="lrow">'+x+'</div>');}
  /* bt merge */{const c=$('chips'),bt=c.querySelector('.btc'),d=c.querySelector('.dot'),sp=d&&d.parentNode;if(bt&&sp){const k=bt.querySelector('.k');if(k)k.remove();const g=document.createElement('span');g.className='btg';while(bt.firstChild)g.appendChild(bt.firstChild);/* chip trim */const kids=[...sp.childNodes],bi=kids.findIndex(n=>n.nodeName.toLowerCase()==='svg'&&n.innerHTML.includes('M16 6V4'));kids.slice(0,bi<0?kids.length:bi).forEach(n=>{if(!(n.classList&&(n.classList.contains('dot')||n.classList.contains('bad'))))n.remove();});if(bi>=0)sp.insertAdjacentHTML('beforeend','<span class="bsep">\u00b7</span>');sp.appendChild(g);sp.title=bt.title;bt.remove();}}
@@ -3038,7 +3037,7 @@ $('tlp').querySelector('.tlg').addEventListener('click',async e=>{const b=e.targ
  await act(b.dataset.a);setTimeout(pollJob,500);});
 const btRow=(x,kind)=>'<div class="btr">'+(kind==='sp'?'<span class="dot'+(x.connected?' on':'')+'" title="'+(x.connected?'Connected':x.paired?'Paired, not connected':'Not paired')+'"></span>':'')+
  (kind==='sp'?'<span class="nm">'+esc(x.name)+'</span>':'<input type="text" maxlength="24" value="'+esc(x.name)+'" aria-label="Short name">')+
- (x.kind==='airplay'||String(x.mac).startsWith('airplay:')?'<span class="mac air" title="'+(x.v2?'AirPlay 2':'AirPlay')+' speaker on the network'+(x.ip?' at '+esc(x.ip):x.v2?'':', not found right now')+'"><svg viewBox="0 0 24 24"><path d="'+ICW+'"/></svg>'+(x.v2?'AirPlay 2'+(x.ip?' · '+esc(x.ip):''):x.ip?esc(x.ip):'not found')+'</span>'+(x.why?'<span class="why">'+esc(x.why)+'</span>':'')+(kind==='sp'&&x.pair?'<span class="apair"><input type="password" autocomplete="off" placeholder="AirPlay password or PIN" aria-label="AirPlay password or PIN for '+esc(x.name)+'"><button type="button" data-pair="'+esc(x.mac)+'">Pair</button></span>':''):'<span class="mac bt" title="Bluetooth speaker"><svg viewBox="0 0 24 24"><path d="'+ICB+'"/></svg>'+esc(x.mac)+'</span>')+(kind==='sp'?'<button type="button" data-r="'+esc(x.mac)+'" data-n="'+esc(x.name)+'">Rename</button><button type="button" class="schx" data-x="'+esc(x.mac)+'" aria-label="Remove">&times;</button>':'<button type="button" data-add="'+esc(x.mac)+'">'+(kind==='new'?'Pair and add':'Add')+'</button>'+(kind==='new'?'<button type="button" class="schx" data-h="'+esc(x.mac)+'" title="Hide until the next scan" aria-label="Hide">&times;</button>':''))+'</div>';
+ (x.kind==='airplay'||String(x.mac).startsWith('airplay:')?'<span class="mac air" title="'+(x.v2?'AirPlay 2':'AirPlay')+' speaker on the network'+(x.ip?' at '+esc(x.ip):x.v2?'':', not found right now')+'"><svg viewBox="0 0 24 24"><path d="'+ICW+'"/></svg>'+(x.v2?'AirPlay 2'+(x.ip?' · '+esc(x.ip):''):x.ip?esc(x.ip):'not found')+'</span>'+(x.why?'<span class="why">'+esc(x.why)+'</span>':'')+(kind==='sp'&&x.v2?'<span class="apair'+(x.pair?'':' hid')+'"><input type="password" autocomplete="off" placeholder="AirPlay password or PIN" aria-label="AirPlay password or PIN for '+esc(x.name)+'"><button type="button" class="eye" data-eye="1" aria-label="Show the password" title="Show the password">Show</button><button type="button" data-pair="'+esc(x.mac)+'">Pair</button></span>':''):'<span class="mac bt" title="Bluetooth speaker"><svg viewBox="0 0 24 24"><path d="'+ICB+'"/></svg>'+esc(x.mac)+'</span>')+(kind==='sp'?(x.v2&&!x.pair?'<button type="button" data-pw="'+esc(x.mac)+'" title="See or change the AirPlay password or PIN">Password</button>':'')+'<button type="button" data-r="'+esc(x.mac)+'" data-n="'+esc(x.name)+'">Rename</button><button type="button" class="schx" data-x="'+esc(x.mac)+'" aria-label="Remove">&times;</button>':'<button type="button" data-add="'+esc(x.mac)+'">'+(kind==='new'?'Pair and add':'Add')+'</button>'+(kind==='new'?'<button type="button" class="schx" data-h="'+esc(x.mac)+'" title="Hide until the next scan" aria-label="Hide">&times;</button>':''))+'</div>';
 async function loadBt(){let d;try{d=await (await fetch('/api/bt')).json();}catch(e){return;}
  if(!d.adapter){$('btsc').style.display='none';$('btn').textContent='No Bluetooth adapter on this server; AirPlay speakers on your network show up by themselves.';}
  $('sum-spk').textContent=d.speakers.map(x=>x.name+(x.connected?' (connected)':'')).join(', ')||'None';
@@ -3047,6 +3046,10 @@ async function loadBt(){let d;try{d=await (await fetch('/api/bt')).json();}catch
 $('btsc').addEventListener('click',async()=>{await act('btscan');setTimeout(pollJob,500);});
 ['btl','btf'].forEach(id=>$(id).addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
  if(b.dataset.h){await act('bthide?mac='+encodeURIComponent(b.dataset.h));loadBt();return;}
+ if(b.dataset.eye){const i=b.closest('.apair').querySelector('input');const sh=i.type==='password';i.type=sh?'text':'password';b.textContent=sh?'Hide':'Show';b.setAttribute('aria-label',sh?'Hide the password':'Show the password');return;}
+ if(b.dataset.pw){const ap=b.closest('.btr').querySelector('.apair');if(!ap.classList.contains('hid')){ap.classList.add('hid');return;}
+  try{const j=await (await fetch('/api/airpass?mac='+encodeURIComponent(b.dataset.pw))).json();ap.querySelector('input').value=j.password||'';}catch(e){}
+  ap.classList.remove('hid');ap.querySelector('input').focus();return;}
  if(b.dataset.pair){const pw=b.closest('.apair').querySelector('input').value;b.disabled=true;b.textContent='Pairing...';
   $('msg').textContent='Pairing. Accept on the speaker if it asks; this takes up to a minute.';clearTimeout(msgT);
   let j;try{j=await (await fetch('/api/airpair',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mac:b.dataset.pair,password:pw})})).json();}catch(e){j={status:'Pairing failed'};}
@@ -3265,6 +3268,10 @@ class H(BaseHTTPRequestHandler):
             except Exception:
                 d = []
             self.out(json.dumps(d), 'application/json')
+        elif self.path.startswith('/api/airpass?'):
+            dev = urllib.parse.parse_qs(self.path.split('?', 1)[1]).get('mac', [''])[0]
+            pw = radiocfg.airplay2_password(dev[8:]) if radiocfg.is_airplay(dev) and radiocfg.is_a2(dev[8:]) else ''
+            self.out(json.dumps({'password': pw}), 'application/json')
         elif self.path.startswith('/api/station?'):
             n = urllib.parse.parse_qs(self.path.split('?', 1)[1]).get('name', [''])[0]
             try:

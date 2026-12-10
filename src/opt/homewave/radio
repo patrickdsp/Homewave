@@ -116,6 +116,8 @@ def do_speaker():
         if why:
             return nxt + " " + why
     subprocess.run(['systemctl', '--user', 'stop', 'homewave'])
+    if cur in sp:
+        radiocfg.airplay_leave(sp[cur])
     if cur in sp and sp[cur] != 'web' and not radiocfg.is_airplay(sp[cur]):
         subprocess.run(['bluetoothctl', 'disconnect', sp[cur]], capture_output=True, timeout=30)
         subprocess.run(['bluetoothctl', 'block', sp[cur]], capture_output=True, timeout=10)
@@ -128,12 +130,7 @@ def do_speaker():
     if sp[nxt] == 'web' or radiocfg.is_airplay(sp[nxt]):
         subprocess.run(['systemctl', '--user', 'start', 'homewave'])
         return "Speaker: " + nxt
-    subprocess.run(['bluetoothctl', 'unblock', sp[nxt]], capture_output=True, timeout=10)
-    try:
-        r = subprocess.run(['bluetoothctl', 'connect', sp[nxt]], capture_output=True, text=True, timeout=30)
-        ok = 'success' in (r.stdout + r.stderr).lower()
-    except subprocess.TimeoutExpired:
-        ok = False
+    ok = radiocfg.bt_connect(sp[nxt])
     _sp[0] = 0
     if ok or os.path.exists(CFG + '/listen'):
         subprocess.run(['systemctl', '--user', 'start', 'homewave'])
@@ -187,6 +184,7 @@ def do_disconnect():
     open(CFG + '/bt-off', 'w').close()
     if not os.path.exists(CFG + '/listen'):
         subprocess.run(['systemctl', '--user', 'stop', 'homewave'])
+    radiocfg.airplay_leave(mac())
     if radiocfg.is_airplay(mac()):
         return sname() + ': off'
     return bt('disconnect')

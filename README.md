@@ -1,4 +1,4 @@
-# Homewave for Plex 1.2.2
+# Homewave for Plex 1.2.3
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Building from source](#building-from-source)**
 
@@ -106,6 +106,7 @@ on and let it play. They are not competing products, and they work side by side.
 
 ## Changes
 
+- **1.2.3** (2026-12-10): AirPlay 2 speakers have a Password button to see or change the saved password or PIN, and the field has Show and Hide. Switching from an AirPlay 2 speaker stops it at once (it played on for a few seconds), and switching to a Bluetooth speaker tries to connect up to three times and waits for it, so one tap is enough. The status line shows the AirPlay 2 sound format.
 - **1.2.2** (2026-12-10): the password or PIN field appears for every AirPlay 2 speaker that did not start playing, including a Mac with "Require password" on, which 1.2.1 reported as "did not start playing" without offering the field.
 - **1.2.1** (2026-12-10): AirPlay 2 is built in: the packages for Ubuntu 26.04 and Debian 13 (amd64 and arm64) include it ready-built, so there is nothing to install or compile. Adding an AirPlay 2 speaker now reaches it (the 1.2.0 test sent pure silence, which the speaker never received), so speakers that ask to be paired get their password field. The separate `homewave-airplay2` command is gone.
 - **1.2.0** (2026-12-10): AirPlay 2 speakers, with an optional add-on that was compiled on the server: HomePods, a Mac's AirPlay Receiver and other AirPlay 2 speakers, with pairing from the speaker list.
@@ -203,7 +204,8 @@ appear by themselves; nothing else needs installing.
 Open **System details > Speakers** on the web player. AirPlay 2 speakers are listed as "AirPlay 2". Add one: the
 radio sends it a few seconds of a tone too quiet to hear, to test it. If it asks to be paired, a field for its
 password or PIN appears next to it. Enter it and press **Pair**, and accept on the speaker if it asks. This is
-needed once per speaker, and only for speakers that ask.
+needed once per speaker, and only for speakers that ask. To see or change a saved password or PIN later, press
+**Password** next to the speaker.
 - **A Mac:** in System Settings > General > AirDrop & Handoff, turn on AirPlay Receiver, set "Allow AirPlay for"
   to "Anyone on the same network" or "Everyone", turn on **Require password** and enter that password in
   Homewave. A Mac is set to NTP timing automatically.
