@@ -327,6 +327,8 @@ On GitHub, publishing a release builds all packages and attaches them to the rel
 - `src/usr/bin/` - the commands (links to the program)
 - `src/opt/homewave/airplay2/` - Homewave's changes to pw-airplay and the default AirPlay 2 settings
 - `packaging/build-airplay2.sh` - builds a package with AirPlay 2 for one system
+- `vendor/` - the source of pw-airplay and OwnTone that the AirPlay 2 programs are built from, so builds do not
+  depend on those projects being online
 - `.github/workflows/release.yml` - builds all packages and attaches them when a release is published
 - `src/DEBIAN/` - package information and the install and remove scripts
 - `docs/images/` - the screenshots in this guide
@@ -335,7 +337,7 @@ On GitHub, publishing a release builds all packages and attaches them to the rel
 [`LICENSE`](LICENSE) - GNU General Public License v3.
 
 The packages with AirPlay 2 include pw-airplay and OwnTone (in `/opt/homewave/airplay2`), both under the GNU
-General Public License v2 or later; their licences are included there.
+General Public License v2 or later; their licences are included there, and their source is in `vendor/`.
 
 Homewave works with Plex. Plex is a trademark of Plex, Inc. This program is not made by or affiliated with
 Plex, Inc.
