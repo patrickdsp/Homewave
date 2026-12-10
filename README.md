@@ -1,4 +1,4 @@
-# Homewave for Plex 1.2.21
+# Homewave for Plex 1.2.22
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Building from source](#building-from-source)**
 
@@ -60,7 +60,8 @@ on and let it play. They are not competing products, and they work side by side.
 - One job per button: the browser icon plays in this browser, a speaker button plays on that speaker (also
   coming back from the browser), and **Radio** turns the radio on and off.
 - A Bluetooth speaker the radio moves away from stays connected, so switching back is instant, and is
-  disconnected after 10 minutes unused, so it is free for phones and portable speakers can sleep. Speakers are
+  disconnected after 10 minutes unused, so it is free for phones and portable speakers can sleep. With the
+  radio off, the speaker it is set to is released the same way; **Radio** connects it again. Speakers are
   never blocked.
 - In the speaker list, tap a name to rename it, the broken-link icon to disconnect a speaker, and **×** to
   remove and forget it (a Bluetooth speaker is unpaired too). Removing the speaker in use moves the radio to
@@ -120,6 +121,7 @@ on and let it play. They are not competing products, and they work side by side.
 
 ## Changes
 
+- **1.2.22** (2026-12-10): with the radio off, the Bluetooth speaker it is set to is disconnected after 10 minutes, like speakers not in use, so Radio off is all it takes to free a speaker; turning the radio on connects it again first.
 - **1.2.21** (2026-12-10): AirPlay speakers on the network get the disconnect icon in the speaker list too, like Bluetooth speakers, not only the one in use.
 - **1.2.20** (2026-12-10): speaker list: tap a name to rename it (the Rename button is gone), a broken-link icon disconnects a connected speaker (the speaker in use too, which stops the radio until you tap the speaker again), and × removes and forgets a speaker, unpairing a Bluetooth one from the server. Pressing one speaker button no longer brightens all of them. On phones, a speaker's AirPlay details go on their own line so the name stays readable.
 - **1.2.19** (2026-12-10): switching Bluetooth speakers only moves the sound: the speaker switched away from stays connected, so switching back is instant, and is disconnected after 10 minutes unused. The speaker icon beside the browser icon is gone: a speaker button also brings the sound back from the browser.
