@@ -843,36 +843,10 @@ def split(v):
 LINK = {}
 STRB = [0]
 
-BT_PREF = ['LDAC', 'aptX HD', 'aptX', 'SBC-XQ', 'AAC', 'SBC']
-BT_TRY = {}
-
 def bt_best():
-    out = subprocess.run(['pactl', 'list', 'cards'], capture_output=True, text=True, timeout=5).stdout
-    for card in out.split('\nCard #'):
-        m = re.search(r'Name: (bluez_card\.\S+)', card)
-        if not m:
-            continue
-        name = m.group(1)
-        prof = re.search(r'Active Profile: (\S+)', card)
-        prof = prof.group(1) if prof else ''
-        av, cur = {}, None
-        for line in card.splitlines():
-            mm = re.match(r'\s+(a2dp-sink[\w-]*): .*codec ([^)]+)\)', line)
-            if not mm:
-                continue
-            if mm.group(1) == prof:
-                cur = mm.group(2)
-            if 'available: yes' in line or 'available: unknown' in line:
-                av.setdefault(mm.group(2), mm.group(1))
-        best = next((c for c in BT_PREF if c in av), None)
-        if not best or best == cur:
-            continue
-        key = (name, best)
-        if time.time() - BT_TRY.get(key, 0) < 60:
-            continue
-        BT_TRY[key] = time.time()
-        subprocess.run(['pactl', 'set-card-profile', name, av[best]], capture_output=True, timeout=5)
-        print('bt_best:', name, cur, '->', best, flush=True)
+    """Keep connected Bluetooth speakers on the right codec (the best one, or a lower data rate on a weak link)."""
+    radiocfg.bt_set_best()
+
 
 def airplay_info(key):
     """What PipeWire knows about an AirPlay speaker: address, sound format, volume."""
@@ -1027,6 +1001,8 @@ def link_watch():
                     else:
                         print('rssi read failed:', mac, rr.returncode, repr(rr.stdout[:120]), repr(rr.stderr[:200]), flush=True)
                 LINK['codec'], LINK['rssi'] = codec, rssi
+                if mac and rssi is not None and radiocfg.bt_signal(mac, rssi):
+                    bt_best()  # the link changed between weak and strong: change the codec now
             except Exception as e:
                 print('link_watch error:', type(e).__name__, str(e)[:200], flush=True)
         try:
@@ -3065,7 +3041,7 @@ $('tlp').querySelector('.tlg').addEventListener('click',async e=>{const b=e.targ
  await act(b.dataset.a);setTimeout(pollJob,500);});
 const btRow=(x,kind)=>'<div class="btr">'+(kind==='sp'?'<span class="dot'+(x.connected?' on':'')+'" title="'+(x.connected?'Connected':x.paired?'Paired, not connected':'Not paired')+'"></span>':'')+
  (kind==='sp'?'<span class="nm">'+esc(x.name)+'</span>':'<input type="text" maxlength="24" value="'+esc(x.name)+'" aria-label="Short name">')+
- (x.kind==='airplay'||String(x.mac).startsWith('airplay:')?'<span class="mac air" title="'+(x.v2?'AirPlay 2':'AirPlay')+' speaker on the network'+(x.ip?' at '+esc(x.ip):x.v2?'':', not found right now')+'"><svg viewBox="0 0 24 24"><path d="'+ICW+'"/></svg>'+(x.v2?'AirPlay 2':x.ip?'AirPlay':'not found')+'</span>'+(x.why?'<span class="why">'+esc(x.why)+'</span>':'')+(kind==='sp'&&x.v2?'<span class="apair'+(x.pair?'':' hid')+'"><input type="password" autocomplete="off" placeholder="AirPlay password or PIN" aria-label="AirPlay password or PIN for '+esc(x.name)+'"><button type="button" class="eye" data-eye="1" aria-label="Show the password" title="Show the password">Show</button><button type="button" data-pair="'+esc(x.mac)+'">Pair</button></span>':''):'<span class="mac bt" title="Bluetooth speaker"><svg viewBox="0 0 24 24"><path d="'+ICB+'"/></svg>'+esc(x.mac)+'</span>')+(kind==='sp'?(x.v2&&!x.pair?'<button type="button" data-pw="'+esc(x.mac)+'" title="See or change the AirPlay password or PIN">Password</button>':'')+'<button type="button" data-r="'+esc(x.mac)+'" data-n="'+esc(x.name)+'">Rename</button><button type="button" class="schx" data-x="'+esc(x.mac)+'" aria-label="Remove">&times;</button>':'<button type="button" data-add="'+esc(x.mac)+'">'+(kind==='new'?'Pair and add':'Add')+'</button>'+(kind==='new'?'<button type="button" class="schx" data-h="'+esc(x.mac)+'" title="Hide until the next scan" aria-label="Hide">&times;</button>':''))+'</div>';
+ (x.kind==='airplay'||String(x.mac).startsWith('airplay:')?'<span class="mac air" title="'+(x.v2?'AirPlay 2':'AirPlay')+' speaker on the network'+(x.ip?' at '+esc(x.ip):x.v2?'':', not found right now')+'"><svg viewBox="0 0 24 24"><path d="'+ICW+'"/></svg>'+(x.v2?'AirPlay 2'+(x.ip?' \u00b7 '+esc(x.ip):''):x.ip?esc(x.ip):'not found')+'</span>'+(x.why?'<span class="why">'+esc(x.why)+'</span>':'')+(kind==='sp'&&x.v2?'<span class="apair'+(x.pair?'':' hid')+'"><input type="password" autocomplete="off" placeholder="AirPlay password or PIN" aria-label="AirPlay password or PIN for '+esc(x.name)+'"><button type="button" class="eye" data-eye="1" aria-label="Show the password" title="Show the password">Show</button><button type="button" data-pair="'+esc(x.mac)+'">Pair</button></span>':''):'<span class="mac bt" title="Bluetooth speaker"><svg viewBox="0 0 24 24"><path d="'+ICB+'"/></svg>'+esc(x.mac)+'</span>')+(kind==='sp'?(x.v2&&!x.pair?'<button type="button" data-pw="'+esc(x.mac)+'" title="See or change the AirPlay password or PIN">Password</button>':'')+'<button type="button" data-r="'+esc(x.mac)+'" data-n="'+esc(x.name)+'">Rename</button><button type="button" class="schx" data-x="'+esc(x.mac)+'" aria-label="Remove">&times;</button>':'<button type="button" data-add="'+esc(x.mac)+'">'+(kind==='new'?'Pair and add':'Add')+'</button>'+(kind==='new'?'<button type="button" class="schx" data-h="'+esc(x.mac)+'" title="Hide until the next scan" aria-label="Hide">&times;</button>':''))+'</div>';
 async function loadBt(foundOnly,force){let d;try{d=await (await fetch('/api/bt')).json();}catch(e){return;}
  // never redraw over something being typed: a new name, a rename in progress, a password
  const typing=id=>{const a=document.activeElement;return !!(a&&a.tagName==='INPUT'&&$(id).contains(a));},renaming=()=>!!$('btl').querySelector('.btr > input');
