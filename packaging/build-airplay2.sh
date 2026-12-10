@@ -10,10 +10,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-PWA_REPO=https://github.com/superlemon57/pw-airplay
-PWA_COMMIT=af3f63d119334d9178daf19542a11de2caa26f9f
-OWNTONE_REPO=https://github.com/owntone/owntone-server.git
-OWNTONE_VERSION=29.3   # the version pw-airplay's engine patch is made for
+# The source of both comes from vendor/ in this repository, so a build needs neither project online:
+#   pw-airplay  https://github.com/superlemon57/pw-airplay at af3f63d119334d9178daf19542a11de2caa26f9f
+#   OwnTone     https://github.com/owntone/owntone-server tag 29.3 (the version pw-airplay's engine patch is for)
+PWA_TAR=vendor/pw-airplay-af3f63d.tar.gz
+PWA_SHA=d74ec47f29d7b77bd32af6067f7753a1d24fa9d4cb0de30ca3a8fccced0fab24
+OWNTONE_VERSION=29.3
+OWNTONE_TAR=vendor/owntone-29.3.tar.gz
+OWNTONE_SHA=b6677812d3535b9aab2889234ecff4b059d33723e94b3fb54e4e01a67a7bdabf
 PREFIX=/opt/homewave/airplay2
 
 . /etc/os-release
@@ -25,7 +29,7 @@ esac
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
-apt-get install -y -q --no-install-recommends ca-certificates git build-essential dpkg-dev file \
+apt-get install -y -q --no-install-recommends ca-certificates git build-essential dpkg-dev \
   autoconf automake libtool gettext autopoint gperf bison flex zlib1g-dev libconfuse-dev \
   libcurl4-gnutls-dev libsodium-dev libxml2-dev libsqlite3-dev libevent-dev libjson-c-dev libplist-dev \
   libavcodec-dev libavformat-dev libavfilter-dev libavutil-dev libswscale-dev libgnutls28-dev \
@@ -36,13 +40,16 @@ work=$(mktemp -d)
 extra=$(mktemp -d)
 trap 'rm -rf "$work" "$extra"' EXIT
 
+echo "$PWA_SHA  $PWA_TAR" | sha256sum -c --quiet
+echo "$OWNTONE_SHA  $OWNTONE_TAR" | sha256sum -c --quiet
+
 echo "==> pw-airplay"
-git clone --quiet "$PWA_REPO" "$work/pw-airplay"
-git -C "$work/pw-airplay" -c advice.detachedHead=false checkout --quiet "$PWA_COMMIT"
-git -C "$work/pw-airplay" apply "$PWD/src/opt/homewave/airplay2/pw-airplay-homewave.patch"
+mkdir "$work/pw-airplay" "$work/owntone"
+tar xzf "$PWA_TAR" -C "$work/pw-airplay" --strip-components=1
+(cd "$work/pw-airplay" && git apply "$OLDPWD/src/opt/homewave/airplay2/pw-airplay-homewave.patch")
 
 echo "==> OwnTone $OWNTONE_VERSION"
-git clone --quiet --depth 1 --branch "$OWNTONE_VERSION" "$OWNTONE_REPO" "$work/owntone"
+tar xzf "$OWNTONE_TAR" -C "$work/owntone" --strip-components=1
 cd "$work/owntone"
 git apply "$work/pw-airplay/engine/owntone-$OWNTONE_VERSION.patch"
 # libplist older than 2.4 has no plist_new_unix_date(): give it the same time in Apple's epoch (2001)
