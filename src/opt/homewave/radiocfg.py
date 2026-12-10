@@ -358,6 +358,7 @@ A2_API = 'http://127.0.0.1:3689/api'
 A2_CONF = CFG + '/airplay2.conf'
 A2_BIN = APP + '/airplay2/bin/pw-airplayd'
 A2_UNITS = ('homewave-airplay2-engine', 'homewave-airplay2')
+A2_DB = HOME + '/.local/share/pw-airplay/cache/songs3.db'  # the engine's database (pairing keys)
 A2_PAIR = 470    # status saved when an AirPlay 2 speaker asks to be paired
 A2_SILENT = 471  # status saved when it was asked to play and did not
 A2_BADPW = 472   # status saved when it did not accept the saved password
@@ -460,6 +461,8 @@ def airplay2_check(key, test=False):
     o = airplay2_output(key)
     if o is None:
         return None
+    if o.get('needs_auth_key'):
+        o = _a2_repair(key, o)
     if test and not o.get('needs_auth_key'):
         name, start = o.get('name', ''), time.time()
         p = _play_silence(sink)
@@ -484,6 +487,24 @@ def airplay2_check(key, test=False):
     return _save_check(key, A2_PAIR if o.get('needs_auth_key') else 200)
 
 
+def _a2_repair(key, o):
+    """The engine dropped a speaker's pairing (it does after a refused connection): pair again with the
+    saved password, so the speaker is not left asking to be paired. Returns the speaker's new record."""
+    pw = airplay2_password(key)
+    if not pw:
+        return o
+    try:
+        _a2_api('/outputs/' + o['id'], 'PUT', {'pin': pw})
+    except Exception:
+        return o
+    for _ in range(10):
+        time.sleep(1)
+        n = airplay2_output(key) or {}
+        if not n.get('needs_auth_key'):
+            return n
+    return airplay2_output(key) or o
+
+
 def airplay_forget(dev):
     """A removed AirPlay speaker: drop its last test result and, for AirPlay 2, its saved password."""
     if not is_airplay(dev):
@@ -496,15 +517,55 @@ def airplay_forget(dev):
     except (OSError, ValueError):
         pass
     if is_a2(key):
-        o = airplay2_output(key)
-        if o and _a2_conf_speaker(o['name'], '', False):
-            subprocess.run(['systemctl', '--user', 'restart', *A2_UNITS], capture_output=True, timeout=30)
+        # the engine keeps running, so other AirPlay speakers keep playing
+        name = _a2_name(key)
+        try:
+            _a2_api('/outputs/' + key[2:], 'PUT', {'forget': True})  # the engine's running copy of the key
+        except Exception:
+            pass
+        try:
+            # its stored copy, also for a speaker the engine does not list right now (switched off)
+            import sqlite3
+            c = sqlite3.connect(A2_DB, timeout=5)
+            try:
+                c.execute('UPDATE speakers SET auth_key = NULL WHERE id = ?', (_a2_id(key),))
+                c.commit()
+            finally:
+                c.close()
+        except Exception:
+            pass
+        if name:
+            _a2_conf_speaker(name, '', False)  # the saved password
+
+
+def _a2_id(key):
+    """The engine's id for an AirPlay 2 speaker key, as its database stores it (a signed 64-bit number)."""
+    v = int(str(key)[2:])
+    return v - (1 << 64) if v >= 1 << 63 else v
+
+
+def _a2_name(key):
+    """The engine's name for an AirPlay 2 speaker: from the engine, or, while the speaker is off the
+    network, from the engine's database. '' when unknown."""
+    o = airplay2_output(key)
+    if o:
+        return o.get('name', '')
+    try:
+        import sqlite3
+        c = sqlite3.connect(f'file:{A2_DB}?mode=ro', uri=True, timeout=5)
+        try:
+            r = c.execute('SELECT name FROM speakers WHERE id = ?', (_a2_id(key),)).fetchone()
+        finally:
+            c.close()
+        return (r and r[0]) or ''
+    except Exception:
+        return ''
 
 
 def airplay2_password(key):
     """The password saved for an AirPlay 2 speaker, or ''."""
-    o = airplay2_output(key)
-    if not o:
+    name = _a2_name(key)
+    if not name:
         return ''
     try:
         lines = open(A2_CONF).read().splitlines()
@@ -514,7 +575,7 @@ def airplay2_password(key):
     for l in lines:
         t = l.strip()
         if t.startswith('['):
-            inside = t == f'[speaker "{o["name"]}"]'
+            inside = t == f'[speaker "{name}"]'
         elif inside and t.startswith('password') and '=' in t:
             return t.split('=', 1)[1].strip()
     return ''
@@ -581,6 +642,9 @@ def airplay2_pair(key, password):
         if p:
             p.wait(timeout=15)
         st = 200 if o.get('selected') else airplay2_check(key, test=True)
+        if st != 200:
+            time.sleep(3)  # right after pairing, a speaker's first start can fail; the next one plays
+            st = airplay2_check(key, test=True)
         if st == 200:
             _save_check(key, 200)
             return f'Paired with {name}'
@@ -601,7 +665,87 @@ def airplay2_pair(key, password):
         _save_check(key, A2_PAIR)
         return f'{name} did not accept the password or PIN'
     st = airplay2_check(key, test=True)
+    if st != 200:
+        time.sleep(3)  # right after pairing, a speaker's first start can fail; the next one plays
+        st = airplay2_check(key, test=True)
     return f'Paired with {name}' + ('' if st == 200 else ', but it ' + airplay_refusal(st))
+
+
+# Bluetooth codec: the best sound the speaker offers, except on a link that is nearly gone, where a
+# lower data rate keeps the music playing (it needs less of the link).
+BT_PREF = ['LDAC', 'aptX HD', 'aptX', 'SBC-XQ', 'AAC', 'SBC']
+BT_PREF_WEAK = ['SBC', 'AAC', 'aptX', 'SBC-XQ', 'aptX HD', 'LDAC']
+BT_WEAK_AT, BT_WEAK_N = -16, 2      # weak: this many signal readings in a row at or below this
+BT_GOOD_AT, BT_GOOD_N = -8, 6       # strong again: this many readings in a row at or above this
+BT_WEAK = CFG + '/bt-weak'          # speakers (addresses) on a weak link right now
+_BT_TRY, _BT_SIG = {}, {}
+
+
+def bt_weak():
+    try:
+        return set(open(BT_WEAK).read().split())
+    except OSError:
+        return set()
+
+
+def bt_signal(mac, rssi):
+    """Record a signal reading for a connected speaker (dB from the ideal range; 0 is ideal). Returns
+    True when the speaker changed between a weak and a strong link."""
+    mac = mac.upper()
+    h = (_BT_SIG.get(mac, []) + [rssi])[-max(BT_WEAK_N, BT_GOOD_N):]
+    _BT_SIG[mac] = h
+    weak = bt_weak()
+    was = mac in weak
+    now = was
+    if not was and len(h) >= BT_WEAK_N and all(r <= BT_WEAK_AT for r in h[-BT_WEAK_N:]):
+        now = True
+    elif was and len(h) >= BT_GOOD_N and all(r >= BT_GOOD_AT for r in h[-BT_GOOD_N:]):
+        now = False
+    if now == was:
+        return False
+    weak = (weak | {mac}) if now else (weak - {mac})
+    try:
+        open(BT_WEAK, 'w').write('\n'.join(sorted(weak)) + '\n')
+    except OSError:
+        pass
+    print(f'bt link {mac}:', 'weak, lower data rate' if now else 'strong again, best sound', flush=True)
+    return True
+
+
+def bt_set_best(mac=None):
+    """Put connected Bluetooth speakers (or only this one) on the codec they should use now. Returns True
+    when it switched one (its sound output is then replaced, which takes a moment)."""
+    out = subprocess.run(['pactl', 'list', 'cards'], capture_output=True, text=True, timeout=5).stdout
+    weak, done = bt_weak(), False
+    for card in out.split('\nCard #'):
+        m = re.search(r'Name: (bluez_card\.(\S+))', card)
+        if not m:
+            continue
+        name, cmac = m.group(1), m.group(2).replace('_', ':').upper()
+        if mac and cmac != mac.upper():
+            continue
+        prof = re.search(r'Active Profile: (\S+)', card)
+        prof = prof.group(1) if prof else ''
+        av, cur = {}, None
+        for line in card.splitlines():
+            mm = re.match(r'\s+(a2dp-sink[\w-]*): .*codec ([^)]+)\)', line)
+            if not mm:
+                continue
+            if mm.group(1) == prof:
+                cur = mm.group(2)
+            if 'available: yes' in line or 'available: unknown' in line:
+                av.setdefault(mm.group(2), mm.group(1))
+        best = next((c for c in (BT_PREF_WEAK if cmac in weak else BT_PREF) if c in av), None)
+        if not best or best == cur:
+            continue
+        k = (name, best)
+        if time.time() - _BT_TRY.get(k, 0) < 60:
+            continue
+        _BT_TRY[k] = time.time()
+        subprocess.run(['pactl', 'set-card-profile', name, av[best]], capture_output=True, timeout=5)
+        print('bt codec:', name, cur, '->', best, flush=True)
+        done = True
+    return done
 
 
 def bt_connect(mac, tries=3):

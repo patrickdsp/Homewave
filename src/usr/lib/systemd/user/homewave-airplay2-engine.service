@@ -8,6 +8,10 @@ PartOf=homewave-airplay2.service
 
 [Service]
 Type=simple
+TimeoutStartSec=120
+# at boot, wait (up to 30 s) for the AirPlay clock (homewave-airptpd, a system service): the engine looks
+# for it only when it starts, and AirPlay 2 speakers other than Macs need it
+ExecStartPre=/bin/sh -c 'systemctl is-enabled -q homewave-airptpd 2>/dev/null || exit 0; for i in $$(seq 30); do systemctl is-active -q homewave-airptpd && sleep 1 && exit 0; sleep 1; done; exit 0'
 ExecStartPre=/bin/sh -c 'mkdir -p "%h/Homewave" && { [ -f "%h/Homewave/airplay2.conf" ] || install -m 600 /opt/homewave/airplay2/airplay2.conf "%h/Homewave/airplay2.conf"; }'
 ExecStartPre=/opt/homewave/airplay2/bin/pw-airplayd -c %h/Homewave/airplay2.conf --write-engine-conf %h/.local/share/pw-airplay/owntone.conf
 ExecStart=/opt/homewave/airplay2/owntone/sbin/owntone -f -c %h/.local/share/pw-airplay/owntone.conf

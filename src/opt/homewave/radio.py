@@ -542,6 +542,14 @@ def keep_sink():
                 sinks = {p[0]: p[1] for p in (l.split('\t') for l in run('sinks').splitlines()) if len(p) > 1}
         mpv = {p[0] for p in (l.split('\t') for l in run('clients').splitlines()) if len(p) > 2 and p[2].strip() == 'mpv'}
         ours = [p for p in (l.split('\t') for l in run('sink-inputs').splitlines()) if len(p) > 2 and p[2] in mpv]
+        if not gone and want.startswith('bluez_output') and any(sinks.get(p[1]) != want for p in ours):
+            # a Bluetooth speaker just came: first put it on the right codec, then move the music there,
+            # so the codec change does not break up the music once it plays
+            try:
+                if radiocfg.bt_set_best(MAC):
+                    return
+            except Exception as e:
+                print('bt codec error:', e, flush=True)
         if gone and ours and not HELD[0]:
             try:
                 playing = not (ask(['get_property', 'pause']) or {}).get('data')

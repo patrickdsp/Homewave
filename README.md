@@ -1,4 +1,4 @@
-# Homewave for Plex 1.2.7
+# Homewave for Plex 1.2.8
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Building from source](#building-from-source)**
 
@@ -57,7 +57,11 @@ on and let it play. They are not competing products, and they work side by side.
   or PIN field in the speaker list.
 - The radio tests an AirPlay speaker when you add or select it. If the speaker refuses the connection, playback
   stays on the speaker already in use and the reason is shown.
-- Rename or remove speakers. Removing an AirPlay speaker also forgets its saved password.
+- Rename or remove speakers. Removing an AirPlay 2 speaker forgets its pairing and saved password, also while the
+  speaker is off, and other AirPlay speakers keep playing.
+- Bluetooth sound: the best codec the speaker offers (for example SBC-XQ), chosen before the music starts so
+  connecting does not break it up. When the signal stays very weak, the speaker moves to a lower data rate
+  (standard SBC), which keeps the music playing; it moves back once the signal is strong again.
 - When the speaker in use turns off, the music waits, paused, on a silent output ("Homewave-no-speaker") and
   never moves to another speaker. After 10 seconds the radio stops and saves its place.
 - Signal strength display. It needs a small sudo rule: run `homewave-setup speakers` to be offered it (not
@@ -108,6 +112,7 @@ on and let it play. They are not competing products, and they work side by side.
 
 ## Changes
 
+- **1.2.8** (2026-12-10): the sound gets real-time priority, so a busy processor (Plex analysing a library, for example) no longer breaks up Bluetooth playback; set up by updating or by `homewave-setup`, it takes effect after the next restart of the server. A Bluetooth speaker gets its codec before the music moves to it, so connecting no longer starts with a burst of glitches; on a very weak signal it moves to standard SBC and back once the signal is strong again. Removing an AirPlay 2 speaker forgets its pairing too, also while the speaker is off, without stopping AirPlay for other speakers. When the AirPlay engine has dropped a speaker's pairing, Homewave pairs again with the saved password, and after pairing it tries playback a second time before reporting a failure. The AirPlay engine waits for the AirPlay clock at boot, which AirPlay 2 speakers other than Macs need. The speaker list shows AirPlay addresses again.
 - **1.2.7** (2026-12-10): the AirPlay 2 status shows only the codec (ALAC), like Bluetooth.
 - **1.2.6** (2026-12-10): the upload rate on an AirPlay 2 speaker is now what is actually sent to it. It showed a few kbps: the engine sends the audio in a way the process counters Homewave read do not see, so the engine now counts it itself (a small patch to OwnTone, in the source). The AirPlay status no longer shows the speaker icon twice, and reads "ALAC 44.1 kHz/16-bit".
 - **1.2.5** (2026-12-10): a paired AirPlay 2 speaker that asks for a password (a Mac with "Require password") no longer asks to be paired again: Homewave took the speaker's "asks for pairing" flag, which stays on after pairing, for a missing pairing. AirPlay speakers that announce AirPlay 2 are no longer offered over AirPlay 1, even while AirPlay 2 is stopped. The speaker list no longer shows AirPlay addresses or marks an AirPlay speaker as connected while the radio plays elsewhere.
@@ -174,6 +179,8 @@ The wizard asks about:
 - **Stations:** created from the genres and styles in your libraries.
 - **Bluetooth speakers:** optional.
 - **Web page:** the web player and the terminal page.
+- **Real-time priority** for the sound (needs your password), so busy programs such as Plex cannot break it up.
+  It takes effect after the next restart of the server. Updating sets it up by itself for existing users.
 
 Press Enter at any question to accept the suggested answer in brackets. At the end, setup starts the radio
 services and shows the addresses of the player and terminal pages, using this machine's network address.

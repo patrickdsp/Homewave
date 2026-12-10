@@ -550,6 +550,14 @@ def start_services():
         print('  The radio should keep running when nobody is logged in to this server, and start at boot.')
         if yes('  Allow that now (sudo loginctl enable-linger)?', True):
             subprocess.run(['sudo', 'loginctl', 'enable-linger', os.environ.get('USER', '')])
+    rt = f'/etc/systemd/system/user@{os.getuid()}.service.d/homewave-realtime.conf'
+    if not os.path.exists(rt):
+        print('  Real-time priority for the sound keeps it from breaking up while other programs (such as Plex)')
+        print('  keep the processor busy. It takes effect after the next restart of the server.')
+        if yes('  Allow that now (needs your password)?', True):
+            subprocess.run(['sudo', 'sh', '-c',
+                            f'mkdir -p "{os.path.dirname(rt)}" && printf "# Homewave: real-time priority for the audio (PipeWire) of %s\\n[Service]\\nLimitRTPRIO=95\\nLimitNICE=-19\\n" '
+                            f'"{os.environ.get("USER", "")}" > "{rt}" && systemctl daemon-reload'])
     import time
     time.sleep(2)
     bad = [s for s in ('homewave-gui', 'homewave-web', 'homewave-bt-watch')

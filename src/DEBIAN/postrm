@@ -1,6 +1,12 @@
 #!/bin/sh
 set -e
 if [ "$1" = remove ] || [ "$1" = purge ]; then
+  for f in /etc/systemd/system/user@*.service.d/homewave-realtime.conf; do
+    [ -f "$f" ] || continue
+    rm -f "$f"
+    rmdir "$(dirname "$f")" 2>/dev/null || true
+  done
+  systemctl daemon-reload 2>/dev/null || true
   echo "Homewave is removed. Each user's settings and track lists stay in ~/Homewave;"
   echo "delete that folder to remove them too."
 fi
