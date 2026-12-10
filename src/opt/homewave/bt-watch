@@ -7,6 +7,21 @@ while true; do
   if "/opt/homewave/radio-speaker" --up; then now=up; else now=down; fi
   if [ "$now" = down ]; then
     [ -z "$since" ] && since=$(date +%s)
+    # safety net: the Bluetooth speaker the radio is set to must never stay blocked (only speakers the
+    # radio moved away from are); not while a speaker switch is running
+    if [ $((n % 4)) = 0 ]; then
+      m=$("/opt/homewave/radio-speaker")
+      if [[ "$m" =~ ^([0-9A-F]{2}:){5}[0-9A-F]{2}$ ]]; then
+        (
+          flock -n 9 || exit 0
+          if bluetoothctl info "$m" | grep -q "Blocked: yes"; then
+            echo "speaker $m was blocked although the radio is set to it: unblocking"
+            bluetoothctl unblock "$m" >/dev/null 2>&1
+            timeout 30 bluetoothctl connect "$m" >/dev/null 2>&1 9>&- &
+          fi
+        ) 9>"$HOME/Homewave/.speaker-switch"
+      fi
+    fi
     if [ $(( $(date +%s) - since )) -ge 10 ]; then
       "/opt/homewave/radio-save"; systemctl --user stop homewave
     fi
