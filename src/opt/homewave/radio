@@ -123,8 +123,8 @@ def _do_speaker():
     # no restart: a running radio follows the new speaker by itself; 'start' only starts a stopped one
     if cur in sp:
         radiocfg.airplay_leave(sp[cur])
-    if cur in sp and sp[cur] != 'web' and not radiocfg.is_airplay(sp[cur]):
-        radiocfg.bt_release(sp[cur])
+    # a Bluetooth speaker switched away from stays connected; the web page's service disconnects it
+    # after 10 minutes unused
     try:
         os.remove(CFG + '/bt-off')
     except OSError:

@@ -890,6 +890,31 @@ def airplay_info(key):
     return {'found': False}
 
 
+BT_IDLE = 600       # seconds a Bluetooth speaker not in use stays connected
+BT_USED = {}        # speaker address: when the radio was last set to it
+BT_T0 = time.time()
+
+
+def bt_idle_release():
+    """Disconnect Bluetooth speakers the radio has not been set to for BT_IDLE seconds, so they are free
+    for phones and portable ones can sleep. The speaker the radio is set to is never disconnected."""
+    try:
+        sp = json.load(open(R['CFG'] + '/speakers.json'))
+    except (OSError, ValueError):
+        return
+    cur = R['mac']()
+    now = time.time()
+    BT_USED[cur] = now
+    for mac in sp.values():
+        if mac == cur or not re.fullmatch(r'([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}', mac):
+            continue
+        if now - BT_USED.get(mac, BT_T0) < BT_IDLE:
+            continue
+        if 'Connected: yes' in btctl('info', mac, timeout=4):
+            print('bt: not used for', BT_IDLE // 60, 'minutes:', flush=True)
+            radiocfg.bt_release(mac)
+
+
 def link_watch():
     last, n, lastb, lastp = None, 0, None, None
     hc = []
@@ -971,6 +996,11 @@ def link_watch():
             night_sync()
         except Exception as e:
             print('night_sync error:', e, flush=True)
+        if n % 30 == 15:
+            try:
+                bt_idle_release()
+            except Exception as e:
+                print('bt_idle_release:', e, flush=True)
         if n % 30 == 0 and radiocfg.airplay2_installed():
             try:
                 radiocfg.a2_sync_offered()  # names the engine did not know yet at start
@@ -1133,6 +1163,8 @@ def _do_spk(name):
         return 'No speakers configured'
     if name not in sp:
         return 'Unknown speaker'
+    if os.path.exists(LISTEN):
+        listen_off()  # a speaker button also brings the sound back from the browser
     cur = R['sname']()
     up = cur in sp and radiocfg.speaker_up(sp[cur]) and not os.path.exists(R['CFG'] + '/listen')
     R['_sp'][0] = 0
@@ -1150,8 +1182,8 @@ def _do_spk(name):
     was = radio_on()
     if cur in sp:
         radiocfg.airplay_leave(sp[cur])
-    if cur in sp and not radiocfg.is_airplay(sp[cur]):
-        radiocfg.bt_release(sp[cur])
+    # a Bluetooth speaker switched away from stays connected, so switching back is instant; it is
+    # disconnected after 10 minutes unused (link_watch)
     try:
         os.remove(R['CFG'] + '/bt-off')
     except OSError:
@@ -2847,7 +2879,7 @@ function show(s){
  /* listen in chip */{const d=$('chips').querySelector('.dot');const w=s.listen?'<svg class="nic" viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2zm0 5v9h16V9H4zm1.5-3a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm3 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm3 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2z" fill-rule="evenodd"/></svg>'+((s.lid&&s.lid!==LID)?'other browser':(BR||'this browser')):((on&&s.scur)?'<svg class="nic" viewBox="0 0 24 24"><path d="'+((s.spkk||{})[s.scur]==='airplay'?ICW:ICB)+'"/></svg>'+esc(s.scur):'');if(w&&d)d.insertAdjacentHTML('afterend','<span class="lsn">'+w+'</span><span class="bsep">\u00b7</span>');}
  $('nx').innerHTML=[['Previous','Previous:'],['Next up','Next up:']].filter(x=>r[x[1]]||!s.radio).map(x=>'<div class="nxr" data-a="'+(x[0]==='Previous'?'prev':'next')+'"><span class="k">'+x[0]+'</span><span>'+esc((r[x[1]]||['\u00a0']).join(' '))+'</span></div>').join('');
  $('radio').querySelector('.tl').textContent='Radio';$('ngt').classList.toggle('on',!!s.night);$('radio').classList.toggle('off',!s.radio);
- $('bt').querySelector('.tl').textContent=on?'Bluetooth: on':'Bluetooth: off';$('bt').classList.toggle('off',!on);/* out switch */{window._lis=!!s.listen;const e=$("osw"),h=!!want,b=!s.listen&&on,k=[h,b].join();if(e._k!==k){e._k=k;e.innerHTML='<button data-o="here" title="Play in this browser'+(BR?' ('+BR+')':'')+'" aria-label="Play in this browser" class="'+(h?'on':'')+'"><svg viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2zm0 5v9h16V9H4zm1.5-3a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm3 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm3 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2z" fill-rule="evenodd"/></svg></button><button data-o="bt" title="Play on the speaker" aria-label="Play on the speaker" class="'+(b?'on':'')+'"><svg viewBox="0 0 24 24"><path d="M17 2H7c-1.1 0-2 .9-2 2v16c0 1.1.9 1.99 2 1.99L17 22c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-5 2c1.1 0 2 .9 2 2s-.9 2-2 2c-1.11 0-2-.9-2-2s.89-2 2-2zm0 16c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg></button>';}}{const e=$("spsw"),N=s.spks||[],k=JSON.stringify([N,s.scur,on,s.spkk]);if(e._k!==k){e._k=k;e.classList.toggle('off',!on);e.innerHTML=N.map(n=>'<button data-n="'+esc(n)+'" title="Connect '+esc(n)+', tap again to disconnect" class="'+(on&&n===s.scur?'on':'')+'"><svg viewBox="0 0 24 24"><path d="'+((s.spkk||{})[n]==='airplay'?ICW:ICB)+'"/></svg><span class="sn">'+esc(n)+'</span></button>').join('');}}
+ $('bt').querySelector('.tl').textContent=on?'Bluetooth: on':'Bluetooth: off';$('bt').classList.toggle('off',!on);/* out switch */{window._lis=!!s.listen;const e=$("osw"),h=!!want,b=!s.listen&&on,k=[h,b].join();if(e._k!==k){e._k=k;e.innerHTML='<button data-o="here" title="Play in this browser'+(BR?' ('+BR+')':'')+'" aria-label="Play in this browser" class="'+(h?'on':'')+'"><svg viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2zm0 5v9h16V9H4zm1.5-3a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm3 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm3 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2z" fill-rule="evenodd"/></svg></button>';}}{const e=$("spsw"),N=s.spks||[],k=JSON.stringify([N,s.scur,on,s.spkk]);if(e._k!==k){e._k=k;e.classList.toggle('off',!on);e.innerHTML=N.map(n=>'<button data-n="'+esc(n)+'" title="Connect '+esc(n)+', tap again to disconnect" class="'+(on&&n===s.scur?'on':'')+'"><svg viewBox="0 0 24 24"><path d="'+((s.spkk||{})[n]==='airplay'?ICW:ICB)+'"/></svg><span class="sn">'+esc(n)+'</span></button>').join('');}}
  /* of */if(r['Track:'])r['Track:']=r['Track:'].map(v=>v.replace(/(\d+)\s*\/\s*(\d+)/,'$1 of $2'));if(r['Playlist:']){const nm=s.plabel||(r['Station:']||[''])[0];r['Playlist:']=['Track '+r['Playlist:'][0]+(nm?' in \u0001'+nm:'')];}
  const tagRow=(lab,kind,arr)=>arr&&arr.length?'<span class="k">'+lab+'</span><span class="v">'+arr.map(n=>'<span class="tgl" data-kind="'+kind+'" data-n="'+encodeURIComponent(n)+'">'+esc(n)+'</span>').join(' \u00b7 ')+'</span>':'';
  const tagsH=s.kind?'':tagRow('Style','style',s.styles)+tagRow('Mood','mood',s.moods);let tagsDone=false;
@@ -3240,7 +3272,7 @@ function libExtra(inp,box,mode){const q=$(inp).value.toLowerCase().trim();if(q.l
    box.appendChild(e);});});}
 refresh();setInterval(refresh,1000);
 /* out switch */$("osw").addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.o==='here'){if(!want)toggleL();}else if(want){toggleL();}else if(window._lis){act('listenoff');}});
-/* spk toggle */$("spsw").addEventListener('click',e=>{const b=e.target.closest('button');if(b)act('spk/'+encodeURIComponent(b.dataset.n));});
+/* spk toggle */$("spsw").addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(want){want=false;stopL();updL();}act('spk/'+encodeURIComponent(b.dataset.n));});
 </script></body></html>'''
 
 
