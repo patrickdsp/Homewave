@@ -2708,7 +2708,12 @@ html{--tc:#171518;--tc2:#171518;transition:--tc 2s ease,--tc2 2s ease;background
 .tlg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .tlg button,#btsc,.btr button,.btr input{height:34px;border-radius:10px;border:1px solid transparent;background:rgba(255,255,255,.045);box-shadow:inset 0 1px 0 rgba(255,255,255,.06);color:var(--key);font:600 13px -apple-system,system-ui,sans-serif;padding:0 12px;cursor:pointer}
 .btr input{color:var(--hi);font-weight:400;cursor:text;width:120px;min-width:0}
-.tlg button:hover,#btsc:hover,.btr button:hover{background:rgba(255,255,255,.09)}
+.tlg button:hover,#btsc:hover,.btr button:hover,.tlr button:hover{background:rgba(255,255,255,.09)}
+.tlr{display:flex;align-items:center;gap:8px;margin-top:8px;padding-left:10px;font-size:13px;color:var(--fg)}
+.tlr input,.tlr button{height:34px;box-sizing:border-box;border-radius:10px;border:1px solid transparent;background:rgba(255,255,255,.045);box-shadow:inset 0 1px 0 rgba(255,255,255,.06);font:13px -apple-system,system-ui,sans-serif}
+.tlr input{width:56px;padding:0 6px;text-align:center;color:var(--hi);font-variant-numeric:tabular-nums}
+.tlr input.bad{border-color:#b55!important}
+.tlr button{margin-left:auto;padding:0 16px;color:var(--key);font-weight:600;cursor:pointer}
 .tlg button:disabled,#btsc:disabled{opacity:.5;cursor:default}
 #jobo{margin-top:8px;border-radius:10px;background:rgba(0,0,0,.25);padding:8px 10px}
 #jobo.hid{display:none}
@@ -2881,22 +2886,20 @@ html{--tc:#171518;--tc2:#171518;transition:--tc 2s ease,--tc2 2s ease;background
 <details data-k="sch"><summary><span class="an">Schedule</span><span class="as" id="sum-sch"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab" id="sch">
 <div id="schl"></div><div class="scha"><input type="text" id="scht" placeholder="06:30" inputmode="numeric" maxlength="5" autocomplete="off" aria-label="Start time, 24-hour"><select id="schs"></select><button type="button" id="schb">Add</button></div></div></details>
 <details data-k="ngt"><summary><span class="an">Night mode</span><span class="as" id="sum-ngt"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab" id="ngp">
-<div class="ngn">Lowers the bass on the speakers with a low shelf at these times. The Night button still turns it on or off by hand.</div>
+<div class="ngn">Lowers the bass on the speakers.</div>
 <div class="ngh">Times</div><div id="ngl"></div>
 <div class="ngg"><span class="ngk">From</span><input type="text" id="ng1" placeholder="22:00" inputmode="numeric" maxlength="5" autocomplete="off" aria-label="From, 24-hour"><span class="ngu">to</span><input type="text" id="ng2" placeholder="08:00" inputmode="numeric" maxlength="5" autocomplete="off" aria-label="To, 24-hour"><span class="ngu"></span><span></span><button type="button" id="ngb">Add</button></div>
 <div class="ngh">Bass cut</div>
 <div class="ngg"><span class="ngk">Low shelf</span><input type="text" id="ngg" inputmode="decimal" maxlength="5" autocomplete="off" aria-label="Low shelf gain in dB"><span class="ngu">dB at</span><input type="text" id="ngf" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="Low shelf frequency in Hz"><span class="ngu">Hz</span><span></span><button type="button" id="ngsv">Save</button></div></div></details>
 <details data-k="pls"><summary><span class="an">Plex playlists</span><span class="as" id="sum-pls"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab" id="plp">
-<div class="ngn">Turn on <b>Station</b> to play a Plex playlist as a station next to All Music. The heart picks the playlist the Favourites station plays.</div><div id="pll"></div></div></details>
-<details data-k="rsm"><summary><span class="an">Resume</span><span class="as" id="sum-rsm"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab" id="rsp">
-<div class="ngn">Stations set to Play: In order with Resume on keep your spot in every album you start, so each audiobook or set carries on where you left it. A spot is forgotten when the album is played to its end, or after this many days without playing it.</div>
-<div class="ngg"><span class="ngk">Forget after</span><input type="text" id="rsd" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="Days before a saved spot is forgotten"><span class="ngu">days</span><span></span><span></span><button type="button" id="rssv">Save</button></div></div></details>
+<div class="ngn"><b>Station</b>: play it as a station. Heart: your Favourites.</div><div id="pll"></div></div></details>
 <details data-k="spk"><summary><span class="an">Speakers</span><span class="as" id="sum-spk"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab" id="spp">
 <div id="btl"></div>
-<div class="scha"><button type="button" id="btsc">Scan for speakers</button><span class="ngn" id="btn">Put a Bluetooth speaker in pairing mode first. AirPlay speakers on your network show up by themselves.</span></div><div class="ngn" id="btst"></div>
+<div class="scha"><button type="button" id="btsc">Scan for speakers</button><span class="ngn" id="btn">Put a Bluetooth speaker in pairing mode first.</span></div><div class="ngn" id="btst"></div>
 <div id="btf"></div></div></details>
 <details data-k="tls"><summary><span class="an">Tools</span><span class="as" id="sum-tls"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab" id="tlp">
 <div class="tlg"><button type="button" data-a="restartradio" title="Stop and start the radio, keeping your place">Restart radio</button><button type="button" data-a="restartweb" title="Restart this web page's server">Restart web page</button><button type="button" data-a="updatestations" title="Read genres and styles from Plex and update the stations you have not edited">Update stations</button><button type="button" data-a="rebuildcaches" title="Read years, update stations and rebuild every station's track list (also runs daily at 05:00)">Rebuild caches</button></div>
+<div class="tlr"><span>Forget resumed files after</span><input type="text" id="rsd" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="Days"><span>days</span><button type="button" id="rssv">Save</button></div>
 <div id="jobo" class="hid"><div class="jr"><span id="jobh"></span><button type="button" id="jobt">Details</button></div><pre id="jobl" class="hid"></pre></div></div></details>
 <div class="ver"><a href="https://patrickdsp.github.io/Homewave/" target="_blank" rel="noopener">@@VERSION@@</a></div>
 </div>
@@ -2937,8 +2940,8 @@ html{--tc:#171518;--tc2:#171518;transition:--tc 2s ease,--tc2 2s ease;background
  <div class="stl">Years (optional)</div>
  <div class="syr"><input id="sty1" inputmode="numeric" maxlength="4" placeholder="from" autocomplete="off"><span>to</span><input id="sty2" inputmode="numeric" maxlength="4" placeholder="to" autocomplete="off"></div></div>
  <div id="stlw"><div class="stl">Libraries</div><div class="stseg stmulti" id="stlibs"></div></div>
- <div class="stl">Play</div><div class="stopt"><div class="stseg" id="stord"><button type="button" data-v="shuffle">Shuffle</button><button type="button" data-v="album">In order</button></div><span class="sthint">In order: album by album, track by track</span></div>
- <div class="stl">Resume</div><div class="stopt"><div class="stseg" id="stres"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></div><span class="sthint">On: carries on where you left off; with In order, in every album you started</span></div>
+ <div class="stl">Play</div><div class="stopt"><div class="stseg" id="stord"><button type="button" data-v="shuffle">Shuffle</button><button type="button" data-v="album">In order</button></div></div>
+ <div class="stl">Resume</div><div class="stopt"><div class="stseg" id="stres"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></div></div>
  <div id="stpx"><div class="stl">Plex</div><div class="stpr"><button type="button" id="stpl">Add to Plex playlists</button><span id="stpn"></span></div></div>
  <div id="stinfo"></div>
  <div class="sbtn"><button type="button" id="stdl" class="dang">Delete</button><span class="sp"></span><button type="button" id="stcn">Cancel</button><button type="button" id="stsv" class="pri">Save</button></div>
@@ -3214,10 +3217,10 @@ $('stpl').onclick=async()=>{if(!ED||!ED.old)return;const on=$('stpl').dataset.on
 function drawEd(){const ch=(e,neg)=>{const [k,n]=tagLabel(e),c=tagCount(e);
   return '<span class="ch">'+(k==='style'?'<i>style</i>':'')+'<b>'+esc(n)+'</b>'+(c!=null?'<i>'+c.toLocaleString()+'</i>':'')+'<button type="button" data-e="'+esc(e)+'" aria-label="Remove">&times;</button></span>';};
  const pos=ED.spec.filter(e=>!e.startsWith('-')),neg=ED.spec.filter(e=>e.startsWith('-'));
- $('sti').innerHTML=pos.map(e=>ch(e)).join('')||'<span class="none">'+($('sty1').value.trim()?'All music from these years.':'Everything in the chosen libraries. Add a genre or style below to narrow it down, or set years.')+'</span>';
+ $('sti').innerHTML=pos.map(e=>ch(e)).join('')||'<span class="none">'+($('sty1').value.trim()?'All music from these years.':'Everything in the chosen libraries.')+'</span>';
  $('stx').innerHTML=neg.map(e=>ch(e,1)).join('')||'<span class="none">None</span>';
  const tot=pos.reduce((a,e)=>a+(tagCount(e)||0),0);
- if(!$('stinfo').classList.contains('err')&&!$('stsv').disabled)$('stinfo').textContent=tot?'Up to about '+tot.toLocaleString()+' tracks before exclusions and years.':'';}
+ if(!$('stinfo').classList.contains('err')&&!$('stsv').disabled)$('stinfo').textContent=tot?'About '+tot.toLocaleString()+' tracks':'';}
 function drawRes(){const q=$('stq').value.trim().toLowerCase(),r=[];
  if(q&&TT){for(const k of ['genre','style'])for(const [n,c] of Object.entries(TT[k]||{}))if(n.toLowerCase().includes(q))r.push([k,n,c]);}
  r.sort((a,b)=>{const s=x=>x[1].toLowerCase().startsWith(q)?0:1;return s(a)-s(b)||(b[2]||0)-(a[2]||0)||a[1].localeCompare(b[1]);});
@@ -3274,7 +3277,7 @@ const hhmmIn=i=>{const v=i.value.trim(),m=v.match(/^(\d{1,2})(?::?(\d{2}))?$/);i
 async function loadNight(){let d;try{d=await (await fetch('/api/night')).json();}catch(e){return;}
  const now=new Date(),m=now.getHours()*60+now.getMinutes(),mins=t=>+t.slice(0,2)*60+ +t.slice(3);
  $('ngl').innerHTML=d.windows.length?d.windows.map(([a,b])=>{const x=mins(a),y=mins(b),act=x<y?(m>=x&&m<y):(m>=x||m<y);
-  return '<div class="schr ngr'+(act?' now':'')+'"><svg viewBox="0 0 24 24"><path d="M12.3 2a9.9 9.9 0 1 0 9.7 12.2A7.9 7.9 0 0 1 12.3 2z"/></svg><span class="t">'+a+'</span><span class="ngd">–</span><span class="t">'+b+'</span><span class="s">'+(act?'on now':'')+'</span><button type="button" class="schx" data-t="'+a+'" aria-label="Remove">&times;</button></div>';}).join(''):'<div class="sche">No automatic night mode. Use the Night button.</div>';
+  return '<div class="schr ngr'+(act?' now':'')+'"><svg viewBox="0 0 24 24"><path d="M12.3 2a9.9 9.9 0 1 0 9.7 12.2A7.9 7.9 0 0 1 12.3 2z"/></svg><span class="t">'+a+'</span><span class="ngd">–</span><span class="t">'+b+'</span><span class="s">'+(act?'on now':'')+'</span><button type="button" class="schx" data-t="'+a+'" aria-label="Remove">&times;</button></div>';}).join(''):'<div class="sche">No night times.</div>';
  $('sum-ngt').textContent=(d.windows.length?d.windows.map(([a,b])=>a+'–'+b).join(', '):'By hand only')+' · '+d.gain+' dB at '+d.freq+' Hz';
  if(document.activeElement!==$('ngg'))$('ngg').value=d.gain;if(document.activeElement!==$('ngf'))$('ngf').value=d.freq;}
 ['ng1','ng2','ngg','ngf'].forEach(i=>$(i).addEventListener('input',()=>$(i).classList.remove('bad')));
@@ -3346,7 +3349,7 @@ document.querySelectorAll('#setl details').forEach(dt=>dt.addEventListener('togg
  document.querySelectorAll('#setl details').forEach(o=>{if(o!==dt)o.open=false;});(LOAD[dt.dataset.k]||(()=>{}))();}));
 function loadSums(){loadSched();loadNight();loadBt();loadPl();loadSpots();pollJob();}
 async function loadSpots(){let d;try{d=await (await fetch('/api/spots')).json();}catch(e){return;}
- $('sum-rsm').textContent=d.count+(d.count===1?' album':' albums')+' with a saved spot · forgotten after '+d.days+' days';if(document.activeElement!==$('rsd'))$('rsd').value=d.days;}
+ if(document.activeElement!==$('rsd'))$('rsd').value=d.days;}
 $('rsd').addEventListener('input',()=>$('rsd').classList.remove('bad'));
 $('rssv').addEventListener('click',async()=>{const v=$('rsd').value.trim();if(!/^\d+$/.test(v)||+v<1||+v>3650){$('rsd').classList.add('bad');return;}await act('spotdays?d='+v);loadSpots();});
 /* playlists */
