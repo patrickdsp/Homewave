@@ -23,6 +23,8 @@ DEFAULTS = {
     'schedule': [],
     'pinned': ['all music', 'favourites'],
     'min_tracks': 30,
+    # saved spots in albums (In order stations with Resume on) are forgotten after this many days
+    'spot_days': 60,
     # night mode: low shelf on the speakers during these windows [[from, to], ...]
     'night': {'windows': [['22:00', '08:00']], 'gain': -6, 'freq': 150},
 }
@@ -115,6 +117,37 @@ def st_opts_write(d):
     os.makedirs(CFG, exist_ok=True)
     json.dump(d, open(OPTS + '.tmp', 'w'), indent=1, ensure_ascii=False)
     os.replace(OPTS + '.tmp', OPTS)
+
+
+SPOTS = CFG + '/spots.json'
+
+
+def spots_load():
+    try:
+        d = json.load(open(SPOTS))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def spots_write(d):
+    days = C.get('spot_days', 60)
+    try:
+        cut = time.time() - float(days) * 86400
+    except (TypeError, ValueError):
+        cut = 0
+    d = {k: v for k, v in d.items() if k == '_last' or (isinstance(v, dict) and v.get('ts', 0) >= cut)}
+    if d.get('_last', {}).get('key') not in d:
+        d.pop('_last', None)
+    json.dump(d, open(SPOTS + '.tmp', 'w'), ensure_ascii=False)
+    os.replace(SPOTS + '.tmp', SPOTS)
+    return d
+
+
+def spot_wanted(station):
+    """Stations that keep a spot in every album: In order with Resume on."""
+    o = st_opts(station)
+    return bool(o['resume']) and o['order'] == 'album'
 
 
 def st_slug(name):

@@ -1,4 +1,4 @@
-# Homewave for Plex 1.3.0
+# Homewave for Plex 1.3.1
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Website](https://patrickdsp.github.io/Homewave/)**
 
@@ -36,7 +36,8 @@ button. Anyone at home can change the station from a phone or computer.
 ### Several libraries
 - Each station picks its libraries: All, or only the ones you choose.
 - Play shuffled, or in order: album by album, track by track.
-- Resume: coming back to a station carries on with the same song, at the same spot.
+- Resume: coming back to a station carries on where you left off. In order, every album you started keeps its
+  spot, shared by all stations; spots are forgotten after 60 days (you can change this) or once an album ends.
 - Audiobooks and DJ sets: a station of that library, in order, with Resume on.
 
 ### Speakers
@@ -82,6 +83,10 @@ button. Anyone at home can change the station from a phone or computer.
 - AirPlay speakers on another network (VLAN) need mDNS forwarded by your router.
 
 ## Changelog
+- **1.3.1** (2026-12-11): In order stations with Resume on keep a spot in every album you start, also when you
+  pick the album from a library tab; spots are forgotten after 60 days (Resume in System details) or when the
+  album ends. Decade stations are built from their own libraries. The station editor uses the player's colours,
+  and the speaker list shows the Bluetooth or AirPlay icon in front of each name.
 - **1.3.0** (2026-12-11): each station picks its libraries (All, or only some), plays shuffled or in order, and
   can resume where it left off. Libraries are no longer Grouped or Separate: updating turns each Separate library
   into a station of its own (in order, resuming) and keeps the other stations on the libraries they used. On
@@ -261,6 +266,7 @@ A year range works on its own, or combined with a genre to limit that station to
 | `~/Homewave/config.json` | settings for Plex, libraries, web page, schedule, night mode and playlists |
 | `~/Homewave/stations.json` | station definitions |
 | `~/Homewave/station-opts.json` | each station's libraries, order and resume |
+| `~/Homewave/spots.json` | saved spots in albums, for In order stations with Resume on |
 | `~/Homewave/speakers.json` | Bluetooth speaker settings |
 | `~/Homewave/token` | Plex sign-in token: keep this file private |
 | `~/Homewave/airplay2.conf` | AirPlay 2 settings, including saved speaker passwords: keep it private |

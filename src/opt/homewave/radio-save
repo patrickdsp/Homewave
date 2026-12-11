@@ -4,6 +4,19 @@ SOCK = '/tmp/radio-mpv.sock'
 CFG = os.path.expanduser('~/Homewave')
 
 
+AUDIO = ('.mp3', '.flac', '.m4a', '.m4b', '.aac', '.ogg', '.opus', '.wav', '.aif', '.aiff', '.wma', '.alac')
+
+
+def _album_done(p):
+    """The saved spot was on the album's last track: the album was played to its end."""
+    try:
+        d = os.path.dirname(p)
+        fs = sorted(f for f in os.listdir(d) if f.lower().endswith(AUDIO))
+        return bool(fs) and os.path.basename(p) == fs[-1]
+    except (OSError, TypeError):
+        return False
+
+
 def _resumes(station):
     """Resume is on in the station's options."""
     try:
@@ -61,4 +74,21 @@ if path and pos is not None:
             json.dump({"station": station, "path": path, "pos": pos, "ts": time.time()}, open(b + '.tmp', 'w'))
             os.replace(b + '.tmp', b)
     except (OSError, ValueError):
+        pass
+    # In order stations with Resume on keep a spot in every album they start (shared by all stations,
+    # and by an album picked from a library tab that has one). An album played to its end is forgotten.
+    try:
+        import sys
+        sys.path.insert(0, '/opt/homewave')
+        import radiocfg
+        key = os.path.dirname(path)
+        spots = radiocfg.spots_load()
+        if radiocfg.spot_wanted(station) or (station == '_album' and key in spots):
+            last = (spots.get('_last') or {}).get('key')
+            if last and last != key and last in spots and _album_done(spots[last].get('path')):
+                spots.pop(last, None)
+            spots[key] = {'path': path, 'pos': pos, 'ts': time.time()}
+            spots['_last'] = {'key': key}
+            radiocfg.spots_write(spots)
+    except Exception:
         pass

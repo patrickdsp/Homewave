@@ -179,18 +179,9 @@ def excluded(xg, xs):
     return ex
 
 
-# a decade-style station: only a year range, optionally with exclusions
-if spec and isinstance(spec, list) and any(x.startswith('years:') for x in spec) and all(x.startswith(('years:', '-')) for x in spec):
-    lo, hi = (int(x) for x in next(x for x in spec if x.startswith('years:'))[6:].split('-'))
-    yr = json.load(open(CFG + '/years.json'))
-    am = json.load(open(CFG + '/cache/all-music.json'))
-    fs = [x for x in am['files'] if x in yr and yr[x][1] is not None and lo <= yr[x][1] <= hi]
-    _xg = [g[1:] for g in spec if g.startswith('-') and not g.startswith('-style:')]
-    _xs = [g[7:] for g in spec if g.startswith('-style:')]
-    if _xg or _xs:
-        _ex = excluded(_xg, _xs)
-        fs = [x for x in fs if am['rk'].get(x) not in _ex]
-    cached = {'files': fs, 'titles': {x: am['titles'][x] for x in fs if x in am['titles']}, 'rk': {x: am['rk'][x] for x in fs if x in am['rk']}}
+# a decade-style station: only a year range, optionally with exclusions. It is built from its own
+# libraries (all their tracks, kept to the years read from the file tags), like any other station.
+_decade = bool(spec) and isinstance(spec, list) and any(x.startswith('years:') for x in spec) and all(x.startswith(('years:', '-')) for x in spec)
 if cached:
     root = None
 elif stylemode or moodmode:
@@ -223,7 +214,7 @@ elif spec and all(x.startswith('decade:') for x in spec):
             root = r
         else:
             root.extend(list(r))
-elif spec == ['*']:
+elif spec == ['*'] or _decade:
     parts = []
     for b in sections():
         try:
@@ -232,6 +223,13 @@ elif spec == ['*']:
             if b == BASE:
                 raise
     root = join(parts)
+    _xg = [g[1:] for g in spec if g.startswith('-') and not g.startswith('-style:')]
+    _xs = [g[7:] for g in spec if g.startswith('-style:')]
+    if _decade and (_xg or _xs):
+        _ex = excluded(_xg, _xs)
+        for t in list(root):
+            if t.get('ratingKey') in _ex:
+                root.remove(t)
 elif len(spec) == 1 and spec[0].startswith(('playlist:', 'ordered:')):
     root = ET.parse(urllib.request.urlopen(f"{PLEX}/playlists/{spec[0].split(':', 1)[1]}/items?X-Plex-Token={tok}")).getroot()
 else:
@@ -278,7 +276,7 @@ if root is None:
     files = list(cached['files'])
 else:
     files = list(dict.fromkeys(p.get('file') for p in root.iter('Part') if p.get('file')))
-    if spec == ['*'] or spec[0].startswith('decade:') or artistmode or labelmode:
+    if spec == ['*'] or _decade or spec[0].startswith('decade:') or artistmode or labelmode:
         files = [f for f in files if f.startswith(radiocfg.music_paths())]
     _yf = [x for x in spec if x.startswith('years:')] if spec and not listmode else []
     if _yf:
@@ -355,6 +353,12 @@ except (OSError, ValueError):
     pass
 if start and start.get('path') in files:
     resume = {'path': start['path'], 'pos': float(start.get('pos') or 0)}
+SPOTS = radiocfg.spots_load()
+if albummode and fresh and not resume:
+    # an album picked from a library tab that has a saved spot carries on from there
+    _sp = next((v for k, v in SPOTS.items() if k != '_last' and isinstance(v, dict) and v.get('path') in files), None)
+    if _sp:
+        resume = {'path': _sp['path'], 'pos': float(_sp.get('pos') or 0)}
 first = 0  # where in the list playback starts
 if resume:
     if albummode:
@@ -367,6 +371,23 @@ if resume:
         files.remove(resume['path'])
         files.insert(0, resume['path'])
     print("resuming", resume['path'], "at", int(resume['pos']), "s", flush=True)
+CACHEFILES = list(files)  # the full list goes to the cache; tracks skipped for saved spots only for now
+SPOTSEEK = {}  # track -> position: albums with a saved spot start there when the station reaches them
+if radiocfg.spot_wanted(name):
+    _rd = os.path.dirname(resume['path']) if resume else None
+    for k, v in SPOTS.items():
+        if k == '_last' or k == _rd or not isinstance(v, dict) or v.get('path') not in files:
+            continue
+        i = files.index(v['path'])
+        j = i
+        while j > 0 and os.path.dirname(files[j - 1]) == k and files[j - 1] != (resume or {}).get('path'):
+            j -= 1
+        if j < i:  # the album's tracks before the spot were heard already
+            del files[j:i]
+            if first > j:
+                first -= min(first, i) - j
+        if float(v.get('pos') or 0) > 1:
+            SPOTSEEK[v['path']] = float(v['pos'])
 titles = {}
 rk_cache = {}
 if root is None:
@@ -379,7 +400,7 @@ else:
             if p.get('file'):
                 titles[p.get('file')] = (a + ' - ' if a else '') + (t.get('title') or '')
                 rk_cache[p.get('file')] = t.get('ratingKey')
-    json.dump({'files': files, 'titles': titles, 'rk': rk_cache}, open(cache + '.tmp', 'w'))
+    json.dump({'files': CACHEFILES, 'titles': titles, 'rk': rk_cache}, open(cache + '.tmp', 'w'))
     os.replace(cache + '.tmp', cache)
 if _am:
     for x in files:
@@ -655,4 +676,25 @@ threading.Thread(target=listen, daemon=True).start()  # Bluetooth speaker button
 threading.Thread(target=normalize, daemon=True).start()
 if resume:
     threading.Thread(target=resume_seek, daemon=True).start()
+
+
+def spot_seek():
+    """When the station reaches an album with a saved spot, start that track at the spot."""
+    last = None
+    while SPOTSEEK:
+        time.sleep(1)
+        try:
+            d = ask(["get_property", "path"])
+        except OSError:
+            continue
+        p = d.get('data') if d else None
+        if p and p != last:
+            last = p
+            if p in SPOTSEEK and not (resume and p == resume['path']):
+                time.sleep(0.5)
+                ask(["seek", SPOTSEEK.pop(p), "absolute"])
+
+
+if SPOTSEEK:
+    threading.Thread(target=spot_seek, daemon=True).start()
 subprocess.run(['mpv', '--no-video', '--really-quiet', '--audio-device=' + SINK, '--input-ipc-server=' + SOCK, '--playlist=/tmp/radio.m3u', '--loop-playlist=inf', '--playlist-start=' + str(first), '--volume-gain=' + str(round(gain_cached(files[first]), 2))])
