@@ -1,4 +1,4 @@
-# Homewave for Plex 1.3.2
+# Homewave for Plex 1.3.3
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Website](https://patrickdsp.github.io/Homewave/)**
 
@@ -22,6 +22,7 @@ button. Anyone at home can change the station from a phone or computer.
 - Create, edit and delete stations; your changes stay when stations are updated.
 - Plex playlists and your Favourites as stations.
 - Turn a station into a Plex smart playlist.
+- Tap Playlist to see what's coming up and jump to any song.
 
 ### More like this
 - Similar songs, Similar albums and Same genre start a new radio from the song playing.
@@ -83,8 +84,8 @@ button. Anyone at home can change the station from a phone or computer.
 - AirPlay speakers on another network (VLAN) need mDNS forwarded by your router.
 
 ## Changelog
-- **1.3.0 to 1.3.2** (2026-12-11): stations pick their libraries, play shuffled or in order, and resume in every
-  album you started. Separate libraries became stations. Decade stations use their own libraries.
+- **1.3.0 to 1.3.3** (2026-12-11): stations pick their libraries, play shuffled or in order, and resume in every
+  album you started. Separate libraries became stations. Tap Playlist to see the playlist and jump to any song.
 - **1.2.33 to 1.2.35** (2026-12-10): the browser terminal page is removed; the `homewave` command stays.
 - **1.2.1 to 1.2.32** (2026-12-10): AirPlay 2 built in. One tap to switch speakers, steadier Bluetooth sound and
   `homewave-report`.
