@@ -3444,8 +3444,12 @@ $('pll').addEventListener('change',e=>{if(e.target.matches('.sw input'))plSave()
 /* media keys */(()=>{if(!('mediaSession' in navigator))return;const ms=navigator.mediaSession,P=()=>!!(window.S||{}).paused;
 const h=(a,f)=>{try{ms.setActionHandler(a,f);}catch(e){}};
 /* registered again whenever this browser starts playing: iOS ties the lock screen controls to the audio that plays */
-window.msReg=()=>{h('play',()=>act('pause'));h('pause',()=>act('pause'));h('stop',()=>{if(!P())act('pause');});
-h('nexttrack',()=>act('next'));h('previoustrack',()=>act('prev'));};msReg();
+/* each lock screen press is noted in the radio's log (mslog), to see what iOS actually sends */
+const L=(n,f)=>h(n,d=>{act('mslog/'+n,1);f(d||{});});
+window.msReg=()=>{L('play',()=>act('pause'));L('pause',()=>act('pause'));L('stop',()=>{if(!P())act('pause');});
+L('nexttrack',()=>act('next'));L('previoustrack',()=>act('prev'));
+L('seekforward',()=>act('next'));L('seekbackward',()=>act('prev'));
+L('seekto',d=>{if(d.seekTime>=0)act('seekto/'+d.seekTime,1);});};msReg();
 let last='';setInterval(()=>{try{const t=$('title').textContent,a=$('artist').textContent,al=$('album').textContent,im=$('art').getAttribute('src')||'';const k=t+'|'+a+'|'+al+'|'+im;
 if(k!==last){last=k;ms.metadata=new MediaMetadata({title:t,artist:a,album:al,artwork:im?[{src:new URL(im,location.href).href,sizes:'600x600'}]:[]});}
 ms.playbackState=P()?'paused':'playing';
@@ -3784,6 +3788,9 @@ class H(BaseHTTPRequestHandler):
                 return
             if a.startswith('seekto/'):
                 msg = mpv(['seek', max(0.0, float(a.split('/')[1])), 'absolute'])
+            elif a.startswith('mslog/'):
+                print('lock screen:', a.split('/', 1)[1][:20], flush=True)
+                msg = ''
             elif a.startswith('qplay/'):
                 i = int(a.split('/')[1])
                 cnt = R['q']('playlist-count')
