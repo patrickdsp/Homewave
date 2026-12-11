@@ -2538,7 +2538,8 @@ input:placeholder-shown~.qx{display:none}
 #artist:hover,#album:hover,#aa:hover,#label:hover,#year:hover{text-decoration:none;opacity:1;color:var(--key)}
 .gl,.tgl,.nxr span:last-child{color:var(--key)}
 .gl:hover,.tgl:hover,.nxr:hover span:last-child{text-decoration:none;filter:brightness(1.25)}
-.pln{color:var(--key);cursor:pointer}
+.pln,.plo{color:var(--key);cursor:pointer}
+.plo:hover{filter:brightness(1.25)}
 .info .pl{cursor:pointer}
 #qbox{margin-top:10px;border-radius:10px;background:rgba(255,255,255,.035);max-height:360px;overflow-y:auto;overscroll-behavior:contain}
 @media (max-width:600px){#qbox{max-height:50vh}}
@@ -3119,7 +3120,7 @@ function show(s){
  const tagsH=s.kind?'':tagRow('Style','style',s.styles)+tagRow('Mood','mood',s.moods);let tagsDone=false;
  const khz=v=>v.replace(/(\d+) ?Hz/g,(m,n)=>(+n/1000)+' kHz');
  const techl=[r['Format:']&&khz(r['Format:'].join(' \u00b7 ')).replace(/,\s*/g,' \u00b7 '),r['Gain:']&&r['Gain:'].join(' \u00b7 ').replace(/Loudness:\s*/g,''),s.lib].filter(Boolean).map(esc).join(' \u00b7 ');
- const inf=[['Genre','Genre:'],['Track','Track:'],['Playlist','Playlist:'],['Comment','Comment:']].filter(x=>r[x[1]]).map(x=>{const tc=['Format','Gain'].includes(x[0])?' tech':'';const pc=x[0]==='Playlist'?' pl':'';return '<span class="k'+tc+pc+'">'+x[0]+'</span><span class="v'+tc+pc+(x[0]==='Genre'?' gl':'')+'">'+esc(r[x[1]].join(' \u00b7 ')).replace(' \u00b7 Disc: ','&nbsp;&nbsp;<span class="sub">Disc</span> ')/* plt */.replace(/^(.*?) in \u0001(.*)$/,'$1 in <span class="pln">$2</span>')+'</span>'+(x[0]==='Genre'?(tagsDone=true,tagsH):'');}).join('')+(tagsDone?'':tagsH)+(techl?'<span class="techl">'+techl+'</span>':'');
+ const inf=[['Genre','Genre:'],['Track','Track:'],['Playlist','Playlist:'],['Comment','Comment:']].filter(x=>r[x[1]]).map(x=>{const tc=['Format','Gain'].includes(x[0])?' tech':'';const pc=x[0]==='Playlist'?' pl':'';return '<span class="k'+tc+pc+'">'+x[0]+'</span><span class="v'+tc+pc+(x[0]==='Genre'?' gl':'')+'">'+esc(r[x[1]].join(' \u00b7 ')).replace(' \u00b7 Disc: ','&nbsp;&nbsp;<span class="sub">Disc</span> ')/* plt */.replace(/^(.*?) in \u0001(.*)$/,'<span class="plo">$1</span> in <span class="pln">$2</span>').replace(/^(Track \d[^<]*)$/,'<span class="plo">$1</span>')+'</span>'+(x[0]==='Genre'?(tagsDone=true,tagsH):'');}).join('')+(tagsDone?'':tagsH)+(techl?'<span class="techl">'+techl+'</span>':'');
  /* off placeholders */const inf2=s.radio?inf:'<span class="k pl">Playlist</span><span class="v pl">&nbsp;</span><span class="techl">&nbsp;</span>';if(inf2!==lastInf){lastInf=inf2;$('info').innerHTML=inf2;}
  /* art dim */$('art').parentNode.classList.toggle('dim',!!s.paused||!s.radio);
  if(s.rk!==lastRk&&(s.rk||s.radio)){lastRk=s.rk;loadWave(s.rk);const im=$('art');im.style.visibility='hidden';im.parentNode.classList.remove('has');if(s.rk)im.src='/api/art?k='+s.rk;else{im.removeAttribute('src');artTint(null);};}
@@ -3503,7 +3504,7 @@ const TIPS=[
 ['#fav','Favourite (5 stars in Plex) · Tap again to undo'],['#rate','Your rating, saved in Plex · Tap the left or right half of a star for half stars · Tap left of the first star to clear, right of the last for 5 stars'],
 ['#radio','Start or stop the radio'],['#bt','Connect or disconnect the Bluetooth speaker'],['.tg[onclick*=speaker]','Switch to the next speaker'],
 ['#art','Show the cover larger'],['#artist','Play everything by this artist'],['#album','Play this album'],['#aa','Play everything by the album artist'],
-['#label','Play everything on this label'],['#year','Play songs from this year'],['.gl','Play everything in this genre'],['.pln','Play this playlist again in a new order'],['#seek','Drag or tap to jump within the song'],
+['#label','Play everything on this label'],['#year','Play songs from this year'],['.gl','Play everything in this genre'],['.pln','Play this playlist again in a new order'],['.plo','Show the playlist and pick a song'],['.info .k.pl','Show the playlist and pick a song'],['#seek','Drag or tap to jump within the song'],
 ['.nxr[data-a=prev]','Go back to this track'],['.nxr[data-a=next]','Skip to this track'],['.stb','Play this playlist'],
 ['.lbox.lis .bkb','Play from where you left off'],['.lbox.mus .bkb','Play this album in track order'],
 ['#artists .bkb','Play everything by this artist, shuffled'],['#albums .bkb','Play this album in track order'],
