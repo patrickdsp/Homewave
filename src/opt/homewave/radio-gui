@@ -2538,8 +2538,9 @@ input:placeholder-shown~.qx{display:none}
 #artist:hover,#album:hover,#aa:hover,#label:hover,#year:hover{text-decoration:none;opacity:1;color:var(--key)}
 .gl,.tgl,.nxr span:last-child{color:var(--key)}
 .gl:hover,.tgl:hover,.nxr:hover span:last-child{text-decoration:none;filter:brightness(1.25)}
-.pln,.plo{color:var(--key);cursor:pointer}
-.plo:hover{filter:brightness(1.25)}
+.pln{color:var(--key);cursor:pointer}
+.info .k.pl{color:var(--key)}
+.info .k.pl:hover{filter:brightness(1.25)}
 .info .pl{cursor:pointer}
 #qbox{margin-top:10px;border-radius:10px;background:rgba(255,255,255,.035);max-height:360px;overflow-y:auto;overscroll-behavior:contain}
 @media (max-width:600px){#qbox{max-height:50vh}}
