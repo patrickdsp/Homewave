@@ -2541,6 +2541,9 @@ input:placeholder-shown~.qx{display:none}
 .pln{color:var(--key);cursor:pointer}
 .info .k.pl{color:var(--key)}
 .info .k.pl:hover{filter:brightness(1.25)}
+.info .k.pl::after{content:'';display:inline-block;margin-left:6px;vertical-align:1px;border-left:5px solid currentColor;border-top:4px solid transparent;border-bottom:4px solid transparent;transition:transform .15s}
+.info.qopen .k.pl::after{transform:rotate(90deg)}
+@media (prefers-reduced-motion:reduce){.info .k.pl::after{transition:none}}
 .info .pl{cursor:pointer}
 #qbox{margin-top:10px;border-radius:10px;background:rgba(255,255,255,.035);max-height:360px;overflow-y:auto;overscroll-behavior:contain}
 @media (max-width:600px){#qbox{max-height:50vh}}
@@ -3451,9 +3454,9 @@ function qRows(items,before){let h='',d=before?null:Q.lastD;items.forEach(x=>{if
 async function qLoad(start,n){const r=await fetch('/api/queue?start='+start+'&n='+n);return r.json();}
 async function qOpen(){const b=$('qbox');Q.busy=true;let d;try{d=await qLoad(-1,60);}catch(e){Q.busy=false;return;}
  Q.pos=d.pos;Q.cnt=d.count;Q.ord=!!d.ordered;Q.lo=d.start;Q.hi=d.start+d.items.length;Q.lastD=null;
- $('ql').innerHTML=d.items.length?qRows(d.items):'<div class="qh">Nothing playing</div>';b.style.display='';const n=$('ql').querySelector('.now');b.scrollTop=n?n.offsetTop-b.offsetTop-60:0;Q.busy=false;}
+ $('ql').innerHTML=d.items.length?qRows(d.items):'<div class="qh">Nothing playing</div>';b.style.display='';$('info').classList.add('qopen');const n=$('ql').querySelector('.now');b.scrollTop=n?n.offsetTop-b.offsetTop-60:0;Q.busy=false;}
 function qMark(p){Q.pos=p;$('ql').querySelectorAll('.qr').forEach(x=>{const i=+x.dataset.i;x.classList.toggle('now',i===p);x.classList.toggle('past',i<p);});}
-function qClose(){$('qbox').style.display='none';}
+function qClose(){$('qbox').style.display='none';$('info').classList.remove('qopen');}
 $('qbox').addEventListener('scroll',async()=>{const b=$('qbox');if(Q.busy)return;
  if(b.scrollTop+b.clientHeight>b.scrollHeight-200&&Q.hi<Q.cnt){Q.busy=true;try{const d=await qLoad(Q.hi,60);$('ql').insertAdjacentHTML('beforeend',qRows(d.items));Q.hi+=d.items.length;}catch(e){}Q.busy=false;}
  else if(b.scrollTop<120&&Q.lo>0){Q.busy=true;try{const s=Math.max(0,Q.lo-60),d=await qLoad(s,Q.lo-s);const h0=b.scrollHeight;$('ql').insertAdjacentHTML('afterbegin',qRows(d.items,true));b.scrollTop+=b.scrollHeight-h0;Q.lo=s;}catch(e){}Q.busy=false;}});
