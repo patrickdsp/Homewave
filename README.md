@@ -84,6 +84,7 @@ button. Anyone at home can change the station from a phone or computer.
 
 ## Changelog
 - **1.3.2** (2026-12-11): the "Forget resumed files after" setting moved to Tools. Shorter text on the player page.
+  A device that keeps failing to connect is logged once an hour, not every second.
 - **1.3.1** (2026-12-11): In order stations with Resume on keep a spot in every album you start, also when you
   pick the album from a library tab; spots are forgotten after 60 days (Resume in System details) or when the
   album ends. Decade stations are built from their own libraries. The station editor uses the player's colours,
