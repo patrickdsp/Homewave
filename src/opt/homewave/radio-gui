@@ -3748,6 +3748,22 @@ class H(BaseHTTPRequestHandler):
 CTX = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
 CTX.load_cert_chain(HOME + '/Homewave/tls/cert.pem', HOME + '/Homewave/tls/key.pem')
 
+CONNLOG = {}  # (address, error) -> [last logged, times since]
+
+
+def conn_failed(addr, e):
+    """Log a failed connection once per device and error per hour, with how often it happened since."""
+    k = (addr, type(e).__name__, str(e)[:40])
+    now = time.time()
+    c = CONNLOG.get(k)
+    if c and now - c[0] < 3600:
+        c[1] += 1
+        return
+    more = f' ({c[1]} more times in the last hour)' if c and c[1] else ''
+    CONNLOG[k] = [now, 0]
+    print('connection from', addr, 'failed:', type(e).__name__, str(e)[:80] + more, flush=True)
+
+
 class Srv(ThreadingHTTPServer):
     def process_request_thread(self, request, client_address):
         try:
@@ -3756,7 +3772,7 @@ class Srv(ThreadingHTTPServer):
                 request = CTX.wrap_socket(request, server_side=True)
             request.settimeout(None)
         except Exception as e:
-            print('connection from', client_address[0], 'failed:', type(e).__name__, str(e)[:80], flush=True)
+            conn_failed(client_address[0], e)
             try:
                 request.close()
             except Exception:
@@ -3766,8 +3782,7 @@ class Srv(ThreadingHTTPServer):
 
     def handle_error(self, request, client_address):
         import sys
-        e = sys.exc_info()[1]
-        print('connection from', client_address[0], 'failed:', type(e).__name__, str(e)[:80], flush=True)
+        conn_failed(client_address[0], sys.exc_info()[1])
 
 threading.Thread(target=count_tags, daemon=True).start()
 threading.Thread(target=listen_watch, daemon=True).start()
