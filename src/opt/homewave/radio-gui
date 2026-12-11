@@ -1656,6 +1656,24 @@ def night_get():
             'on': os.path.exists(CFG + '/night')}
 
 
+def spot_days(v):
+    try:
+        d = int(v)
+    except ValueError:
+        return 'Days: a number from 1 to 3650'
+    if not 1 <= d <= 3650:
+        return 'Days: a number from 1 to 3650'
+    c = radiocfg.load()
+    c['spot_days'] = d
+    radiocfg.save(c)
+    radiocfg.C['spot_days'] = d
+    try:
+        radiocfg.spots_write(radiocfg.spots_load())  # forget what is now too old
+    except OSError:
+        pass
+    return f'Saved spots are forgotten after {d} days'
+
+
 def night_change(qs):
     c = radiocfg.load()
     n = c['night']
@@ -2605,8 +2623,9 @@ html{--tc:#171518;--tc2:#171518;transition:--tc 2s ease,--tc2 2s ease;background
 .chs .none{color:var(--mut)}
 .sadd{display:flex;gap:8px}
 .stseg{display:flex;border-radius:10px;padding:2px;gap:2px;background:rgba(255,255,255,.045)}
-.stseg button{border:0;background:none;border-radius:8px;padding:0 10px;color:var(--key);font:600 13px -apple-system,system-ui,sans-serif;cursor:pointer}
-.stseg button.on{background:var(--card2);color:var(--teal)}
+.stseg button{border:0;background:none;border-radius:8px;padding:0 10px;color:#6f6c76;font:600 13px -apple-system,system-ui,sans-serif;cursor:pointer}
+.stseg button.on{background:rgba(255,255,255,.09);color:var(--key)}
+#stnt{color:var(--hi);font-size:15px;padding:6px 2px}
 .stseg.stmulti{flex-wrap:wrap;width:fit-content;max-width:100%}
 .stseg.stmulti button,.stopt .stseg button{min-height:32px}
 .stopt{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
@@ -2796,10 +2815,10 @@ html{--tc:#171518;--tc2:#171518;transition:--tc 2s ease,--tc2 2s ease;background
 .btr .nm[data-r]:hover{text-decoration:underline dotted;text-underline-offset:3px}
 .btr .disc svg{width:18px;height:18px;fill:currentColor;vertical-align:-4px}
 /* phones: the name keeps its room; AirPlay details go on their own line below it */
-/* phones: the Bluetooth or AirPlay icon goes beside the name, as the address next to it is hidden or on its own line */
-.btr .kic{display:none;color:var(--mut)}
+/* the Bluetooth or AirPlay icon goes in front of the speaker's name */
+.btr .kic{display:inline-flex;align-items:center;flex:0 0 auto;color:var(--mut)}
 .btr .kic svg{width:14px;height:14px;fill:currentColor}
-@media (max-width:600px){.btr .kic{display:inline-flex;align-items:center;flex:0 0 auto}.btr .mac svg{display:none}}
+.btr .mac svg{display:none}
 @media (max-width:600px){.btr .nm{min-width:7em}.btr .mac.air{order:8;flex-basis:100%;margin:-4px 0 2px 18px}}
 /* picked playlist, decade or station: blue text, no highlighted box */
 .stb.cur,.stb.hased.cur{background-color:rgba(255,255,255,.045)!important;border-color:transparent!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.06)!important;color:var(--key)!important}
@@ -2869,6 +2888,9 @@ html{--tc:#171518;--tc2:#171518;transition:--tc 2s ease,--tc2 2s ease;background
 <div class="ngg"><span class="ngk">Low shelf</span><input type="text" id="ngg" inputmode="decimal" maxlength="5" autocomplete="off" aria-label="Low shelf gain in dB"><span class="ngu">dB at</span><input type="text" id="ngf" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="Low shelf frequency in Hz"><span class="ngu">Hz</span><span></span><button type="button" id="ngsv">Save</button></div></div></details>
 <details data-k="pls"><summary><span class="an">Plex playlists</span><span class="as" id="sum-pls"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab" id="plp">
 <div class="ngn">Turn on <b>Station</b> to play a Plex playlist as a station next to All Music. The heart picks the playlist the Favourites station plays.</div><div id="pll"></div></div></details>
+<details data-k="rsm"><summary><span class="an">Resume</span><span class="as" id="sum-rsm"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab" id="rsp">
+<div class="ngn">Stations set to Play: In order with Resume on keep your spot in every album you start, so each audiobook or set carries on where you left it. A spot is forgotten when the album is played to its end, or after this many days without playing it.</div>
+<div class="ngg"><span class="ngk">Forget after</span><input type="text" id="rsd" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="Days before a saved spot is forgotten"><span class="ngu">days</span><span></span><span></span><button type="button" id="rssv">Save</button></div></div></details>
 <details data-k="spk"><summary><span class="an">Speakers</span><span class="as" id="sum-spk"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab" id="spp">
 <div id="btl"></div>
 <div class="scha"><button type="button" id="btsc">Scan for speakers</button><span class="ngn" id="btn">Put a Bluetooth speaker in pairing mode first. AirPlay speakers on your network show up by themselves.</span></div><div class="ngn" id="btst"></div>
@@ -2906,7 +2928,7 @@ html{--tc:#171518;--tc2:#171518;transition:--tc 2s ease,--tc2 2s ease;background
 <div id="lb"><img id="lbi" alt=""></div>
 <div id="sted" class="hid" role="dialog" aria-modal="true" aria-labelledby="stedh"><div class="stedc">
  <h2 id="stedh">Edit station</h2>
- <label class="stl" for="stn">Name</label><input id="stn" type="text" maxlength="40" autocomplete="off">
+ <label class="stl" for="stn">Name</label><input id="stn" type="text" maxlength="40" autocomplete="off"><div id="stnt" style="display:none"></div>
  <div id="stgen"><div class="stl">Includes</div><div class="chs" id="sti"></div>
  <div class="stl">Excludes</div><div class="chs" id="stx"></div>
  <div class="stl">Add a genre or style</div>
@@ -2916,7 +2938,7 @@ html{--tc:#171518;--tc2:#171518;transition:--tc 2s ease,--tc2 2s ease;background
  <div class="syr"><input id="sty1" inputmode="numeric" maxlength="4" placeholder="from" autocomplete="off"><span>to</span><input id="sty2" inputmode="numeric" maxlength="4" placeholder="to" autocomplete="off"></div></div>
  <div id="stlw"><div class="stl">Libraries</div><div class="stseg stmulti" id="stlibs"></div></div>
  <div class="stl">Play</div><div class="stopt"><div class="stseg" id="stord"><button type="button" data-v="shuffle">Shuffle</button><button type="button" data-v="album">In order</button></div><span class="sthint">In order: album by album, track by track</span></div>
- <div class="stl">Resume</div><div class="stopt"><div class="stseg" id="stres"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></div><span class="sthint">On: coming back to this station carries on with the same song, at the same spot</span></div>
+ <div class="stl">Resume</div><div class="stopt"><div class="stseg" id="stres"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></div><span class="sthint">On: carries on where you left off; with In order, in every album you started</span></div>
  <div id="stpx"><div class="stl">Plex</div><div class="stpr"><button type="button" id="stpl">Add to Plex playlists</button><span id="stpn"></span></div></div>
  <div id="stinfo"></div>
  <div class="sbtn"><button type="button" id="stdl" class="dang">Delete</button><span class="sp"></span><button type="button" id="stcn">Cancel</button><button type="button" id="stsv" class="pri">Save</button></div>
@@ -3178,7 +3200,7 @@ async function openEd(name,kind){let spec=[];
  if(name){if(!d.editable&&!d.options)return;spec=d.spec||[];inPlex=!!d.plex;}
  if(spec.length===1&&spec[0]==='*')spec=[];
  ED={old:name,full:!name||!!d.editable,spec:spec.filter(x=>!x.startsWith('years:')),opts:Object.assign({libs:'all',resume:false,order:'shuffle'},d.opts||{}),libs:d.libs||[]};
- $('stgen').style.display=ED.full?'':'none';$('stn').disabled=!ED.full;$('stlw').style.display=(d.kind==='playlist'||ED.libs.length<2)?'none':'';drawOpts();const y=(spec.find(x=>x.startsWith('years:'))||'').slice(6).split('-');
+ $('stgen').style.display=ED.full?'':'none';$('stn').style.display=ED.full?'':'none';$('stnt').style.display=ED.full?'none':'';$('stnt').textContent=d.pretty||name||'';$('stlw').style.display=(d.kind==='playlist'||ED.libs.length<2)?'none':'';drawOpts();const y=(spec.find(x=>x.startsWith('years:'))||'').slice(6).split('-');
  $('sty1').value=y[0]||'';$('sty2').value=y[1]||'';$('stn').value=name||'';$('stedh').textContent=name?(/^\d{4}s$/.test(name)||(spec.length&&spec.every(x=>x.startsWith('years:')||x.startsWith('-')))?'Edit decade':'Edit station'):(kind==='decade'?'New decade':'New station');edAuto();
  $('stdl').style.display=name&&ED.full?'':'none';$('stpx').style.display=name&&ED.full?'':'none';if(!ED.full)$('stedh').textContent='Station options';plexBtn(inPlex);$('stdl').classList.remove('sure');$('stdl').textContent='Delete';
  EDM='i';[...$('stmode').children].forEach(x=>x.classList.toggle('on',x.dataset.m==='i'));$('stq').value='';$('stinfo').textContent='';$('stinfo').className='';edBusy(false);drawEd();drawRes();
@@ -3322,7 +3344,11 @@ $('jobt').addEventListener('click',()=>{$('jobl').classList.toggle('hid');$('job
 const LOAD={sch:()=>loadSched(),ngt:()=>loadNight(),pls:()=>loadPl(),spk:()=>loadBt(),tls:()=>pollJob()};
 document.querySelectorAll('#setl details').forEach(dt=>dt.addEventListener('toggle',()=>{if(!dt.open)return;
  document.querySelectorAll('#setl details').forEach(o=>{if(o!==dt)o.open=false;});(LOAD[dt.dataset.k]||(()=>{}))();}));
-function loadSums(){loadSched();loadNight();loadBt();loadPl();pollJob();}
+function loadSums(){loadSched();loadNight();loadBt();loadPl();loadSpots();pollJob();}
+async function loadSpots(){let d;try{d=await (await fetch('/api/spots')).json();}catch(e){return;}
+ $('sum-rsm').textContent=d.count+(d.count===1?' album':' albums')+' with a saved spot · forgotten after '+d.days+' days';if(document.activeElement!==$('rsd'))$('rsd').value=d.days;}
+$('rsd').addEventListener('input',()=>$('rsd').classList.remove('bad'));
+$('rssv').addEventListener('click',async()=>{const v=$('rsd').value.trim();if(!/^\d+$/.test(v)||+v<1||+v>3650){$('rsd').classList.add('bad');return;}await act('spotdays?d='+v);loadSpots();});
 /* playlists */
 async function loadPl(){let d;try{d=await (await fetch('/api/playlists')).json();}catch(e){return;}
  if(d.error){$('sum-pls').textContent='';$('pll').innerHTML='<div class="sche">'+esc(d.error)+'</div>';return;}
@@ -3536,7 +3562,7 @@ class H(BaseHTTPRequestHandler):
             except (OSError, ValueError):
                 spec = None
             self.out(json.dumps({'name': n, 'spec': spec, 'editable': st_editable(spec, n), 'plex': n in hw_map() if n else False,
-                                 'options': bool(n) and st_has_opts(n, spec), 'kind': st_kind(spec), 'all': n == 'all music',
+                                 'options': bool(n) and st_has_opts(n, spec), 'pretty': R['pretty'](n) if n else '', 'kind': st_kind(spec), 'all': n == 'all music',
                                  'opts': radiocfg.st_opts(n) if n else dict(radiocfg.OPT_DEFAULT),
                                  'libs': [{'id': str(l['id']), 'title': l['title']} for l in radiocfg.music()]}), 'application/json')
         elif self.path == '/api/tagtotals':
@@ -3549,6 +3575,9 @@ class H(BaseHTTPRequestHandler):
             self.out(json.dumps(bt_list()), 'application/json')
         elif self.path == '/api/playlists':
             self.out(json.dumps(pl_get()), 'application/json')
+        elif self.path == '/api/spots':
+            sp = radiocfg.spots_load()
+            self.out(json.dumps({'days': radiocfg.C.get('spot_days', 60), 'count': len([k for k in sp if k != '_last'])}), 'application/json')
         elif self.path == '/api/night':
             self.out(json.dumps(night_get()), 'application/json')
         elif self.path == '/api/schedule':
@@ -3687,6 +3716,8 @@ class H(BaseHTTPRequestHandler):
             elif a.startswith('plset?'):
                 qs = urllib.parse.parse_qs(a.split('?', 1)[1])
                 msg = do_plset(qs.get('fav', [''])[0], qs.get('st', [''])[0])
+            elif a.startswith('spotdays?'):
+                msg = spot_days(urllib.parse.parse_qs(a.split('?', 1)[1]).get('d', [''])[0])
             elif a.startswith('nightset?'):
                 msg = night_change(urllib.parse.parse_qs(a.split('?', 1)[1]))
             elif a.startswith(('schedadd?', 'scheddel?')):
