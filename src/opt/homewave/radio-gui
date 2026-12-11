@@ -3052,8 +3052,8 @@ let listening=false,want=false,wantT=0,retryT=null;const LID=Math.random().toStr
 function retry(){clearTimeout(retryT);retryT=setTimeout(()=>{if(want)startL();},400);}
 const NOCU=!/Chrome\//.test(navigator.userAgent);
 const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-/* iPhone and iPad play the stream in an audio element (AAC), which gives them full lock screen controls */
-const WA=NOCU&&!IOS&&!!(window.AudioContext||window.webkitAudioContext)&&!!window.ReadableStream;
+/* every browser gets the lossless stream: never a lossy re-encode */
+const WA=NOCU&&!!(window.AudioContext||window.webkitAudioContext)&&!!window.ReadableStream;
 let actx=null,wctl=null,wnext=0,SRCS=[];
 function waStart(){if(!actx){actx=new (window.AudioContext||window.webkitAudioContext)();try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch(e){}}actx.resume();waFetch();setTimeout(()=>{if(window.msReg)msReg();},1500);}
 function waKill(){SRCS.forEach(x=>{try{x.stop();}catch(e){}});SRCS=[];wnext=0;}
@@ -3072,7 +3072,7 @@ async function waFetch(){const c=new AbortController();wctl=c;
 function waStop(){const c=wctl;wctl=null;if(c)c.abort();listening=false;waKill();}
 /* keep Chrome close to live: jump to the end of what is buffered (Safari on iPhone and iPad stalls when it jumps) */
 setInterval(()=>{const a=$('au');if(NOCU||!want||!listening||a.paused||!a.buffered.length)return;const e=a.buffered.end(a.buffered.length-1);if(e-a.currentTime>1.5)a.currentTime=e-0.4;},1000);
-function startL(){if(listening)return;if(WA){listening=true;waStart();return;}const a=$('au');listening=true;a.src='/stream?id='+LID+(IOS?'&fmt=aac':'')+'&t='+Date.now();a.addEventListener('playing',()=>{if(window.msReg)msReg();},{once:true});
+function startL(){if(listening)return;if(WA){listening=true;waStart();return;}const a=$('au');listening=true;a.src='/stream?id='+LID+'&t='+Date.now();a.addEventListener('playing',()=>{if(window.msReg)msReg();},{once:true});
  a.play().catch(e=>{listening=false;a.removeAttribute('src');if(e&&e.name==='NotAllowedError'){want=false;updL();$('msg').textContent='The browser blocked the sound: press Listen here again';}else retry();});}
 function stopL(){clearTimeout(retryT);if(WA){waStop();return;}if(!listening)return;const a=$('au');listening=false;a.pause();a.removeAttribute('src');a.load();}
 ['error','ended'].forEach(ev=>$('au').addEventListener(ev,()=>{if(!listening||!$('au').getAttribute('src'))return;listening=false;$('au').removeAttribute('src');retry();}));
@@ -3704,7 +3704,7 @@ class H(BaseHTTPRequestHandler):
             self.send_error(404)
 
     def stream(self):
-        aac = 'fmt=aac' in self.path  # iPhone and iPad: AAC, which their audio player streams with full lock screen controls
+        aac = False  # no lossy stream, ever
         if (self.headers.get('Range') or '').replace(' ', '') == 'bytes=0-1' and 'Chrome/' not in (self.headers.get('User-Agent') or ''):
             self.send_response(206)
             self.send_header('Content-Type', 'audio/aac' if aac else 'audio/ogg')
