@@ -3448,7 +3448,9 @@ window.msReg=()=>{h('play',()=>act('pause'));h('pause',()=>act('pause'));h('stop
 h('nexttrack',()=>act('next'));h('previoustrack',()=>act('prev'));};msReg();
 let last='';setInterval(()=>{try{const t=$('title').textContent,a=$('artist').textContent,al=$('album').textContent,im=$('art').getAttribute('src')||'';const k=t+'|'+a+'|'+al+'|'+im;
 if(k!==last){last=k;ms.metadata=new MediaMetadata({title:t,artist:a,album:al,artwork:im?[{src:new URL(im,location.href).href,sizes:'600x600'}]:[]});}
-ms.playbackState=P()?'paused':'playing';}catch(e){}},1500);})();
+ms.playbackState=P()?'paused':'playing';
+/* the song's length and position, so the lock screen shows the time like for any song */
+const S=window.S||{},d=+S.dur,p=+S.pos;if(ms.setPositionState&&d>0&&p>=0)ms.setPositionState({duration:d,position:Math.min(p,d),playbackRate:1});}catch(e){}},1500);})();
 /* playlist list */const Q={lo:0,hi:0,pos:-1,cnt:0,busy:false,ord:false,lastD:null};
 function qRow(x){return '<button type="button" class="qr'+(x.i===Q.pos?' now':x.i<Q.pos?' past':'')+'" data-i="'+x.i+'"><i>'+(x.i+1)+'</i><span>'+esc(x.t)+'</span></button>';}
 function qRows(items,before){let h='',d=before?null:Q.lastD;items.forEach(x=>{if(Q.ord&&x.d!=null&&x.d!==d){h+='<div class="qh">'+esc(x.d)+'</div>';d=x.d;}h+=qRow(x);});if(!before&&items.length)Q.lastD=d;return h;}
