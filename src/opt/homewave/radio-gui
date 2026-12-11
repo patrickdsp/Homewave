@@ -219,6 +219,63 @@ def song_search(q):
     out.sort(key=lambda x: (not x['t'].lower().split(' - ', 1)[-1].startswith(q), x['t'].lower()))
     return out[:40]
 
+QCACHE = {'t': 0, 'cnt': None, 'files': []}
+
+
+def mpv_playlist():
+    """The radio's whole playlist from mpv, in play order (file names only)."""
+    so = socket.socket(socket.AF_UNIX)
+    so.settimeout(8)
+    so.connect('/tmp/radio-mpv.sock')
+    try:
+        so.sendall((json.dumps({"command": ["get_property", "playlist"], "request_id": 71}) + "\n").encode())
+        buf = b''
+        while True:
+            ch = so.recv(1 << 20)
+            if not ch:
+                return []
+            buf += ch
+            while b'\n' in buf:
+                line, buf = buf.split(b'\n', 1)
+                try:
+                    d = json.loads(line)
+                except ValueError:
+                    continue
+                if d.get('request_id') == 71:
+                    return [e.get('filename') or '' for e in (d.get('data') or [])]
+    finally:
+        so.close()
+
+
+def queue(start, n):
+    """A part of the playlist: what played, what plays and what comes next."""
+    pos, cnt = R['q']('playlist-pos'), R['q']('playlist-count')
+    if not isinstance(pos, int) or not isinstance(cnt, int):
+        return {'pos': None, 'count': 0, 'items': []}
+    if time.time() - QCACHE['t'] > 8 or QCACHE['cnt'] != cnt or start == -1:
+        QCACHE.update(t=time.time(), cnt=cnt, files=mpv_playlist())
+    fs = QCACHE['files']
+    if start < 0:
+        start = max(0, pos - 3)
+    try:
+        names = json.load(open('/tmp/radio-names.json'))
+    except (OSError, ValueError):
+        names = {}
+    try:
+        ordered = radiocfg.st_opts(R['current']())['order'] == 'album'
+    except Exception:
+        ordered = False
+    items = []
+    for i in range(max(0, start), min(start + n, len(fs))):
+        f = fs[i]
+        t = names.get(f) or os.path.splitext(os.path.basename(f))[0]
+        it = {'i': i, 't': t}
+        if ordered:
+            it['d'] = os.path.basename(os.path.dirname(f))
+        items.append(it)
+    return {'pos': pos, 'count': len(fs), 'start': max(0, start), 'items': items, 'ordered': ordered}
+
+
 def do_song(f):
     d = all_music()
     if f not in d['titles']:
@@ -2482,6 +2539,17 @@ input:placeholder-shown~.qx{display:none}
 .gl,.tgl,.nxr span:last-child{color:var(--key)}
 .gl:hover,.tgl:hover,.nxr:hover span:last-child{text-decoration:none;filter:brightness(1.25)}
 .pln{color:var(--key);cursor:pointer}
+.info .pl{cursor:pointer}
+#qbox{margin-top:10px;border-radius:10px;background:rgba(255,255,255,.035);max-height:360px;overflow-y:auto;overscroll-behavior:contain}
+@media (max-width:600px){#qbox{max-height:50vh}}
+#ql .qr{display:flex;gap:10px;align-items:baseline;width:100%;border:0;background:none;text-align:left;padding:7px 12px;color:var(--fg);font:13px -apple-system,system-ui,sans-serif;cursor:pointer;border-radius:8px}
+#ql .qr:hover{background:rgba(255,255,255,.06)}
+#ql .qr i{font-style:normal;color:var(--mut);min-width:3.2em;text-align:right;font-variant-numeric:tabular-nums}
+#ql .qr span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ql .qr.now{color:var(--key);background:rgba(255,255,255,.07)}
+#ql .qr.past{color:#6f6c76}
+#ql .qh{padding:10px 12px 2px;color:var(--mut);font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+@media (hover:none){#ql .qr:hover{background:none}#ql .qr.now{background:rgba(255,255,255,.07)}}
 .pln:hover{filter:brightness(1.25)}
 .ctl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
 .ctl .vol,.ctl .rad{display:contents}
@@ -2861,6 +2929,7 @@ html{--tc:#171518;--tc2:#171518;transition:--tc 2s ease,--tc2 2s ease;background
  <div class="meta"><div id="artist"></div><div id="title">-</div><div id="album"></div><div id="aa"></div><div id="label"></div><div id="year"></div></div></div>
  <button type="button" class="infot" id="infot"><span>Track details</span><svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5z"/></svg></button>
  <div class="info hid" id="info"></div>
+ <div id="qbox" style="display:none"><div id="ql"></div></div>
  <div class="nx" id="nx"></div>
  <div class="seek" id="seek"><canvas id="wave"></canvas><div class="bar"><div id="fill"></div></div><div id="knob"></div></div>
  <div class="times"><span id="pos">-</span><span id="left">-</span></div>
@@ -3044,6 +3113,7 @@ function show(s){
  $('nx').innerHTML=[['Previous','Previous:'],['Next up','Next up:']].filter(x=>r[x[1]]||!s.radio).map(x=>'<div class="nxr" data-a="'+(x[0]==='Previous'?'prev':'next')+'"><span class="k">'+x[0]+'</span><span>'+esc((r[x[1]]||['\u00a0']).join(' '))+'</span></div>').join('');
  $('radio').querySelector('.tl').textContent='Radio';$('ngt').classList.toggle('on',!!s.night);$('radio').classList.toggle('off',!s.radio);
  $('bt').querySelector('.tl').textContent=on?'Bluetooth: on':'Bluetooth: off';$('bt').classList.toggle('off',!on);/* out switch */{window._lis=!!s.listen;const e=$("osw"),ot=!want&&!!s.listen&&!!s.lid&&s.lid!==LID,h=!!want||!!s.listen,b=!s.listen&&on,k=[h,b,ot].join();if(e._k!==k){e._k=k;const tt=ot?'Playing in another browser, tap to play here':'Play in this browser'+(BR?' ('+BR+')':'');e.innerHTML='<button data-o="here" title="'+tt+'" aria-label="'+tt+'" class="'+(h?'on':'')+'"><svg viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2zm0 5v9h16V9H4zm1.5-3a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm3 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm3 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2z" fill-rule="evenodd"/></svg></button>';}}{const e=$("spsw"),N=s.spks||[],lis=!!want||!!s.listen,k=JSON.stringify([N,s.scur,on,s.spkk,lis]);if(e._k!==k){e._k=k;e.classList.toggle('off',!on);e.innerHTML=N.map(n=>'<button data-n="'+esc(n)+'" title="Play on '+esc(n)+' (to disconnect it, use the speaker list under System details)" class="'+(on&&!lis&&n===s.scur?'on':'')+'"><svg viewBox="0 0 24 24"><path d="'+((s.spkk||{})[n]==='airplay'?ICW:ICB)+'"/></svg><span class="sn">'+esc(n)+'</span></button>').join('');}}
+ /* playlist list follows the song */{const pr=r['Playlist:']&&String(r['Playlist:'][0]).match(/^(\d+)/);if(pr&&$('qbox').style.display!=='none'&&+pr[1]-1!==Q.pos)qMark(+pr[1]-1);}
  /* of */if(r['Track:'])r['Track:']=r['Track:'].map(v=>v.replace(/(\d+)\s*\/\s*(\d+)/,'$1 of $2'));if(r['Playlist:']){const nm=s.plabel||(r['Station:']||[''])[0];r['Playlist:']=['Track '+r['Playlist:'][0]+(nm?' in \u0001'+nm:'')];}
  const tagRow=(lab,kind,arr)=>arr&&arr.length?'<span class="k">'+lab+'</span><span class="v">'+arr.map(n=>'<span class="tgl" data-kind="'+kind+'" data-n="'+encodeURIComponent(n)+'">'+esc(n)+'</span>').join(' \u00b7 ')+'</span>':'';
  const tagsH=s.kind?'':tagRow('Style','style',s.styles)+tagRow('Mood','mood',s.moods);let tagsDone=false;
@@ -3373,7 +3443,20 @@ h('nexttrack',()=>act('next'));h('previoustrack',()=>act('prev'));
 let last='';setInterval(()=>{try{const t=$('title').textContent,a=$('artist').textContent,al=$('album').textContent,im=$('art').getAttribute('src')||'';const k=t+'|'+a+'|'+al+'|'+im;
 if(k!==last){last=k;ms.metadata=new MediaMetadata({title:t,artist:a,album:al,artwork:im?[{src:new URL(im,location.href).href,sizes:'600x600'}]:[]});}
 ms.playbackState=P()?'paused':'playing';}catch(e){}},1500);})();
-$('info').onclick=e=>{if(e.target.closest('.pln')){act('reshuffle');return;}const t=e.target.closest('.tgl');if(t){act('tag?kind='+t.dataset.kind+'&n='+t.dataset.n);return;}if(e.target.closest('.gl')&&!(window.S||{}).kind)act('play/genre');};
+/* playlist list */const Q={lo:0,hi:0,pos:-1,cnt:0,busy:false,ord:false,lastD:null};
+function qRow(x){return '<button type="button" class="qr'+(x.i===Q.pos?' now':x.i<Q.pos?' past':'')+'" data-i="'+x.i+'"><i>'+(x.i+1)+'</i><span>'+esc(x.t)+'</span></button>';}
+function qRows(items,before){let h='',d=before?null:Q.lastD;items.forEach(x=>{if(Q.ord&&x.d!=null&&x.d!==d){h+='<div class="qh">'+esc(x.d)+'</div>';d=x.d;}h+=qRow(x);});if(!before&&items.length)Q.lastD=d;return h;}
+async function qLoad(start,n){const r=await fetch('/api/queue?start='+start+'&n='+n);return r.json();}
+async function qOpen(){const b=$('qbox');Q.busy=true;let d;try{d=await qLoad(-1,60);}catch(e){Q.busy=false;return;}
+ Q.pos=d.pos;Q.cnt=d.count;Q.ord=!!d.ordered;Q.lo=d.start;Q.hi=d.start+d.items.length;Q.lastD=null;
+ $('ql').innerHTML=d.items.length?qRows(d.items):'<div class="qh">Nothing playing</div>';b.style.display='';const n=$('ql').querySelector('.now');b.scrollTop=n?n.offsetTop-b.offsetTop-60:0;Q.busy=false;}
+function qMark(p){Q.pos=p;$('ql').querySelectorAll('.qr').forEach(x=>{const i=+x.dataset.i;x.classList.toggle('now',i===p);x.classList.toggle('past',i<p);});}
+function qClose(){$('qbox').style.display='none';}
+$('qbox').addEventListener('scroll',async()=>{const b=$('qbox');if(Q.busy)return;
+ if(b.scrollTop+b.clientHeight>b.scrollHeight-200&&Q.hi<Q.cnt){Q.busy=true;try{const d=await qLoad(Q.hi,60);$('ql').insertAdjacentHTML('beforeend',qRows(d.items));Q.hi+=d.items.length;}catch(e){}Q.busy=false;}
+ else if(b.scrollTop<120&&Q.lo>0){Q.busy=true;try{const s=Math.max(0,Q.lo-60),d=await qLoad(s,Q.lo-s);const h0=b.scrollHeight;$('ql').insertAdjacentHTML('afterbegin',qRows(d.items,true));b.scrollTop+=b.scrollHeight-h0;Q.lo=s;}catch(e){}Q.busy=false;}});
+$('ql').addEventListener('click',async e=>{const r=e.target.closest('.qr');if(!r)return;await act('qplay/'+r.dataset.i);setTimeout(qOpen,700);});
+$('info').onclick=e=>{if(e.target.closest('.pln')){act('reshuffle');if($('qbox').style.display!=='none')setTimeout(qOpen,900);return;}if(e.target.closest('.pl')){if($('qbox').style.display==='none')qOpen();else qClose();return;}const t=e.target.closest('.tgl');if(t){act('tag?kind='+t.dataset.kind+'&n='+t.dataset.n);return;}if(e.target.closest('.gl')&&!(window.S||{}).kind)act('play/genre');};
 function artTint(im){let c1='',c2='';try{if(im&&im.naturalWidth){const n=40,cv=document.createElement('canvas');cv.width=cv.height=n;const x=cv.getContext('2d');x.drawImage(im,0,0,n,n);const d=x.getImageData(0,0,n,n).data;const W=new Array(12).fill(0),HS=new Array(12).fill(0),SS=new Array(12).fill(0);let tot=0;for(let i=0;i<d.length;i+=4){const r=d[i]/255,g=d[i+1]/255,b=d[i+2]/255,mx=Math.max(r,g,b),mn=Math.min(r,g,b),dl=mx-mn,l=(mx+mn)/2;tot++;if(dl<.08||l<.06||l>.96)continue;let h=mx===r?((g-b)/dl)%6:mx===g?(b-r)/dl+2:(r-g)/dl+4;h=(h*60+360)%360;const sv=dl/(1-Math.abs(2*l-1)||1),k=sv*sv,bi=Math.floor(h/30)%12;W[bi]+=k;HS[bi]+=h*k;SS[bi]+=sv*k;}const col=i=>'hsl('+Math.round(HS[i]/W[i])+','+Math.round(Math.min(SS[i]/W[i],.7)*75)+'%,21%)';let a=-1;W.forEach((w,i)=>{if(w>(a<0?0:W[a]))a=i;});if(a>=0&&W[a]>tot*.01){c1=col(a);let b=-1;W.forEach((w,i)=>{const dd=Math.min(Math.abs(i-a),12-Math.abs(i-a));if(dd>=2&&w>(b<0?0:W[b]))b=i;});c2=b>=0&&W[b]>W[a]*.12?col(b):'#171518';}}}catch(e){}const st=document.documentElement.style;st.setProperty('--tc',c1||'#171518');st.setProperty('--tc2',c2||'#171518');}
 $('art').addEventListener('load',()=>artTint($('art')));
 /* art clip */(()=>{const im=$('art');const fit=()=>{const w=im.clientWidth,h=im.clientHeight,nw=im.naturalWidth,nh=im.naturalHeight;if(!w||!h||!nw||!nh)return;let t=0,l=0;if(nw/nh>w/h)t=(h-w*nh/nw)/2;else l=(w-h*nw/nh)/2;im.style.clipPath='inset('+t+'px '+l+'px '+t+'px '+l+'px round 12px)';};im.addEventListener('load',fit);window.addEventListener('resize',fit);})();$('art').addEventListener('error',()=>artTint(null));
@@ -3578,6 +3661,13 @@ class H(BaseHTTPRequestHandler):
             self.out(json.dumps(bt_list()), 'application/json')
         elif self.path == '/api/playlists':
             self.out(json.dumps(pl_get()), 'application/json')
+        elif self.path.startswith('/api/queue'):
+            qs = urllib.parse.parse_qs(self.path.split('?', 1)[1] if '?' in self.path else '')
+            try:
+                d = queue(int(qs.get('start', ['-1'])[0]), min(200, int(qs.get('n', ['60'])[0])))
+            except Exception:
+                d = {'pos': None, 'count': 0, 'items': []}
+            self.out(json.dumps(d), 'application/json')
         elif self.path == '/api/spots':
             sp = radiocfg.spots_load()
             self.out(json.dumps({'days': radiocfg.C.get('spot_days', 60), 'count': len([k for k in sp if k != '_last'])}), 'application/json')
@@ -3686,6 +3776,14 @@ class H(BaseHTTPRequestHandler):
                 return
             if a.startswith('seekto/'):
                 msg = mpv(['seek', max(0.0, float(a.split('/')[1])), 'absolute'])
+            elif a.startswith('qplay/'):
+                i = int(a.split('/')[1])
+                cnt = R['q']('playlist-count')
+                if isinstance(cnt, int) and 0 <= i < cnt:
+                    batch([['set_property', 'playlist-pos', i]])
+                    msg = ''
+                else:
+                    msg = 'That song is no longer in the playlist'
             elif a.startswith('song?'):
                 msg = do_song(urllib.parse.parse_qs(a.split('?', 1)[1]).get('f', [''])[0])
             elif a.startswith('play/'):
