@@ -3070,7 +3070,8 @@ async function waFetch(){const c=new AbortController();wctl=c;
  }catch(e){if(e&&e.name!=='AbortError'&&/createBuffer|NotSupported/i.test(String(e)+e.name))$('msg').textContent='This device cannot play the stream: '+e.name;}
  if(wctl===c){wctl=null;listening=false;if(want)retry();}}
 function waStop(){const c=wctl;wctl=null;if(c)c.abort();listening=false;waKill();}
-setInterval(()=>{const a=$('au');if(NOCU||!want||!listening||a.paused||!a.buffered.length)return;const e=a.buffered.end(a.buffered.length-1);if(e-a.currentTime>1.5)a.currentTime=e-0.4;},1000);
+/* keep the browser close to live: jump to the end of what is buffered (Chrome, and iPhone and iPad) */
+setInterval(()=>{const a=$('au');if((NOCU&&!IOS)||!want||!listening||a.paused||!a.buffered.length)return;const e=a.buffered.end(a.buffered.length-1);if(e-a.currentTime>1.5)a.currentTime=e-0.4;},1000);
 function startL(){if(listening)return;if(WA){listening=true;waStart();return;}const a=$('au');listening=true;a.src='/stream?id='+LID+(IOS?'&fmt=aac':'')+'&t='+Date.now();a.addEventListener('playing',()=>{if(window.msReg)msReg();},{once:true});
  a.play().catch(e=>{listening=false;a.removeAttribute('src');if(e&&e.name==='NotAllowedError'){want=false;updL();$('msg').textContent='The browser blocked the sound: press Listen here again';}else retry();});}
 function stopL(){clearTimeout(retryT);if(WA){waStop();return;}if(!listening)return;const a=$('au');listening=false;a.pause();a.removeAttribute('src');a.load();}
@@ -3450,7 +3451,6 @@ const h=(a,f)=>{try{ms.setActionHandler(a,f);}catch(e){}};
 const L=(n,f)=>h(n,d=>{act('mslog/'+n,1);f(d||{});});
 window.msReg=()=>{L('play',()=>act('pause'));L('pause',()=>act('pause'));L('stop',()=>{if(!P())act('pause');});
 L('nexttrack',()=>act('next'));L('previoustrack',()=>act('prev'));
-L('seekforward',()=>act('next'));L('seekbackward',()=>act('prev'));
 L('seekto',d=>{if(d.seekTime>=0)act('seekto/'+d.seekTime,1);});};msReg();
 let last='';setInterval(()=>{try{const t=$('title').textContent,a=$('artist').textContent,al=$('album').textContent,im=$('art').getAttribute('src')||'';const k=t+'|'+a+'|'+al+'|'+im;
 if(k!==last){last=k;ms.metadata=new MediaMetadata({title:t,artist:a,album:al,artwork:im?[{src:new URL(im,location.href).href,sizes:'600x600'}]:[]});}

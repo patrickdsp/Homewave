@@ -1,4 +1,4 @@
-# Homewave for Plex 1.3.6
+# Homewave for Plex 1.3.7
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Website](https://patrickdsp.github.io/Homewave/)**
 
@@ -84,7 +84,7 @@ button. Anyone at home can change the station from a phone or computer.
 - AirPlay speakers on another network (VLAN) need mDNS forwarded by your router.
 
 ## Changelog
-- **1.3.0 to 1.3.6** (2026-12-11): stations pick their libraries, play shuffled or in order, and resume in every
+- **1.3.0 to 1.3.7** (2026-12-11): stations pick their libraries, play shuffled or in order, and resume in every
   album you started. Separate libraries became stations. Tap Playlist to see the playlist and jump to any song.
 - **1.2.33 to 1.2.35** (2026-12-10): the browser terminal page is removed; the `homewave` command stays.
 - **1.2.1 to 1.2.32** (2026-12-10): AirPlay 2 built in. One tap to switch speakers, steadier Bluetooth sound and
