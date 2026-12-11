@@ -33,12 +33,12 @@ button. Anyone at home can change the station from a phone or computer.
 - The heart gives 5 stars in one tap.
 - One search across all your libraries.
 
-### Several libraries
+### Libraries and resume
 - Each station picks its libraries: All, or only the ones you choose.
 - Play shuffled, or in order: album by album, track by track.
-- Resume: coming back to a station carries on where you left off. In order, every album you started keeps its
-  spot, shared by all stations; spots are forgotten after 60 days (set in Tools) or once an album ends.
-- Audiobooks and DJ sets: a station of that library, in order, with Resume on.
+- Resume carries on where you left off, in every album you started.
+- Saved spots are forgotten when an album ends, or after 60 days (set in Tools).
+- Ideal for audiobooks and DJ sets: one station per library, in order, with Resume on.
 
 ### Speakers
 - One tap to switch between speakers, or to the browser you are using. Blue shows where it plays.
@@ -83,23 +83,13 @@ button. Anyone at home can change the station from a phone or computer.
 - AirPlay speakers on another network (VLAN) need mDNS forwarded by your router.
 
 ## Changelog
-- **1.3.2** (2026-12-11): the "Forget resumed files after" setting moved to Tools. Shorter text on the player page.
-  A device that keeps failing to connect is logged once an hour, not every second.
-- **1.3.1** (2026-12-11): In order stations with Resume on keep a spot in every album you start, also when you
-  pick the album from a library tab; spots are forgotten after 60 days (Resume in System details) or when the
-  album ends. Decade stations are built from their own libraries. The station editor uses the player's colours,
-  and the speaker list shows the Bluetooth or AirPlay icon in front of each name.
-- **1.3.0** (2026-12-11): each station picks its libraries (All, or only some), plays shuffled or in order, and
-  can resume where it left off. Libraries are no longer Grouped or Separate: updating turns each Separate library
-  into a station of its own (in order, resuming) and keeps the other stations on the libraries they used. On
-  phones, the speaker list shows the Bluetooth or AirPlay icon beside each name.
-- **1.2.33 to 1.2.35** (2026-12-10): the terminal page in the browser is removed (the `homewave` command stays).
-  While a browser plays, its button is blue in every player and the speaker's details are hidden.
-- **1.2.1 to 1.2.32** (2026-12-10): AirPlay 2 built in, with pairing. One tap to switch speakers, a simpler
-  speaker list, steadier Bluetooth sound and the `homewave-report` command.
+- **1.3.0 to 1.3.2** (2026-12-11): stations pick their libraries, play shuffled or in order, and resume in every
+  album you started. Separate libraries became stations. Decade stations use their own libraries.
+- **1.2.33 to 1.2.35** (2026-12-10): the browser terminal page is removed; the `homewave` command stays.
+- **1.2.1 to 1.2.32** (2026-12-10): AirPlay 2 built in. One tap to switch speakers, steadier Bluetooth sound and
+  `homewave-report`.
 - **1.2.0** (2026-12-10): AirPlay 2 speakers, as an add-on.
-- **1.1.0 to 1.1.6** (2026-12-08 to 2026-12-10): renamed from Plex Radio Player to Homewave. Star ratings and
-  Plex smart playlists from stations.
+- **1.1.0 to 1.1.6** (2026-12-08 to 2026-12-10): renamed from Plex Radio Player to Homewave. Star ratings.
 - **1.0.11 to 1.0.14** (2026-12-08): first release on GitHub.
 
 ## Download & installation
