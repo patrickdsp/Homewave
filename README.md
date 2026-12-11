@@ -1,4 +1,4 @@
-# Homewave for Plex 1.3.1
+# Homewave for Plex 1.3.2
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Website](https://patrickdsp.github.io/Homewave/)**
 
@@ -37,7 +37,7 @@ button. Anyone at home can change the station from a phone or computer.
 - Each station picks its libraries: All, or only the ones you choose.
 - Play shuffled, or in order: album by album, track by track.
 - Resume: coming back to a station carries on where you left off. In order, every album you started keeps its
-  spot, shared by all stations; spots are forgotten after 60 days (you can change this) or once an album ends.
+  spot, shared by all stations; spots are forgotten after 60 days (set in Tools) or once an album ends.
 - Audiobooks and DJ sets: a station of that library, in order, with Resume on.
 
 ### Speakers
@@ -83,6 +83,7 @@ button. Anyone at home can change the station from a phone or computer.
 - AirPlay speakers on another network (VLAN) need mDNS forwarded by your router.
 
 ## Changelog
+- **1.3.2** (2026-12-11): the "Forget resumed files after" setting moved to Tools. Shorter text on the player page.
 - **1.3.1** (2026-12-11): In order stations with Resume on keep a spot in every album you start, also when you
   pick the album from a library tab; spots are forgotten after 60 days (Resume in System details) or when the
   album ends. Decade stations are built from their own libraries. The station editor uses the player's colours,
