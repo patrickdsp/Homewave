@@ -3053,7 +3053,7 @@ function retry(){clearTimeout(retryT);retryT=setTimeout(()=>{if(want)startL();},
 const NOCU=!/Chrome\//.test(navigator.userAgent);
 const WA=NOCU&&!!(window.AudioContext||window.webkitAudioContext)&&!!window.ReadableStream;
 let actx=null,wctl=null,wnext=0,SRCS=[];
-function waStart(){if(!actx){actx=new (window.AudioContext||window.webkitAudioContext)();try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch(e){}}actx.resume();waFetch();}
+function waStart(){if(!actx){actx=new (window.AudioContext||window.webkitAudioContext)();try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch(e){}}actx.resume();waFetch();setTimeout(()=>{if(window.msReg)msReg();},1500);}
 function waKill(){SRCS.forEach(x=>{try{x.stop();}catch(e){}});SRCS=[];wnext=0;}
 async function waFetch(){const c=new AbortController();wctl=c;
  try{const r=await fetch('/stream?id='+LID+'&fmt=pcm&t='+Date.now(),{signal:c.signal,cache:'no-store'});if(!r.ok)throw new Error('http '+r.status);
@@ -3069,7 +3069,7 @@ async function waFetch(){const c=new AbortController();wctl=c;
  if(wctl===c){wctl=null;listening=false;if(want)retry();}}
 function waStop(){const c=wctl;wctl=null;if(c)c.abort();listening=false;waKill();}
 setInterval(()=>{const a=$('au');if(NOCU||!want||!listening||a.paused||!a.buffered.length)return;const e=a.buffered.end(a.buffered.length-1);if(e-a.currentTime>1.5)a.currentTime=e-0.4;},1000);
-function startL(){if(listening)return;if(WA){listening=true;waStart();return;}const a=$('au');listening=true;a.src='/stream?id='+LID+'&t='+Date.now();
+function startL(){if(listening)return;if(WA){listening=true;waStart();return;}const a=$('au');listening=true;a.src='/stream?id='+LID+'&t='+Date.now();a.addEventListener('playing',()=>{if(window.msReg)msReg();},{once:true});
  a.play().catch(e=>{listening=false;a.removeAttribute('src');if(e&&e.name==='NotAllowedError'){want=false;updL();$('msg').textContent='The browser blocked the sound: press Listen here again';}else retry();});}
 function stopL(){clearTimeout(retryT);if(WA){waStop();return;}if(!listening)return;const a=$('au');listening=false;a.pause();a.removeAttribute('src');a.load();}
 ['error','ended'].forEach(ev=>$('au').addEventListener(ev,()=>{if(!listening||!$('au').getAttribute('src'))return;listening=false;$('au').removeAttribute('src');retry();}));
@@ -3443,8 +3443,9 @@ $('pll').addEventListener('change',e=>{if(e.target.matches('.sw input'))plSave()
 (()=>{const t=$('infot'),i=$('info');let o=false;try{o=localStorage.getItem('infoOpen')==='1';}catch(e){}const set=v=>{o=v;i.classList.toggle('hid',!o);t.classList.toggle('open',o);try{localStorage.setItem('infoOpen',o?'1':'0');}catch(e){}};set(o);t.onclick=()=>set(!o);})();
 /* media keys */(()=>{if(!('mediaSession' in navigator))return;const ms=navigator.mediaSession,P=()=>!!(window.S||{}).paused;
 const h=(a,f)=>{try{ms.setActionHandler(a,f);}catch(e){}};
-h('play',()=>act('pause'));h('pause',()=>act('pause'));h('stop',()=>{if(!P())act('pause');});
-h('nexttrack',()=>act('next'));h('previoustrack',()=>act('prev'));
+/* registered again whenever this browser starts playing: iOS ties the lock screen controls to the audio that plays */
+window.msReg=()=>{h('play',()=>act('pause'));h('pause',()=>act('pause'));h('stop',()=>{if(!P())act('pause');});
+h('nexttrack',()=>act('next'));h('previoustrack',()=>act('prev'));};msReg();
 let last='';setInterval(()=>{try{const t=$('title').textContent,a=$('artist').textContent,al=$('album').textContent,im=$('art').getAttribute('src')||'';const k=t+'|'+a+'|'+al+'|'+im;
 if(k!==last){last=k;ms.metadata=new MediaMetadata({title:t,artist:a,album:al,artwork:im?[{src:new URL(im,location.href).href,sizes:'600x600'}]:[]});}
 ms.playbackState=P()?'paused':'playing';}catch(e){}},1500);})();
