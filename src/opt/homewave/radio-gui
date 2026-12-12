@@ -3073,8 +3073,13 @@ const NOCU=!/Chrome\//.test(navigator.userAgent);
 const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 /* every browser gets the lossless stream: never a lossy re-encode */
 const WA=NOCU&&!!(window.AudioContext||window.webkitAudioContext)&&!!window.ReadableStream;
-let actx=null,wctl=null,wnext=0,SRCS=[];
-function waStart(){if(!actx){actx=new (window.AudioContext||window.webkitAudioContext)();try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch(e){}}actx.resume();waFetch();setTimeout(()=>{if(window.msReg)msReg();},1500);}
+let actx=null,wctl=null,wnext=0,SRCS=[],wdst=null;
+/* iPhone and iPad: the lock screen controls belong to an audio element, so the decoded lossless sound plays
+   through one (a live feed from Web Audio: nothing is encoded) */
+function waOut(){if(!IOS)return actx.destination;const a=$('au');
+ if(!wdst){wdst=actx.createMediaStreamDestination();a.srcObject=wdst.stream;}
+ if(a.paused&&!window.MSPAUSE&&!(window.S||{}).paused)a.play().then(()=>{if(window.msReg)msReg();}).catch(()=>{});return wdst;}
+function waStart(){if(!actx){actx=new (window.AudioContext||window.webkitAudioContext)();try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch(e){}}actx.resume();if(IOS)waOut();waFetch();setTimeout(()=>{if(window.msReg)msReg();},1500);}
 function waKill(){SRCS.forEach(x=>{try{x.stop();}catch(e){}});SRCS=[];wnext=0;}
 async function waFetch(){const c=new AbortController();wctl=c;
  try{const r=await fetch('/stream?id='+LID+'&fmt=pcm&t='+Date.now(),{signal:c.signal,cache:'no-store'});if(!r.ok)throw new Error('http '+r.status);
@@ -3085,10 +3090,10 @@ async function waFetch(){const c=new AbortController();wctl=c;
    const dv=new DataView(b.buffer,b.byteOffset,n*8),buf=actx.createBuffer(2,n,rate),L=buf.getChannelData(0),R=buf.getChannelData(1);
    for(let i=0;i<n;i++){L[i]=dv.getInt32(i*8,true)/2147483648;R[i]=dv.getInt32(i*8+4,true)/2147483648;}
    const now=actx.currentTime;if(wnext<now+0.03)wnext=now+0.25;if(wnext-now>1.0)continue;
-   const x=actx.createBufferSource();x.buffer=buf;x.connect(actx.destination);x.onended=()=>{const k=SRCS.indexOf(x);if(k>=0)SRCS.splice(k,1);};x.start(wnext);SRCS.push(x);wnext+=buf.duration;}
+   const x=actx.createBufferSource();x.buffer=buf;x.connect(waOut());x.onended=()=>{const k=SRCS.indexOf(x);if(k>=0)SRCS.splice(k,1);};x.start(wnext);SRCS.push(x);wnext+=buf.duration;}
  }catch(e){if(e&&e.name!=='AbortError'&&/createBuffer|NotSupported/i.test(String(e)+e.name))$('msg').textContent='This device cannot play the stream: '+e.name;}
  if(wctl===c){wctl=null;listening=false;if(want)retry();}}
-function waStop(){const c=wctl;wctl=null;if(c)c.abort();listening=false;waKill();}
+function waStop(){const c=wctl;wctl=null;if(c)c.abort();listening=false;waKill();if(IOS)$('au').pause();}
 /* keep Chrome close to live: jump to the end of what is buffered (Safari on iPhone and iPad stalls when it jumps) */
 setInterval(()=>{const a=$('au');if(NOCU||!want||!listening||a.paused||!a.buffered.length)return;const e=a.buffered.end(a.buffered.length-1);if(e-a.currentTime>1.5)a.currentTime=e-0.4;},1000);
 function startL(){if(listening)return;if(WA){listening=true;waStart();return;}const a=$('au');listening=true;a.src='/stream?id='+LID+'&t='+Date.now();a.addEventListener('playing',()=>{if(window.msReg)msReg();},{once:true});
@@ -3475,12 +3480,17 @@ const h=(a,f)=>{try{ms.setActionHandler(a,f);}catch(e){lg('handler '+a+' refused
 /* registered again whenever this browser starts playing: iOS ties the lock screen controls to the audio that plays */
 /* each lock screen press is noted in the radio's log (mslog), to see what iOS actually sends */
 const L=(n,f)=>h(n,d=>{lg('press '+n+(d&&d.seekTime!=null?' '+Math.round(d.seekTime)+' s':''));f(d||{});});
-window.msReg=()=>{L('play',()=>act('pause'));L('pause',()=>act('pause'));L('stop',()=>{if(!P())act('pause');});
+/* iPhone and iPad: the audio element pauses and plays with the radio, so iOS sees the same state as the controls */
+const el=play=>{if(!(IOS&&wdst))return;const a=$('au');window.MSPAUSE=!play;window.MSPAUSET=Date.now();
+ if(play)a.play().then(()=>lg('after play: element '+(a.paused?'paused':'playing'))).catch(e=>lg('after play: element refused '+e.name));else a.pause();};
+window.msReg=()=>{L('play',()=>{el(true);act('pause');});L('pause',()=>{el(false);act('pause');});L('stop',()=>{if(!P())act('pause');});
 L('nexttrack',()=>act('next'));L('previoustrack',()=>act('prev'));
 L('seekto',d=>{if(d.seekTime>=0)act('seekto/'+d.seekTime,1);});lg('handlers registered');};msReg();
 let last='';setInterval(()=>{try{const t=$('title').textContent,a=$('artist').textContent,al=$('album').textContent,im=$('art').getAttribute('src')||'';const k=t+'|'+a+'|'+al+'|'+im;
-if(k!==last){last=k;ms.metadata=new MediaMetadata({title:t,artist:a,album:al,artwork:im?[{src:new URL(im,location.href).href,sizes:'600x600'}]:[]});}
+if(k!==last){last=k;ms.metadata=new MediaMetadata({title:t,artist:a,album:al,artwork:im?[{src:new URL(im,location.href).href,sizes:'600x600'}]:[]});msReg();}
 ms.playbackState=P()?'paused':'playing';
+/* paused from the lock screen, played again elsewhere (the page, another player): the feed starts the element again */
+if(window.MSPAUSE&&!P()&&Date.now()-(window.MSPAUSET||0)>3000)window.MSPAUSE=false;
 /* the song's length and position, so the lock screen shows the time like for any song */
 const S=window.S||{},d=+S.dur,p=+S.pos;if(ms.setPositionState&&d>0&&p>=0)ms.setPositionState({duration:d,position:Math.min(p,d),playbackRate:1});}catch(e){if(!window.MSERR){window.MSERR=1;lg('lock screen update failed: '+e.name+' '+String(e.message).slice(0,60));}}},1500);})();
 /* playlist list */const Q={lo:0,hi:0,pos:-1,cnt:0,busy:false,ord:false,lastD:null};
@@ -3820,7 +3830,7 @@ class H(BaseHTTPRequestHandler):
             if a.startswith('seekto/'):
                 msg = mpv(['seek', max(0.0, float(a.split('/')[1])), 'absolute'])
             elif a.startswith('mslog/'):
-                print('lock screen:', re.sub(r'[^\w .,:;()/+-]', '', urllib.parse.unquote(a.split('/', 1)[1]))[:200], flush=True)
+                print('lock screen:', re.sub(r'[^\w .,:;()/+-]', '', urllib.parse.unquote(a.split('/', 1)[1]))[:800], flush=True)
                 msg = ''
             elif a.startswith('qplay/'):
                 i = int(a.split('/')[1])
