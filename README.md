@@ -86,21 +86,19 @@ button. Anyone at home can change the station from a phone or computer.
 - AirPlay speakers on another network (VLAN) need mDNS forwarded by your router.
 
 ## Changelog
-- **1.3.10** (2026-12-12): Next, Back, Play, Pause and scrubbing work on the iPhone and iPad lock screen, with the
-  stream still lossless.
-- **1.3.9** (2026-12-12): the lock screen reports what the phone does to the radio's log.
-- **1.3.8** (2026-12-12): Bluetooth pairings are saved, also on servers where the adapter was not pairable.
-  **Pair** for a listed speaker that lost its pairing, and a plain reason when a speaker does not connect.
-  Arrows set the order of the speakers and their buttons. The speaker list follows connections as they change,
-  and a name typed before adding a speaker sticks.
-- **1.3.0 to 1.3.7** (2026-12-11): stations pick their libraries, play shuffled or in order, and resume in every
-  album you started. Separate libraries became stations. Tap Playlist to see the playlist and jump to any song.
-- **1.2.33 to 1.2.35** (2026-12-10): the browser terminal page is removed; the `homewave` command stays.
-- **1.2.1 to 1.2.32** (2026-12-10): AirPlay 2 built in. One tap to switch speakers, steadier Bluetooth sound and
-  `homewave-report`.
+- **1.3.8 to 1.3.10** (2026-12-12): Lock screen controls on iPhone and iPad: Next, Back, Play, Pause and scrubbing,
+  with the stream still lossless. Bluetooth pairings are saved on every server, and a speaker that lost its pairing
+  gets a **Pair** button. Arrows set the order of the speaker buttons, and the speaker list keeps up with
+  connections.
+- **1.3.0 to 1.3.7** (2026-12-11): Stations pick their libraries, play shuffled or in order, and resume in every
+  album you started. Separate libraries became stations. Tap Playlist to see what's coming up and jump to any song.
+- **1.2.33 to 1.2.35** (2026-12-10): The browser terminal page is removed; the `homewave` command stays.
+- **1.2.1 to 1.2.32** (2026-12-10): AirPlay 2 built in, with pairing. One tap to switch speakers, steadier
+  Bluetooth sound and `homewave-report`.
 - **1.2.0** (2026-12-10): AirPlay 2 speakers, as an add-on.
-- **1.1.0 to 1.1.6** (2026-12-08 to 2026-12-10): renamed from Plex Radio Player to Homewave. Star ratings.
-- **1.0.11 to 1.0.14** (2026-12-08): first release on GitHub.
+- **1.1.0 to 1.1.6** (2026-12-08 to 2026-12-10): Renamed from Plex Radio Player to Homewave. Star ratings and Plex
+  smart playlists from stations.
+- **1.0.11 to 1.0.14** (2026-12-08): First release on GitHub.
 
 ## Download & installation
 
