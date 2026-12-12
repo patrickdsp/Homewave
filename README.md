@@ -1,4 +1,4 @@
-# Homewave for Plex 1.3.8
+# Homewave for Plex 1.3.9
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Website](https://patrickdsp.github.io/Homewave/)**
 
@@ -86,6 +86,7 @@ button. Anyone at home can change the station from a phone or computer.
 - AirPlay speakers on another network (VLAN) need mDNS forwarded by your router.
 
 ## Changelog
+- **1.3.9** (2026-12-12): the lock screen reports what the phone does to the radio's log.
 - **1.3.8** (2026-12-12): Bluetooth pairings are saved, also on servers where the adapter was not pairable.
   **Pair** for a listed speaker that lost its pairing, and a plain reason when a speaker does not connect.
   Arrows set the order of the speakers and their buttons. The speaker list follows connections as they change,
