@@ -3468,19 +3468,21 @@ $('pll').addEventListener('click',e=>{const h=e.target.closest('.hrt');if(!h)ret
  $('pll').querySelectorAll('.hrt').forEach(x=>x.classList.remove('on'));if(!was)h.classList.add('on');plSave();});
 $('pll').addEventListener('change',e=>{if(e.target.matches('.sw input'))plSave();});
 (()=>{const t=$('infot'),i=$('info');let o=false;try{o=localStorage.getItem('infoOpen')==='1';}catch(e){}const set=v=>{o=v;i.classList.toggle('hid',!o);t.classList.toggle('open',o);try{localStorage.setItem('infoOpen',o?'1':'0');}catch(e){}};set(o);t.onclick=()=>set(!o);})();
-/* media keys */(()=>{if(!('mediaSession' in navigator))return;const ms=navigator.mediaSession,P=()=>!!(window.S||{}).paused;
-const h=(a,f)=>{try{ms.setActionHandler(a,f);}catch(e){}};
+/* media keys */(()=>{const lg=t=>{try{fetch('/api/mslog/'+encodeURIComponent(t),{method:'POST',keepalive:true});}catch(e){}};
+lg('page: media session '+('mediaSession' in navigator?'yes':'NO')+', secure '+(window.isSecureContext?'yes':'NO')+', position '+(!!(navigator.mediaSession&&navigator.mediaSession.setPositionState)?'yes':'NO')+', '+navigator.userAgent.replace(/^Mozilla\/5\.0 /,''));
+if(!('mediaSession' in navigator))return;const ms=navigator.mediaSession,P=()=>!!(window.S||{}).paused;
+const h=(a,f)=>{try{ms.setActionHandler(a,f);}catch(e){lg('handler '+a+' refused: '+e.name);}};
 /* registered again whenever this browser starts playing: iOS ties the lock screen controls to the audio that plays */
 /* each lock screen press is noted in the radio's log (mslog), to see what iOS actually sends */
-const L=(n,f)=>h(n,d=>{act('mslog/'+n,1);f(d||{});});
+const L=(n,f)=>h(n,d=>{lg('press '+n+(d&&d.seekTime!=null?' '+Math.round(d.seekTime)+' s':''));f(d||{});});
 window.msReg=()=>{L('play',()=>act('pause'));L('pause',()=>act('pause'));L('stop',()=>{if(!P())act('pause');});
 L('nexttrack',()=>act('next'));L('previoustrack',()=>act('prev'));
-L('seekto',d=>{if(d.seekTime>=0)act('seekto/'+d.seekTime,1);});};msReg();
+L('seekto',d=>{if(d.seekTime>=0)act('seekto/'+d.seekTime,1);});lg('handlers registered');};msReg();
 let last='';setInterval(()=>{try{const t=$('title').textContent,a=$('artist').textContent,al=$('album').textContent,im=$('art').getAttribute('src')||'';const k=t+'|'+a+'|'+al+'|'+im;
 if(k!==last){last=k;ms.metadata=new MediaMetadata({title:t,artist:a,album:al,artwork:im?[{src:new URL(im,location.href).href,sizes:'600x600'}]:[]});}
 ms.playbackState=P()?'paused':'playing';
 /* the song's length and position, so the lock screen shows the time like for any song */
-const S=window.S||{},d=+S.dur,p=+S.pos;if(ms.setPositionState&&d>0&&p>=0)ms.setPositionState({duration:d,position:Math.min(p,d),playbackRate:1});}catch(e){}},1500);})();
+const S=window.S||{},d=+S.dur,p=+S.pos;if(ms.setPositionState&&d>0&&p>=0)ms.setPositionState({duration:d,position:Math.min(p,d),playbackRate:1});}catch(e){if(!window.MSERR){window.MSERR=1;lg('lock screen update failed: '+e.name+' '+String(e.message).slice(0,60));}}},1500);})();
 /* playlist list */const Q={lo:0,hi:0,pos:-1,cnt:0,busy:false,ord:false,lastD:null};
 function qRow(x){return '<button type="button" class="qr'+(x.i===Q.pos?' now':x.i<Q.pos?' past':'')+'" data-i="'+x.i+'"><i>'+(x.i+1)+'</i><span>'+esc(x.t)+'</span></button>';}
 function qRows(items,before){let h='',d=before?null:Q.lastD;items.forEach(x=>{if(Q.ord&&x.d!=null&&x.d!==d){h+='<div class="qh">'+esc(x.d)+'</div>';d=x.d;}h+=qRow(x);});if(!before&&items.length)Q.lastD=d;return h;}
@@ -3818,7 +3820,7 @@ class H(BaseHTTPRequestHandler):
             if a.startswith('seekto/'):
                 msg = mpv(['seek', max(0.0, float(a.split('/')[1])), 'absolute'])
             elif a.startswith('mslog/'):
-                print('lock screen:', a.split('/', 1)[1][:20], flush=True)
+                print('lock screen:', re.sub(r'[^\w .,:;()/+-]', '', urllib.parse.unquote(a.split('/', 1)[1]))[:200], flush=True)
                 msg = ''
             elif a.startswith('qplay/'):
                 i = int(a.split('/')[1])
