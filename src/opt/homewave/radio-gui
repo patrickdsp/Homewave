@@ -2177,6 +2177,21 @@ def do_bt_disconnect(mac):
     return f'{name} disconnected'
 
 
+def do_bt_move(mac, step):
+    """Move a speaker up or down the list; the speaker buttons follow the list's order."""
+    sp = spk_load()
+    items = list(sp.items())
+    i = next((n for n, (_, v) in enumerate(items) if v == mac), None)
+    if i is None:
+        return 'Unknown speaker'
+    j = i + (1 if step > 0 else -1)
+    if not 0 <= j < len(items):
+        return ''
+    items[i], items[j] = items[j], items[i]
+    spk_save(dict(items))
+    return ''
+
+
 def do_bt_remove(mac):
     sp = spk_load()
     old = next((k for k, v in sp.items() if v == mac), None)
@@ -2796,6 +2811,9 @@ html{--tc:#171518;--tc2:#171518;transition:--tc 2s ease,--tc2 2s ease;background
 #btl,#btf{display:flex;flex-direction:column;gap:6px}
 #btf{margin-top:8px}
 .btr{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:4px 4px 4px 10px;border-radius:10px;background:rgba(255,255,255,.045);font-size:13px}
+.btr .ord{display:flex;flex-direction:column;gap:2px;margin-left:-4px}
+.btr .ord button{height:15px;width:22px;padding:0;font-size:8px;line-height:1;border-radius:5px}
+.btr .ord button:disabled{opacity:.25;cursor:default}
 .btr .nm{flex:1;min-width:0;color:var(--hi);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .btr .mac{color:var(--mut);font:11px ui-monospace,Menlo,monospace;display:inline-flex;align-items:center;gap:4px}
 .btr .mac svg{width:13px;height:13px;fill:currentColor;flex:0 0 auto}
@@ -3384,23 +3402,26 @@ async function pollJob(){clearTimeout(jobT);let d;try{d=await (await fetch('/api
  document.querySelectorAll('.tlg button').forEach(b=>{if(b.dataset.a==='updatestations')b.disabled=d.running;if(b.dataset.a==='rebuildcaches')b.disabled=rb;});
  $('btsc').disabled=d.running;
  if(d.running&&d.name==='Scan for speakers')loadBt(true);
- if(d.running||rb)jobT=setTimeout(pollJob,1500);else if(window.JOBWAS&&!d.running){loadBt();}
+ if(d.running||rb)jobT=setTimeout(pollJob,1500);else if((window.JOBWAS||window.BTJOB)&&!d.running){window.BTJOB=false;loadBt();}
  window.JOBWAS=d.running;}
 $('tlp').querySelector('.tlg').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
  if(b.dataset.a==='restartweb'){await act('restartweb');setTimeout(()=>location.reload(),4000);return;}
  await act(b.dataset.a);setTimeout(pollJob,500);});
-const btRow=(x,kind)=>'<div class="btr">'+(kind==='sp'?'<span class="dot'+(x.connected?' on':'')+'" title="'+(x.connected?'Connected':x.paired?'Paired, not connected':'Not paired')+'"></span>':'')+
+const BTN={};  // names typed for speakers not added yet, kept while the list redraws
+const btRow=(x,kind,i,n)=>'<div class="btr">'+(kind==='sp'&&n>1?'<span class="ord"><button type="button" data-mv="'+esc(x.mac)+'" data-dir="-1" title="Move up" aria-label="Move '+esc(x.name)+' up"'+(i===0?' disabled':'')+'>&#9650;</button><button type="button" data-mv="'+esc(x.mac)+'" data-dir="1" title="Move down" aria-label="Move '+esc(x.name)+' down"'+(i===n-1?' disabled':'')+'>&#9660;</button></span>':'')+(kind==='sp'?'<span class="dot'+(x.connected?' on':'')+'" title="'+(x.connected?'Connected':x.paired?'Paired, not connected':'Not paired')+'"></span>':'')+
  '<span class="kic"><svg viewBox="0 0 24 24"><path d="'+(x.kind==='airplay'||String(x.mac).startsWith('airplay:')?ICW:ICB)+'"/></svg></span>'+
- (kind==='sp'?'<span class="nm" role="button" tabindex="0" data-r="'+esc(x.mac)+'" data-n="'+esc(x.name)+'" title="Tap to rename">'+esc(x.name)+'</span>':'<input type="text" maxlength="24" value="'+esc(x.name)+'" aria-label="Short name">')+
+ (kind==='sp'?'<span class="nm" role="button" tabindex="0" data-r="'+esc(x.mac)+'" data-n="'+esc(x.name)+'" title="Tap to rename">'+esc(x.name)+'</span>':'<input type="text" maxlength="24" value="'+esc(BTN[x.mac]??x.name)+'" data-m="'+esc(x.mac)+'" aria-label="Short name">')+
  (x.kind==='airplay'||String(x.mac).startsWith('airplay:')?'<span class="mac air" title="'+(x.v2?'AirPlay 2':'AirPlay')+' speaker on the network'+(x.ip?' at '+esc(x.ip):x.v2?'':', not found right now')+'"><svg viewBox="0 0 24 24"><path d="'+ICW+'"/></svg>'+(x.v2?'AirPlay 2'+(x.ip?' \u00b7 '+esc(x.ip):''):x.ip?esc(x.ip):'not found')+'</span>'+(x.why?'<span class="why">'+esc(x.why)+'</span>':'')+(kind==='sp'&&x.v2?'<span class="apair'+(x.pair?'':' hid')+'"><input type="password" autocomplete="off" placeholder="AirPlay password or PIN" aria-label="AirPlay password or PIN for '+esc(x.name)+'"><button type="button" class="eye" data-eye="1" aria-label="Show the password" title="Show the password">Show</button><button type="button" data-pair="'+esc(x.mac)+'">Pair</button></span>':''):'<span class="mac bt" title="Bluetooth speaker"><svg viewBox="0 0 24 24"><path d="'+ICB+'"/></svg>'+esc(x.mac)+'</span>')+(kind==='sp'?(x.kind==='bt'&&!x.paired?'<button type="button" data-bp="'+esc(x.mac)+'" data-n="'+esc(x.name)+'" title="Not paired with the server. Put the speaker in pairing mode, then press Pair">Pair</button>':'')+(x.v2&&!x.pair?'<button type="button" data-pw="'+esc(x.mac)+'" title="See or change the AirPlay password or PIN">Password</button>':'')+(x.connected?'<button type="button" class="schx disc" data-d="'+esc(x.mac)+'" title="Disconnect" aria-label="Disconnect '+esc(x.name)+'"><svg viewBox="0 0 24 24"><path d="M8 7H6a5 5 0 0 0 0 10h2v-2H6a3 3 0 0 1 0-6h2V7zm8 0h-2v2h2a3 3 0 0 1 0 6h-2v2h2a5 5 0 0 0 0-10zM4.4 3 3 4.4 19.6 21l1.4-1.4z"/></svg></button>':'')+'<button type="button" class="schx" data-x="'+esc(x.mac)+'" title="Remove and forget" aria-label="Remove and forget '+esc(x.name)+'">&times;</button>':'<button type="button" data-add="'+esc(x.mac)+'">'+(kind==='new'?'Pair and add':'Add')+'</button>'+(kind==='new'?'<button type="button" class="schx" data-h="'+esc(x.mac)+'" title="Hide until the next scan" aria-label="Hide">&times;</button>':''))+'</div>';
 async function loadBt(foundOnly,force){let d;try{d=await (await fetch('/api/bt')).json();}catch(e){return;}
  // never redraw over something being typed: a new name, a rename in progress, a password
  const typing=id=>{const a=document.activeElement;return !!(a&&a.tagName==='INPUT'&&$(id).contains(a));},renaming=()=>!!$('btl').querySelector('.btr > input');
  if(!d.adapter){$('btsc').style.display='none';$('btn').textContent='No Bluetooth adapter on this server; AirPlay speakers on your network show up by themselves.';}
  $('sum-spk').textContent=d.speakers.map(x=>x.name+(x.connected&&!String(x.mac).startsWith('airplay:')?' (connected)':'')).join(', ')||'None';
- if(!foundOnly&&(force||!(typing('btl')||renaming())))$('btl').innerHTML=d.speakers.map(x=>btRow(x,'sp')).join('')||'<div class="sche">No speakers yet. Scan for one below.</div>';
+ const inUse=()=>typing('btl')||renaming()||!!$('btl').querySelector('.apair.open')||[...$('btl').querySelectorAll('.apair input')].some(i=>i.value);
+ if(!foundOnly&&(force||!inUse()))$('btl').innerHTML=d.speakers.map((x,i,a)=>btRow(x,'sp',i,a.length)).join('')||'<div class="sche">No speakers yet. Scan for one below.</div>';
  if(!force&&typing('btf'))return;
  $('btf').innerHTML=((d.airplay||[]).length?'<div class="btf-h">AirPlay speakers on your network</div><div class="btf-n">'+(d.a2?'AirPlay 2 speakers are listed as AirPlay 2. One that asks to be paired gets a password field once added: a Mac takes its AirPlay Receiver password, other speakers the PIN they show. Accept on the speaker if it asks.':'Apple devices (Mac, Apple TV, HomePod) and most AirPlay 2 speakers need AirPlay 2, which comes with the Homewave package built for your system (Ubuntu 26.04 or Debian 13). The radio tests each speaker when you add or pick it.')+'</div>'+d.airplay.map(x=>btRow(x,'pd')).join(''):'')+(d.found.length?'<div class="btf-h">Found nearby (not paired)</div>'+d.found.map(x=>btRow(x,'new')).join(''):'')+(d.paired&&d.paired.length?'<div class="btf-h">Paired with the server, not in the radio</div>'+d.paired.map(x=>btRow(x,'pd')).join(''):'');}
+$('btf').addEventListener('input',e=>{const m=e.target.dataset&&e.target.dataset.m;if(m)BTN[m]=e.target.value;});
 $('btsc').addEventListener('click',async()=>{await act('btscan');setTimeout(pollJob,500);});
 const renameAt=nm=>{const row=nm.closest('.btr'),mac=nm.dataset.r,old=nm.dataset.n;nm.outerHTML='<input type="text" maxlength="24" value="'+esc(old)+'" aria-label="New name for '+esc(old)+'">';const i=row.querySelector('input');i.focus();i.select();
  let done=false;const fin=async save=>{if(done)return;done=true;if(save&&i.value.trim()&&i.value.trim()!==old){await act('btrename?mac='+encodeURIComponent(mac)+'&name='+encodeURIComponent(i.value));}loadBt(false,true);};
@@ -3411,16 +3432,17 @@ $('btl').addEventListener('keydown',e=>{const nm=e.target.closest('.nm[data-r]')
  if(b.dataset.eye){const i=b.closest('.apair').querySelector('input');const sh=i.type==='password';i.type=sh?'text':'password';b.textContent=sh?'Hide':'Show';b.setAttribute('aria-label',sh?'Hide the password':'Show the password');return;}
  if(b.dataset.pw){const ap=b.closest('.btr').querySelector('.apair');if(!ap.classList.contains('hid')){ap.classList.add('hid');return;}
   try{const j=await (await fetch('/api/airpass?mac='+encodeURIComponent(b.dataset.pw))).json();ap.querySelector('input').value=j.password||'';}catch(e){}
-  ap.classList.remove('hid');ap.querySelector('input').focus();return;}
+  ap.classList.remove('hid');ap.classList.add('open');ap.querySelector('input').focus();return;}
  if(b.dataset.pair){const pw=b.closest('.apair').querySelector('input').value;b.disabled=true;b.textContent='Pairing...';
   $('msg').textContent='Pairing. Accept on the speaker if it asks; this takes up to a minute.';clearTimeout(msgT);
   let j;try{j=await (await fetch('/api/airpair',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mac:b.dataset.pair,password:pw})})).json();}catch(e){j={status:'Pairing failed'};}
   $('msg').textContent=j.status||'';msgT=setTimeout(()=>{$('msg').textContent='';},8000);loadBt(false,true);return;}
- if(b.dataset.bp){b.disabled=true;await act('btadd?mac='+encodeURIComponent(b.dataset.bp)+'&name='+encodeURIComponent(b.dataset.n));setTimeout(pollJob,500);return;}
+ if(b.dataset.mv){await act('btmove?mac='+encodeURIComponent(b.dataset.mv)+'&d='+b.dataset.dir);loadBt(false,true);refresh();return;}
+ if(b.dataset.bp){b.disabled=true;window.BTJOB=true;await act('btadd?mac='+encodeURIComponent(b.dataset.bp)+'&name='+encodeURIComponent(b.dataset.n));setTimeout(pollJob,500);return;}
  if(b.dataset.x){b.disabled=true;await act('btremove?mac='+encodeURIComponent(b.dataset.x));loadBt(false,true);}
  else if(b.dataset.d){b.disabled=true;await act('btdisc?mac='+encodeURIComponent(b.dataset.d));loadBt(false,true);}
- else if(b.dataset.add){const v=b.closest('.btr').querySelector('input').value;await act('btadd?mac='+encodeURIComponent(b.dataset.add)+'&name='+encodeURIComponent(v));
-  if(b.dataset.add.startsWith('airplay:')){lastSt='';loadBt();}else setTimeout(pollJob,500);}}));
+ else if(b.dataset.add){const v=b.closest('.btr').querySelector('input').value;window.BTJOB=true;await act('btadd?mac='+encodeURIComponent(b.dataset.add)+'&name='+encodeURIComponent(v));
+  if(b.dataset.add.startsWith('airplay:')){window.BTJOB=false;lastSt='';loadBt(false,true);}else setTimeout(pollJob,500);}}));
 window.SCH_RELOAD=()=>{if(!$('setl').classList.contains('hid'))loadSched();};
 $('jobt').addEventListener('click',()=>{$('jobl').classList.toggle('hid');$('jobt').textContent=$('jobl').classList.contains('hid')?'Details':'Hide';});
 /* sections: one open at a time; refresh a section when it opens */
@@ -3555,6 +3577,7 @@ function libExtra(inp,box,mode){const q=$(inp).value.toLowerCase().trim();if(q.l
    else{e=libBtn(x.title,x.author+(x.ch?' · '+prog(x):''));e.onclick=()=>{act(pre+x.k);reset();};}
    box.appendChild(e);});});}
 refresh();setInterval(refresh,1000);
+setInterval(()=>{const dt=document.querySelector('details[data-k="spk"]');if(dt&&dt.open&&!document.hidden)loadBt();},3000);
 /* out switch */$("osw").addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.o==='here'){if(!want)toggleL();}else if(want){toggleL();}else if(window._lis){act('listenoff');}});
 /* spk toggle */$("spsw").addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(want){want=false;stopL();updL();}act('spk/'+encodeURIComponent(b.dataset.n));});
 </script></body></html>'''
@@ -3824,6 +3847,10 @@ class H(BaseHTTPRequestHandler):
             elif a.startswith(('listenstart/', 'listen/')):
                 _, kind, k = a.split('/', 2)
                 msg = do_listen(kind, k, a.startswith('listenstart/'))
+            elif a.startswith('btmove?'):
+                qs = urllib.parse.parse_qs(a.split('?', 1)[1])
+                mac = qs.get('mac', [''])[0]
+                msg = do_bt_move(mac if radiocfg.is_airplay(mac) else mac.upper(), 1 if qs.get('d', ['1'])[0] == '1' else -1)
             elif a.startswith('bthide?'):
                 HIDDEN.add(urllib.parse.parse_qs(a.split('?', 1)[1]).get('mac', [''])[0].upper())
                 msg = 'Hidden until the next scan'
