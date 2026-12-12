@@ -268,18 +268,8 @@ def pair_new():
         print(f"   {i:>2}  {name}  {D}{mac}{X}")
     a = ask('  Number to pair (Enter to cancel)', '')
     if a.isdigit() and 1 <= int(a) <= len(new):
-        mac = new[int(a) - 1][0]
-        print('  Pairing...')
-        sc = subprocess.Popen(['bluetoothctl', '--timeout', '60', 'scan', 'on'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        try:
-            import time
-            time.sleep(6)
-            ok = 'success' in bt('--timeout', '40', 'pair', mac, timeout=50).lower()
-            bt('trust', mac)
-            bt('--timeout', '20', 'connect', mac, timeout=30)
-        finally:
-            sc.terminate()
-        print('  ' + ('Paired.' if ok else 'Pairing did not report success; check the speaker.'))
+        # pairs it and saves the pairing (the adapter is made pairable for it), printing its progress
+        subprocess.run(['/opt/homewave/bt-pair', new[int(a) - 1][0]])
 
 
 def signal_rule():

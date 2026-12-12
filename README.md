@@ -1,4 +1,4 @@
-# Homewave for Plex 1.3.7
+# Homewave for Plex 1.3.8
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Website](https://patrickdsp.github.io/Homewave/)**
 
@@ -47,6 +47,7 @@ button. Anyone at home can change the station from a phone or computer.
 - AirPlay 2 (HomePod, a Mac and other AirPlay 2 speakers) built in, with pairing in the speaker list.
 - Only the speakers you add are ever played to.
 - Rename, disconnect, or remove and forget a speaker in the speaker list.
+- A Bluetooth speaker the server lost its pairing with shows **Pair** in the speaker list.
 
 ### Steady sound
 - Real-time priority, so a busy Plex scan does not break up the music.
@@ -84,6 +85,8 @@ button. Anyone at home can change the station from a phone or computer.
 - AirPlay speakers on another network (VLAN) need mDNS forwarded by your router.
 
 ## Changelog
+- **1.3.8** (2026-12-12): Bluetooth pairings are saved, also on servers where the adapter was not pairable.
+  **Pair** for a listed speaker that lost its pairing, and a plain reason when a speaker does not connect.
 - **1.3.0 to 1.3.7** (2026-12-11): stations pick their libraries, play shuffled or in order, and resume in every
   album you started. Separate libraries became stations. Tap Playlist to see the playlist and jump to any song.
 - **1.2.33 to 1.2.35** (2026-12-10): the browser terminal page is removed; the `homewave` command stays.

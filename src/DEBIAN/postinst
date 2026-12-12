@@ -7,6 +7,17 @@ if [ "$1" = configure ]; then
     rm -f /etc/pipewire/pipewire.conf.d/20-plex-radio-airplay.conf \
           /etc/wireplumber/bluetooth.lua.d/90-plex-radio-no-seat.lua
   fi
+  # WirePlumber 0.4 reads its Bluetooth setting from a Lua file; 0.5 reads 90-bluez-no-seat.conf and
+  # warns about any Lua file, so the Lua file is only put in place for 0.4
+  lua=/etc/wireplumber/bluetooth.lua.d/90-homewave-no-seat.lua
+  wpv=$(dpkg-query -W -f='${Version}' wireplumber 2>/dev/null || true)
+  if [ -n "$wpv" ] && dpkg --compare-versions "$wpv" lt 0.5; then
+    mkdir -p /etc/wireplumber/bluetooth.lua.d
+    cp /opt/homewave/wireplumber-0.4/90-homewave-no-seat.lua "$lua"
+  else
+    rm -f "$lua"
+    rmdir /etc/wireplumber/bluetooth.lua.d 2>/dev/null || true
+  fi
   # AirPlay 2 (in the packages built for a system): its clock service runs for the whole server
   if [ -x /opt/homewave/airplay2/owntone/sbin/airptpd ]; then
     # the separate add-on of Homewave 1.2.0 ran its own clock on the same ports: turn it off

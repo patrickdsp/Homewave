@@ -997,6 +997,35 @@ def bt_blocked(mac):
     return 'Blocked: yes' in out if 'Blocked:' in out else None
 
 
+def bt_bonded(mac, info=None):
+    """True when the server has a saved pairing with this Bluetooth speaker. A pairing BlueZ did not save
+    (Paired but not Bonded) is lost when the speaker disconnects. Older BlueZ has no Bonded field."""
+    if info is None:
+        try:
+            info = subprocess.run(['bluetoothctl', 'info', mac], capture_output=True, text=True, timeout=5).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+    return 'Bonded: yes' in info if 'Bonded:' in info else 'Paired: yes' in info
+
+
+BT_ERR = {}  # the last connect error per speaker, for bt_why
+
+
+def bt_why(mac, out=None):
+    """Why a Bluetooth speaker did not connect, in plain words, when it can be told; '' otherwise."""
+    try:
+        info = subprocess.run(['bluetoothctl', 'info', mac], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ''
+    if 'Paired:' not in info:  # 'Device ... not available'
+        return 'is not known to the server. Put it in pairing mode and press Pair in the speaker list'
+    if not bt_bonded(mac, info):
+        return 'is not paired with the server. Put it in pairing mode and press Pair in the speaker list'
+    if 'connection-refused' in (out if out is not None else BT_ERR.get(mac, '')):
+        return 'refused the connection. If a phone or computer is connected to it, disconnect that and try again'
+    return ''
+
+
 def bt_release(mac):
     """Disconnect a Bluetooth speaker the radio moves away from, so it is free for phones. It is never
     blocked: the radio sends its sound only to the speaker it is set to, so a speaker that connects
@@ -1031,6 +1060,7 @@ def bt_connect(mac, tries=3):
         try:
             r = subprocess.run(['bluetoothctl', 'connect', mac], capture_output=True, text=True, timeout=30)
             ok = 'success' in (r.stdout + r.stderr).lower()
+            BT_ERR[mac] = r.stdout + r.stderr
         except subprocess.TimeoutExpired:
             ok = False
         if not ok:
