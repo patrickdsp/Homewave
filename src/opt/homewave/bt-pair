@@ -1,0 +1,57 @@
+#!/bin/bash
+# Pairs a Bluetooth speaker that is in pairing mode, and saves the pairing.
+# BlueZ saves a pairing only while the adapter is pairable, so it is made pairable for the pairing alone
+# and set back afterwards.
+mac=${1^^}
+[[ $mac =~ ^([0-9A-F]{2}:){5}[0-9A-F]{2}$ ]] || { echo "Unknown speaker"; exit 2; }
+
+bonded() {  # older BlueZ has no Bonded field; there Paired is the saved pairing
+  local i; i=$(bluetoothctl info "$mac" 2>/dev/null)
+  if grep -q "Bonded:" <<<"$i"; then grep -q "Bonded: yes" <<<"$i"; else grep -q "Paired: yes" <<<"$i"; fi
+}
+
+if bonded; then
+  echo "Already paired."
+  bluetoothctl trust "$mac" >/dev/null 2>&1
+  bluetoothctl --timeout 20 connect "$mac" >/dev/null 2>&1
+  exit 0
+fi
+
+was=off
+bluetoothctl show | grep -q "Pairable: yes" && was=on
+scan=
+cleanup() { [ -n "$scan" ] && kill "$scan" 2>/dev/null; bluetoothctl pairable "$was" >/dev/null 2>&1; }
+trap cleanup EXIT
+bluetoothctl pairable on >/dev/null
+
+# forget any half-done pairing, then wait until this scan finds the speaker again
+bluetoothctl remove "$mac" >/dev/null 2>&1
+echo "Looking for the speaker (up to 60 seconds)..."
+bluetoothctl --timeout 70 scan on >/dev/null 2>&1 &
+scan=$!
+found=
+for _ in $(seq 60); do
+  bluetoothctl info "$mac" 2>/dev/null | grep -q "Paired:" && { found=1; break; }
+  sleep 1
+done
+kill "$scan" 2>/dev/null; scan=
+bluetoothctl scan off >/dev/null 2>&1
+if [ -z "$found" ]; then
+  echo "Speaker not found. Put it in pairing mode, close to the server, and try again."
+  exit 1
+fi
+
+echo "Pairing..."
+for _ in 1 2; do
+  bluetoothctl --timeout 40 pair "$mac" >/dev/null 2>&1
+  bluetoothctl trust "$mac" >/dev/null 2>&1
+  bluetoothctl --timeout 20 connect "$mac" >/dev/null 2>&1  # some speakers finish pairing only here
+  bonded && break
+  sleep 3
+done
+if bonded; then
+  echo "Paired."
+  exit 0
+fi
+echo "Pairing did not finish. Put the speaker in pairing mode and try again."
+exit 1

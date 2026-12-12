@@ -97,7 +97,10 @@ def do_stop():
 def bt(action):
     r = subprocess.run(['bluetoothctl', action, mac()], capture_output=True, text=True, timeout=30)
     ok = 'success' in (r.stdout + r.stderr).lower()
-    return ("Speaker " + action + "ed") if ok else ("Speaker " + action + " failed")
+    if ok:
+        return "Speaker " + action + "ed"
+    why = radiocfg.bt_why(mac(), r.stdout + r.stderr) if action == 'connect' else ''
+    return sname() + " " + why if why else "Speaker " + action + " failed"
 
 def do_speaker():
     with radiocfg.speaker_switch() as ok:
