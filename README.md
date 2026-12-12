@@ -48,6 +48,7 @@ button. Anyone at home can change the station from a phone or computer.
 - Only the speakers you add are ever played to.
 - Rename, disconnect, or remove and forget a speaker in the speaker list.
 - A Bluetooth speaker the server lost its pairing with shows **Pair** in the speaker list.
+- Arrows in the speaker list set the order of the speaker buttons.
 
 ### Steady sound
 - Real-time priority, so a busy Plex scan does not break up the music.
@@ -87,6 +88,8 @@ button. Anyone at home can change the station from a phone or computer.
 ## Changelog
 - **1.3.8** (2026-12-12): Bluetooth pairings are saved, also on servers where the adapter was not pairable.
   **Pair** for a listed speaker that lost its pairing, and a plain reason when a speaker does not connect.
+  Arrows set the order of the speakers and their buttons. The speaker list follows connections as they change,
+  and a name typed before adding a speaker sticks.
 - **1.3.0 to 1.3.7** (2026-12-11): stations pick their libraries, play shuffled or in order, and resume in every
   album you started. Separate libraries became stations. Tap Playlist to see the playlist and jump to any song.
 - **1.2.33 to 1.2.35** (2026-12-10): the browser terminal page is removed; the `homewave` command stays.
