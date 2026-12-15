@@ -18,6 +18,9 @@ PWA_SHA=d74ec47f29d7b77bd32af6067f7753a1d24fa9d4cb0de30ca3a8fccced0fab24
 OWNTONE_VERSION=29.3
 OWNTONE_TAR=vendor/owntone-29.3.tar.gz
 OWNTONE_SHA=b6677812d3535b9aab2889234ecff4b059d33723e94b3fb54e4e01a67a7bdabf
+#   linuxptp    https://github.com/richardcochran/linuxptp tag v4.4 (0188667), for AES67 mode's clock
+LINUXPTP_TAR=vendor/linuxptp-4.4.tar.gz
+LINUXPTP_SHA=80ff7c6391a75da373dcecdf0c1fdcdd0211b0c7f829ba1a66ac14ba8b498dc4
 PREFIX=/opt/homewave/airplay2
 
 . /etc/os-release
@@ -43,6 +46,7 @@ trap 'rm -rf "$work" "$extra"' EXIT
 
 echo "$PWA_SHA  $PWA_TAR" | sha256sum -c --quiet
 echo "$OWNTONE_SHA  $OWNTONE_TAR" | sha256sum -c --quiet
+echo "$LINUXPTP_SHA  $LINUXPTP_TAR" | sha256sum -c --quiet
 
 echo "==> pw-airplay"
 mkdir "$work/pw-airplay" "$work/owntone"
@@ -80,6 +84,15 @@ for p in "${programs[@]}"; do
   [ -x "$p" ] || { echo "missing after the build: $p" >&2; exit 1; }
   strip --strip-unneeded "$p"
 done
+
+echo "==> ptp4l (linuxptp 4.4) for AES67 mode"
+mkdir "$work/linuxptp"
+tar xzf "$LINUXPTP_TAR" -C "$work/linuxptp" --strip-components=1
+(cd "$work/linuxptp" && git apply "$root/src/opt/homewave/ptp/linuxptp-homewave.patch" && make -s ptp4l)
+install -Dm755 "$work/linuxptp/ptp4l" "$extra/opt/homewave/ptp/ptp4l"
+install -Dm644 "$work/linuxptp/COPYING" "$extra/opt/homewave/ptp/LICENSE.linuxptp"
+strip --strip-unneeded "$extra/opt/homewave/ptp/ptp4l"
+programs+=("$extra/opt/homewave/ptp/ptp4l")
 
 echo "==> Packages the programs need"
 # only the libraries the programs link to directly; apt brings in what those need

@@ -1201,11 +1201,602 @@ def speaker_up(dev):
         return True
     if is_airplay(dev):
         return airplay_sink(dev[8:]) is not None
+    if is_aes67(dev):
+        return aes67_sink() is not None
+    if is_line(dev):
+        return line_sink(dev[5:]) is not None
     try:
         r = subprocess.run(['bluetoothctl', 'info', dev], capture_output=True, text=True, timeout=5)
         return 'Connected: yes' in r.stdout
     except (OSError, subprocess.TimeoutExpired):
         return False
+
+
+# ---- the server's own audio outputs: line out, headphones, HDMI, a USB interface ----
+# In speakers.json as 'line:<PipeWire sink name>'. Like AirPlay they need no connecting.
+
+def is_line(dev):
+    return str(dev).startswith('line:')
+
+
+def not_bt(dev):
+    """A speaker that is not Bluetooth: nothing to pair or connect."""
+    return is_airplay(dev) or is_aes67(dev) or is_line(dev)
+
+
+def line_outputs():
+    """The server's own audio outputs PipeWire has: [{'key': sink name, 'name': short name, 'desc'}]."""
+    try:
+        out = subprocess.run(['pactl', 'list', 'sinks'], capture_output=True, text=True, timeout=5,
+                             env={**os.environ, 'LC_ALL': 'C'}).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    res = []
+    for blk in out.split('\nSink #'):
+        n, d = re.search(r'^\s*Name: (alsa_output\.\S+)', blk, re.M), re.search(r'^\s*Description: (.+)$', blk, re.M)
+        if not n:
+            continue
+        key, desc = n.group(1), d.group(1).strip() if d else n.group(1)
+        name = 'HDMI' if 'hdmi' in key else 'Line out' if 'analog' in key and 'usb' not in key else desc
+        res.append({'key': key, 'name': name, 'desc': desc})
+    return res
+
+
+def line_sink(key):
+    try:
+        out = subprocess.run(['pactl', 'list', 'short', 'sinks'], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return key if '\t' + key + '\t' in out else None
+
+
+# ---- AES67: one 2-channel stream from PipeWire's RTP sender, clocked by ptp4l (PTP domain 0) ----
+# Only one of AirPlay 2 and AES67 runs at a time: both need the PTP ports (UDP 319 and 320).
+
+AES67_DEV = 'aes67'                       # the speaker entry in speakers.json
+AES67_SINK = 'homewave_aes67'             # its PipeWire output
+AES67_CONF = CFG + '/aes67.conf'
+AES67_HELPER = APP + '/homewave-aes67'    # the root part (ptp4l, firewall), through a sudo rule
+AES67_RATES = (44100, 48000, 88200, 96000, 176400, 192000)
+AES67_STANDARD = (44100, 48000, 96000)    # in the AES67 standard; the others are RAVENNA rates
+# Homewave follows every rate the network uses: a receiver's sink holds the receiver at the sink's rate, so
+# a stream that stayed behind would stop the whole network changing rate. PipeWire's RTP sender (1.6) works
+# out packet timestamps as clock position x rate / rate in 64 bits, which with PTP time (seconds since 1970)
+# overflows when its clock runs above 96 kHz; for 176.4 and 192 kHz its clock is held at 44.1 or 48 kHz
+# (the stream still goes out at the full rate). AES67_DIRECT is the highest rate sent without that.
+AES67_MAX = 192000
+AES67_DIRECT = 96000
+
+
+def is_aes67(dev):
+    return dev == AES67_DEV
+
+
+def output_mode():
+    return 'aes67' if fresh().get('output_mode') == 'aes67' else 'airplay'
+
+
+def other_mode(dev):
+    """A speaker of the output that is switched off: AES67 in AirPlay mode, AirPlay in AES67 mode."""
+    return is_aes67(dev) if output_mode() == 'airplay' else is_airplay(dev)
+
+
+def aes67_sink():
+    try:
+        out = subprocess.run(['pactl', 'list', 'short', 'sinks'], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return AES67_SINK if '\t' + AES67_SINK + '\t' in out else None
+
+
+def aes67_iface():
+    """The network card for AES67: the one set in config.json, else the one multicast goes out of."""
+    i = fresh().get('aes67_iface')
+    if i and os.path.isdir('/sys/class/net/' + i):
+        return i
+    try:
+        out = subprocess.run(['ip', '-o', 'route', 'get', '239.69.0.1'], capture_output=True, text=True, timeout=5).stdout
+        m = re.search(r'\bdev (\S+)', out)
+        return m.group(1) if m else None
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def aes67_phc(iface):
+    """The PTP hardware clock of a network card (/dev/ptpN), or None. AES67 mode needs one."""
+    try:
+        return '/dev/' + sorted(os.listdir(f'/sys/class/net/{iface}/device/ptp'))[0]
+    except (OSError, IndexError):
+        return None
+
+
+def aes67_rate():
+    """The stream's rate: the one set in Tools, or with Auto (the default) the rate the network uses."""
+    c = fresh()
+    r = c.get('aes67_rate', 'auto')
+    if r == 'auto':
+        r = c.get('aes67_found', {}).get('rate', 48000)
+        if not isinstance(r, int) or r > AES67_MAX:  # the network runs faster than Homewave can send: keep the last rate that worked
+            r = c.get('aes67_last', 48000)
+    try:
+        r = int(r)
+    except (TypeError, ValueError):
+        r = 48000
+    return r if r in AES67_RATES and r <= AES67_MAX else 48000
+
+
+def _rtsp_sdp(ip, port, path, timeout=3):
+    """A RAVENNA stream's description (SDP), asked for over RTSP, or ''."""
+    import socket
+    try:
+        with socket.create_connection((ip, port), timeout) as so:
+            so.sendall(f'DESCRIBE rtsp://{ip}:{port}{path} RTSP/1.0\r\nCSeq: 1\r\nAccept: application/sdp\r\n\r\n'.encode())
+            so.settimeout(timeout)
+            d = b''
+            while len(d) < 65536:
+                c = so.recv(4096)
+                if not c:
+                    break
+                d += c
+                m = re.search(rb'Content-Length:\s*(\d+)', d, re.I)
+                if m and b'\r\n\r\n' in d and len(d.split(b'\r\n\r\n', 1)[1]) >= int(m.group(1)):
+                    break
+        return d.decode(errors='replace') if d.startswith(b'RTSP/1.0 200') else ''
+    except OSError:
+        return ''
+
+
+def _frames(sdp, rate):
+    """Samples per packet in a stream's description: a=framecount, else a=ptime times the rate."""
+    m = re.search(r'a=framecount:(\d+)', sdp)
+    if m:
+        return int(m.group(1))
+    m = re.search(r'a=ptime:([\d.]+)', sdp)
+    return round(float(m.group(1)) * rate / 1000) if m else None
+
+
+def aes67_frames():
+    """Samples per packet: what the network's streams at this rate use, else 48 per 48 kHz or 44.1 kHz
+    (48, 96, 192), as RAVENNA and AES67 gear expect."""
+    rate, f = aes67_rate(), fresh().get('aes67_found') or {}
+    if f.get('rate') == rate and f.get('frames'):
+        return int(f['frames'])
+    return 48 * (rate // 44100 if rate % 44100 == 0 else rate // 48000)
+
+
+_RAV = {'t': 0, 'svc': {}, 'ok': {}, 'miss': {}}
+
+
+def _neighbours():
+    """IPv4 addresses the server has talked to on its network (its neighbour table)."""
+    try:
+        out = subprocess.run(['ip', '-4', 'neigh'], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    return [l.split()[0] for l in out.splitlines() if 'lladdr' in l and 'FAILED' not in l][:64]
+
+
+def _host_addresses():
+    """Every IPv4 address mDNS knows per host name: a device can announce one address and answer on another
+    (a Mac with two network ports does)."""
+    try:
+        out = subprocess.run(['avahi-browse', '-aprt'], capture_output=True, text=True, timeout=15).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        out = ''
+    hosts = {}
+    for line in out.splitlines():
+        f = line.split(';')
+        if len(f) > 8 and f[0] == '=' and f[2] == 'IPv4':
+            hosts.setdefault(f[6], []).append(f[7])
+    for h in list(hosts):  # and what the system's own name lookup gives (mDNS can resolve to all of them)
+        try:
+            out = subprocess.run(['getent', 'ahostsv4', h], capture_output=True, text=True, timeout=5).stdout
+            hosts[h] += [l.split()[0] for l in out.splitlines() if l.split()]
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    return {h: list(dict.fromkeys(a)) for h, a in hosts.items()}
+
+
+def _ravenna_streams():
+    """RAVENNA streams (announced over mDNS, described over RTSP): [{'name', 'rate', 'frames', 'from'}].
+    The list of streams is read again every 30 s; the address and path that answered are kept, so the
+    every-2-seconds check is one quick RTSP question per stream."""
+    import urllib.parse
+    if time.time() - _RAV['t'] > 30 or not _RAV['svc']:
+        try:
+            out = subprocess.run(['avahi-browse', '-rpt', '_ravenna_session._sub._rtsp._tcp'], capture_output=True, text=True, timeout=10).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            out = ''
+        svc, more = {}, None
+        for line in out.splitlines():
+            f = line.split(';')
+            if len(f) < 9 or f[0] != '=' or f[2] != 'IPv4':
+                continue
+            name = re.sub(r'\\(\d{3})', lambda m: chr(int(m.group(1))), f[3])
+            if name in svc:
+                continue
+            ips = [f[7]]
+            if name not in _RAV['ok']:
+                if more is None:
+                    more = _host_addresses()
+                ips += [a for a in more.get(f[6], []) if a != f[7]]
+            svc[name] = (ips, int(f[8] or 0))
+        _RAV['svc'], _RAV['t'] = svc, time.time()
+        _RAV['ok'] = {k: v for k, v in _RAV['ok'].items() if k in svc}
+    found = []
+    for name, (ips, port) in _RAV['svc'].items():
+        paths = ['/by-name/' + urllib.parse.quote(n, safe=q) for n in (name, name.split('_', 1)[-1]) for q in ('()', '')]
+        if name in _RAV['ok']:
+            tries = [_RAV['ok'][name]]
+        elif time.time() - _RAV['miss'].get(name, 0) < 30:
+            continue  # not reached lately: asked again every 30 s, not every check
+        else:
+            # the announced addresses first; then, as a device can announce an address it does not answer on
+            # (a Mac announcing its Wi-Fi address while its audio runs on the wired port), the other devices
+            # the server knows, asked for this stream by its exact name: only the one that has it answers
+            tries = [(ip, port, pa) for ip in ips for pa in paths] + \
+                [(ip, port, pa) for ip in _neighbours() if ip not in ips for pa in paths[:1]]
+        for ip, prt, path in tries:
+            sdp = _rtsp_sdp(ip, prt, path, timeout=0.7)
+            m = re.search(r'rtpmap:\d+ L\d+/(\d+)', sdp)
+            if m:
+                _RAV['ok'][name] = (ip, prt, path)
+                _RAV['miss'].pop(name, None)
+                found.append({'name': name, 'rate': int(m.group(1)), 'frames': _frames(sdp, int(m.group(1))), 'from': 'RAVENNA', 'ip': ip})
+                break
+        else:
+            if _RAV['ok'].pop(name, None) is None:
+                _RAV['miss'][name] = time.time()  # a stream reached before is searched for again at the next check
+    return found
+
+
+def ravenna_endpoints():
+    """RAVENNA streams on the network and where each answers: {name: (ip, port, path)}. Found once (the
+    announced address, else the devices the server knows); after that only the stream list is read again.
+    Homewave then keeps one connection open per stream and the device announces changes over it."""
+    import urllib.parse
+    try:
+        out = subprocess.run(['avahi-browse', '-rpt', '_ravenna_session._sub._rtsp._tcp'], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return dict(_RAV['ok'])
+    names, more = set(), None
+    for line in out.splitlines():
+        f = line.split(';')
+        if len(f) < 9 or f[0] != '=' or f[2] != 'IPv4':
+            continue
+        name = re.sub(r'\\(\d{3})', lambda m: chr(int(m.group(1))), f[3])
+        if name in names:
+            continue
+        names.add(name)
+        if name in _RAV['ok'] or time.time() - _RAV['miss'].get(name, 0) < 300:
+            continue
+        port = int(f[8] or 0)
+        paths = ['/by-name/' + urllib.parse.quote(n, safe=q) for n in (name, name.split('_', 1)[-1]) for q in ('()', '')]
+        if more is None:
+            more = _host_addresses()
+        ips = list(dict.fromkeys([f[7]] + more.get(f[6], [])))
+        tries = [(ip, port, pa) for ip in ips for pa in paths] + [(ip, port, paths[0]) for ip in _neighbours() if ip not in ips]
+        for ip, prt, path in tries:
+            if re.search(r'rtpmap:\d+ L\d+/\d+', _rtsp_sdp(ip, prt, path, timeout=0.7)):
+                _RAV['ok'][name] = (ip, prt, path)
+                break
+        else:
+            _RAV['miss'][name] = time.time()  # asked again in 5 minutes, not sooner
+    _RAV['ok'] = {k: v for k, v in _RAV['ok'].items() if k in names}
+    return dict(_RAV['ok'])
+
+
+def aes67_event(name, rate, frames):
+    """A stream on the network was seen at a rate (an RTSP ANNOUNCE, a SAP announcement). A stream that
+    changes rate leads: Homewave follows it at once, before the rest of the network has changed."""
+    if name == aes67_name() or rate not in AES67_RATES:
+        return
+    c = load()
+    seen = c.get('aes67_seen') or {}
+    old = seen.get(name)
+    if old == rate:
+        return
+    seen[name] = rate
+    c['aes67_seen'] = seen
+    if old is not None or not c.get('aes67_found'):
+        c['aes67_found'] = {'rate': rate, 'frames': frames, 'from': name}
+        if rate <= AES67_MAX:
+            c['aes67_last'] = rate
+    save(c)
+    fresh()
+
+
+def aes67_streams(sap_secs=6):
+    """Other AES67 and RAVENNA streams on the network and their rates: [{'name', 'rate', 'frames', 'from'}].
+    RAVENNA streams are announced over mDNS and described over RTSP; AES67 (Dante and others) over SAP."""
+    import socket, struct
+    found = _ravenna_streams()
+    me = aes67_name()
+    if sap_secs:
+        try:
+            so = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            so.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            so.bind(('', 9875))
+            so.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, struct.pack('4s4s', socket.inet_aton('239.255.255.255'), socket.inet_aton('0.0.0.0')))
+            so.settimeout(1)
+            end, names = time.time() + sap_secs, {x['name'] for x in found}
+            while time.time() < end:
+                try:
+                    d = so.recv(4096)
+                except OSError:
+                    continue
+                t = d[d.find(b'v=0'):].decode(errors='replace')
+                n, m = re.search(r'^s=(.*?)\r?$', t, re.M), re.search(r'rtpmap:\d+ L\d+/(\d+)', t)
+                if n and m and n.group(1) != me and n.group(1) not in names:
+                    names.add(n.group(1))
+                    found.append({'name': n.group(1), 'rate': int(m.group(1)), 'frames': _frames(t, int(m.group(1))), 'from': 'SAP'})
+            so.close()
+        except OSError:
+            pass
+    return [x for x in found if x['rate'] in AES67_RATES]
+
+
+def _ptp_master_ip():
+    """The IPv4 address of the PTP master: its clock ID holds its hardware address (EUI-64, ff:fe in the
+    middle), which the server's neighbour table maps to an address."""
+    gm = aes67_status().get('gm', '').replace('.', '')
+    if len(gm) != 16 or gm[6:10] != 'fffe':
+        return None
+    mac = ':'.join((gm[:6] + gm[10:])[i:i + 2] for i in range(0, 12, 2))
+    try:
+        out = subprocess.run(['ip', 'neigh'], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    m = re.search(r'^(\d+\.\d+\.\d+\.\d+) .*lladdr ' + mac + r'\b', out, re.M | re.I)
+    return m.group(1) if m else None
+
+
+def aes67_detect(sap_secs=6):
+    """Auto rate: follow the network. The stream that changed rate last leads (the device the rate was
+    changed on, e.g. the computer that sets it, ahead of the interfaces that follow it); with no change
+    seen yet, the rate most streams use. Saves it; True when it changed."""
+    st = aes67_streams(sap_secs)
+    if not st:
+        return False
+    c = load()
+    seen = c.get('aes67_seen') or {}
+    now = {x['name']: x['rate'] for x in st}
+    moved = [x for x in st if seen.get(x['name']) not in (None, x['rate'])]
+    old = c.get('aes67_found') or {}
+    if moved:
+        lead = moved
+    elif old.get('rate') in now.values():
+        lead = [x for x in st if x['rate'] == old['rate']]
+    else:
+        gm = _ptp_master_ip()
+        lead = [x for x in st if gm and x.get('ip') == gm] or st
+    rates = [x['rate'] for x in lead]
+    rate = max(set(rates), key=rates.count)
+    frames = [x['frames'] for x in lead if x['rate'] == rate and x.get('frames')] \
+        or [x['frames'] for x in st if x['rate'] == rate and x.get('frames')]
+    new = {'rate': rate, 'frames': max(set(frames), key=frames.count) if frames else None,
+           'from': next(x['name'] for x in lead if x['rate'] == rate)}
+    if new == old and now == seen and (rate > AES67_MAX or c.get('aes67_last') == rate):
+        return False  # nothing changed: config.json is not written (this runs every 2 s)
+    if rate <= AES67_MAX:
+        c['aes67_last'] = rate
+    c['aes67_found'], c['aes67_seen'] = new, now
+    save(c)
+    fresh()
+    return (old.get('rate'), old.get('frames')) != (rate, new['frames'])
+
+
+def aes67_address():
+    """This server's own multicast address in 239.69.x.y, the range AES67 gear uses, from its name."""
+    import zlib
+    h = zlib.crc32(os.uname().nodename.encode())
+    return f"239.69.{(h >> 8) % 254 + 1}.{h % 254 + 1}"
+
+
+def aes67_session():
+    """This server's AES67 session ID: fixed, from its name."""
+    import zlib
+    return zlib.crc32(('homewave-aes67:' + os.uname().nodename).encode()) & 0x7fffffff
+
+
+def aes67_name():
+    return fresh().get('aes67_name') or 'Homewave on ' + os.uname().nodename.split('.')[0]
+
+
+def aes67_write():
+    """PipeWire's settings for the AES67 output (run by the homewave-aes67 user service)."""
+    iface, rate = aes67_iface(), aes67_rate()
+    if not iface:
+        raise OSError('no network card found for AES67')
+    name = aes67_name().replace('"', "'")
+    conf = f"""# Homewave: the AES67 output. Written by Homewave; changes here are replaced.
+context.properties = {{ default.clock.quantum-limit = 8192 }}
+context.spa-libs = {{ support.* = support/libspa-support }}
+context.objects = [
+    {{ factory = spa-node-factory
+        args = {{
+            factory.name = support.node.driver
+            node.name = Homewave-PTP-Driver
+            node.group = homewave.ptp
+            priority.driver = 100000
+            clock.name = "clock.system.ptp"
+            clock.interface = "{iface}"
+            resync.ms = 1.5
+            object.export = true
+        }}
+    }}
+]
+context.modules = [
+    {{ name = libpipewire-module-rt args = {{ nice.level = -11 }} flags = [ ifexists nofail ] }}
+    {{ name = libpipewire-module-protocol-native }}
+    {{ name = libpipewire-module-client-node }}
+    {{ name = libpipewire-module-spa-node-factory }}
+    {{ name = libpipewire-module-adapter }}
+    {{ name = libpipewire-module-rtp-sap
+        args = {{
+            local.ifname = "{iface}"
+            sap.ip = 239.255.255.255
+            sap.port = 9875
+            net.ttl = 32
+            net.loop = true
+            ptp.management-socket = "/run/ptp4lro"
+            stream.rules = [
+                {{ matches = [ {{ sess.sap.announce = true }} ] actions = {{ announce-stream = {{}} }} }}
+            ]
+        }}
+    }}
+    {{ name = libpipewire-module-rtp-sink
+        args = {{
+            local.ifname = "{iface}"
+            destination.ip = {aes67_address()}
+            destination.port = 5004
+            net.mtu = 1280
+            net.ttl = 32
+            net.loop = false
+            sess.min-ptime = 0.1
+            sess.max-ptime = 10
+            sess.name = "{name}"
+            # one session that keeps its ID: a rate change is a new version of it (as SDP intends), so
+            # receivers update their existing subscription instead of seeing a new stream
+            sess.id = {aes67_session()}
+            sess.version = {int(time.time())}
+            sess.media = "audio"
+            sess.ts-refclk = "ptp=traceable"
+            sess.ts-offset = 0
+            sess.latency.msec = 3
+            audio.format = "S24BE"
+            audio.rate = {rate}
+            audio.channels = 2
+            audio.position = [ FL FR ]
+            node.channel-names = [ "Left", "Right" ]
+            stream.props = {{
+                node.name = "{AES67_SINK}"
+                node.description = "AES67"
+                node.channel-names = [ "Left", "Right" ]
+                media.class = "Audio/Sink"
+                node.virtual = false
+                device.api = aes67
+                sess.sap.announce = true
+                node.always-process = true{f'''
+                # above 96 kHz PipeWire's clock runs at {44100 if rate % 44100 == 0 else 48000} Hz (see AES67_DIRECT)
+                node.force-rate = {44100 if rate % 44100 == 0 else 48000}''' if rate > AES67_DIRECT else ''}
+                # samples per packet: read by PipeWire from here, not from the settings above
+                rtp.framecount = {aes67_frames()}
+                node.group = homewave.ptp
+                rtp.ntp = 0
+                rtp.fetch-ts-refclk = true
+            }}
+        }}
+    }}
+]
+"""
+    open(AES67_CONF + '.tmp', 'w').write(conf)
+    os.replace(AES67_CONF + '.tmp', AES67_CONF)
+    return iface
+
+
+def aes67_helper(*args, timeout=60):
+    """Run the root part (sudo rule from the package): (exit code, output)."""
+    try:
+        r = subprocess.run(['sudo', '-n', AES67_HELPER, *args], capture_output=True, text=True, timeout=timeout)
+        return r.returncode, (r.stdout or r.stderr).strip()
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return 1, type(e).__name__
+
+
+PTP_STATES = {1: 'INITIALIZING', 2: 'FAULTY', 3: 'DISABLED', 4: 'LISTENING', 5: 'PRE_MASTER', 6: 'MASTER',
+              7: 'PASSIVE', 8: 'UNCALIBRATED', 9: 'SLAVE'}
+
+
+def aes67_status(sock='/run/ptp4lro'):
+    """The PTP clock as ptp4l sees it: {'state', 'gm', 'offset'}; state is '' when ptp4l is not running.
+    Asked over ptp4l's read-only management socket (IEEE 1588 management GET), so no sudo is needed."""
+    import socket, struct
+    def get(so, seq, mid):
+        hdr = struct.pack('!BBHBBH8sI10sHBb', 0x0D, 2, 0, 0, 0, 0, b'\0' * 8, 0, b'\0' * 8 + struct.pack('!H', os.getpid() & 0xffff), seq, 4, 0x7f)
+        body = b'\xff' * 10 + bytes([0, 0, 0, 0]) + struct.pack('!HHH', 1, 2, mid)
+        msg = bytearray(hdr + body)
+        struct.pack_into('!H', msg, 2, len(msg))
+        so.sendto(bytes(msg), sock)
+        for _ in range(4):
+            d = so.recv(1024)
+            if len(d) > 54 and struct.unpack('!H', d[30:32])[0] == seq and struct.unpack('!H', d[52:54])[0] == mid:
+                return d[54:]
+        return b''
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as so:
+            so.bind(f'\0homewave-ptp-{os.getpid()}-{time.monotonic_ns()}')
+            so.settimeout(1)
+            port, cur, par = get(so, 1, 0x2004), get(so, 2, 0x2001), get(so, 3, 0x2002)
+    except OSError:
+        return {'state': ''}
+    st = PTP_STATES.get(port[10], '') if len(port) > 10 else ''
+    off = struct.unpack('!q', cur[2:10])[0] // 65536 if len(cur) >= 10 else None
+    gm = par[24:32].hex() if len(par) >= 32 else ''
+    gm = f'{gm[:6]}.{gm[6:10]}.{gm[10:]}' if gm else ''
+    return {'state': st, 'gm': gm, 'offset': off}
+
+
+def set_output_mode(mode, rate=None):
+    """Switch between AirPlay 2 and AES67. Returns a message for the page."""
+    c = load()
+    if rate is not None:
+        c['aes67_rate'] = 'auto' if rate == 'auto' else int(rate)
+    if mode == 'aes67':
+        save(c)
+        fresh()
+        if fresh().get('aes67_rate', 'auto') == 'auto':
+            aes67_detect()
+        iface = aes67_write()
+        if not aes67_phc(iface):
+            return f'{iface} has no PTP hardware clock, which AES67 needs'
+        rc, out = aes67_helper('mode', 'aes67', iface)
+        if rc:
+            return 'AES67 could not start: ' + out
+        c = load()
+        c['output_mode'] = 'aes67'
+        save(c)
+        fresh()
+        for cmd in (['disable', '--now', *A2_UNITS], ['enable', 'homewave-aes67'], ['restart', 'homewave-aes67']):
+            subprocess.run(['systemctl', '--user', *cmd], capture_output=True, timeout=60)
+        sp = json.load(open(CFG + '/speakers.json')) if os.path.exists(CFG + '/speakers.json') else {}
+        if AES67_DEV not in sp.values():
+            sp['AES67'] = AES67_DEV
+            json.dump(sp, open(CFG + '/speakers.json', 'w'), indent=2)
+        if is_airplay(speaker_dev()):  # the radio was on an AirPlay speaker, which is off now: it moves to AES67
+            try:
+                c = load()
+                c['speaker_before_aes67'] = open(CFG + '/speaker').read().strip()
+                save(c)
+            except OSError:
+                pass
+            open(CFG + '/speaker', 'w').write(next(k for k, v in sp.items() if v == AES67_DEV))
+        return 'AES67 on'
+    c['output_mode'] = 'airplay'
+    save(c)
+    fresh()
+    # AES67 fully unloaded: the stream and its announcement stop (receivers drop it), its settings file
+    # goes, and the PTP clock hands its ports back to AirPlay 2; the choices in Tools are kept for next time
+    subprocess.run(['systemctl', '--user', 'disable', '--now', 'homewave-aes67'], capture_output=True, timeout=60)
+    try:
+        os.remove(AES67_CONF)
+    except FileNotFoundError:
+        pass
+    if is_aes67(speaker_dev()):
+        # the radio was on AES67, which is off now: back to the speaker it used before, else the first one
+        try:
+            sp = json.load(open(CFG + '/speakers.json'))
+        except (OSError, ValueError):
+            sp = {}
+        back = c.get('speaker_before_aes67')
+        if back not in sp or is_aes67(sp[back]):
+            back = next((k for k, v in sp.items() if not is_aes67(v)), None)
+        if back:
+            open(CFG + '/speaker', 'w').write(back)
+    rc, out = aes67_helper('mode', 'airplay')
+    if airplay2_installed():
+        subprocess.run(['systemctl', '--user', 'enable', '--now', *A2_UNITS], capture_output=True, timeout=60)
+    return 'AirPlay on' if rc == 0 else 'AirPlay on, but the PTP clock could not be handed back: ' + out
 
 
 def music_paths():

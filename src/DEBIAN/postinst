@@ -26,7 +26,12 @@ if [ "$1" = configure ]; then
       echo "Homewave: turned off airptpd from the 1.2.0 AirPlay 2 add-on; AirPlay 2 is built in now."
     fi
     systemctl daemon-reload 2>/dev/null || true
-    systemctl enable --now homewave-airptpd.service >/dev/null 2>&1 || echo "Homewave: could not start homewave-airptpd (AirPlay 2 clock)."
+    if [ -f /etc/homewave/ptp.env ]; then
+      # AES67 mode is on: its clock (ptp4l) keeps the PTP ports, AirPlay 2's clock stays off
+      systemctl try-restart homewave-ptp.service >/dev/null 2>&1 || true
+    else
+      systemctl enable --now homewave-airptpd.service >/dev/null 2>&1 || echo "Homewave: could not start homewave-airptpd (AirPlay 2 clock)."
+    fi
   fi
   getent passwd | while IFS=: read -r u _ uid _ _ h _; do
     [ "$uid" -ge 1000 ] 2>/dev/null && [ -d "$h" ] || continue
@@ -40,6 +45,24 @@ if [ "$1" = configure ]; then
     [ -f "$h/Homewave/config.json" ] || continue
     # real-time priority for this user's audio (PipeWire), so busy programs such as Plex cannot break up
     # the sound; it takes effect when the server next starts
+    # AES67 mode: lets this user switch the PTP clock between AirPlay 2 and AES67, read its state and
+    # open the AES67 ports in the firewall, through Homewave's helper and nothing else
+    # the server's own audio outputs (line out, HDMI, USB): Linux gives them to whoever sits at the screen,
+    # and a server has nobody there; in the audio group the user has them (after the next restart)
+    if ! id -nG "$u" | tr ' ' '\n' | grep -qx audio; then
+      usermod -aG audio "$u" && echo "Homewave: $u can use this server's own audio outputs after the next restart."
+    fi
+    ar="/etc/sudoers.d/homewave-aes67-$uid"
+    if [ ! -f "$ar" ]; then
+      t=$(mktemp)
+      printf '# Homewave: AES67 mode for %s\n%s ALL=(root) NOPASSWD: /opt/homewave/homewave-aes67\n' "$u" "$u" > "$t"
+      if visudo -cqf "$t" >/dev/null 2>&1; then
+        install -m 440 -o root -g root "$t" "$ar"
+      else
+        echo "Homewave: could not add the AES67 rule for $u."
+      fi
+      rm -f "$t"
+    fi
     # signal strength of Bluetooth speakers: lets this user read a connection's signal (btmgmt conn-info)
     # for any speaker address, and nothing else
     sr="/etc/sudoers.d/homewave-signal-$uid"
@@ -94,8 +117,8 @@ if [ "$1" = configure ]; then
       # an update: restart the web page, speaker watcher and, if it is playing, the radio
       # (it saves its place when it stops and carries on from there)
       systemctl --user -M "$u@" daemon-reload 2>/dev/null || true
-      systemctl --user -M "$u@" try-restart homewave-gui homewave-bt-watch homewave 2>/dev/null || true
-      if [ -x /opt/homewave/airplay2/bin/pw-airplayd ]; then
+      systemctl --user -M "$u@" try-restart homewave-gui homewave-bt-watch homewave homewave-aes67 2>/dev/null || true
+      if [ -x /opt/homewave/airplay2/bin/pw-airplayd ] && ! grep -q '"output_mode": *"aes67"' "$h/Homewave/config.json" 2>/dev/null; then
         # the 1.2.0 add-on's services for this user would compete for the same speakers and ports
         systemctl --user -M "$u@" disable --now pw-airplay pw-airplay-engine >/dev/null 2>&1 || true
         systemctl --user -M "$u@" enable homewave-airplay2-engine homewave-airplay2 >/dev/null 2>&1 || true
@@ -111,6 +134,14 @@ if [ "$1" = configure ]; then
     rmdir /etc/systemd/system/user@.service.d 2>/dev/null || true
   fi
   systemctl daemon-reload 2>/dev/null || true
+  # PTP clocks readable for AES67 mode (90-homewave-ptp.rules), now as well as after each start
+  udevadm control --reload 2>/dev/null || true
+  udevadm trigger --subsystem-match=ptp 2>/dev/null || true
+  # AES67 needs these ports through the server's firewall (AirPlay stays the default; this is only a note)
+  if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q 'Status: active'; then
+    closed=$(/usr/bin/python3 /opt/homewave/homewave-aes67 ports 2>/dev/null | python3 -c 'import json,sys; print(" ".join(json.load(sys.stdin).get("closed", [])))' 2>/dev/null || true)
+    [ -n "$closed" ] && echo "Homewave: the firewall (ufw) blocks $closed, which AirPlay 2 and AES67 need. Run homewave-setup ports to open them."
+  fi
   if [ -z "$2" ] && ! getent passwd | cut -d: -f6 | while read -r h; do [ -f "$h/Homewave/config.json" ] && echo y; done | grep -q y; then
     echo
     echo "Homewave is installed. Now run, as the user who should run the radio (not with sudo):"

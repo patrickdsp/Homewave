@@ -1,0 +1,3 @@
+# Homewave: lets programs read network cards' PTP clocks (/dev/ptpN), so AES67 mode can time its stream
+# by the network's clock. Reading only: setting a clock still needs root.
+SUBSYSTEM=="ptp", MODE="0644"

@@ -158,6 +158,7 @@ footer{margin:110px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
     <li><b>Night mode</b>Gently cuts the bass at the times you set.</li>
     <li><b>Search, ratings and favourites</b>One search across all your libraries. Star ratings, half stars included, and favourites are saved in Plex.</li>
     <li><b>AirPlay 2 speakers</b>HomePods, a Mac's AirPlay Receiver and other AirPlay 2 speakers, built in for Ubuntu 26.04 and Debian 13, with pairing from the speaker list. Group them to play in sync, as one speaker. Only the speakers you add are ever played to.</li>
+    <li><b>AES67 and line out</b>One 2-channel AES67 stream for AES67 and RAVENNA gear, at 44.1 to 192 kHz. It follows your network's rate and PTP clock by itself, and never takes over as the clock master. The server's own line out plays as a speaker too.</li>
     <li><b>One tap to switch</b>Tap a speaker to move the music there, or the browser icon to hear it on your phone or computer. The button in blue shows where it plays, on every open player. Bluetooth speakers stay connected, so switching back is instant.</li>
     <li><b>A simple speaker list</b>Tap a name to rename a speaker, drag it to change the order or into a group, disconnect it with one tap, or remove it and the server forgets it, pairing included.</li>
     <li><b>Steady sound</b>The music gets priority on the server, so a busy Plex scan does not break it up. On a weak Bluetooth signal it moves to a lighter codec, and back once the signal is strong.</li>
@@ -183,13 +184,14 @@ footer{margin:110px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
   </div>
   <div>
     <h2>Good to know</h2>
-    <p>It plays to one speaker, or one group of AirPlay 2 speakers in sync, at a time. AirPlay 2 (HomePod, a Mac and other AirPlay 2 speakers) comes with the packages for Ubuntu 26.04 and Debian 13, built on <a href="https://github.com/superlemon57/pw-airplay">pw-airplay</a> and OwnTone. It is tested with a Mac so far; other AirPlay 2 speakers are expected to work. If something goes wrong, <code>homewave-report</code> gathers what is needed to look into it, with passwords left out.</p>
+    <p>It plays to one speaker, or one group of AirPlay 2 speakers in sync, at a time. AirPlay 2 (HomePod, a Mac and other AirPlay 2 speakers) comes with the packages for Ubuntu 26.04 and Debian 13, built on <a href="https://github.com/superlemon57/pw-airplay">pw-airplay</a> and OwnTone. It is tested with a Mac so far; other AirPlay 2 speakers are expected to work. AirPlay 2 and AES67 take turns: switch between them in Tools. If something goes wrong, <code>homewave-report</code> gathers what is needed to look into it, with passwords left out.</p>
   </div>
 </section>
 
 <section>
   <h2>Changelog</h2>
   <ul class="does">
+    <li><b>1.4.0</b>15 December 2026. AES67 output for AES67 and RAVENNA gear, 44.1 to 192 kHz, following the network's rate and clock. The server's own line out as a speaker. Check ports in Tools.</li>
     <li><b>1.3.11 to 1.3.13</b>15 December 2026. Groups of AirPlay 2 speakers that play in sync; drag speakers to order them or into a group. Moods, and year and rating rules like Plex's, for stations and decades. Plays count in Plex. Home Assistant finds Homewave by itself. Terminal keys match the buttons.</li>
     <li><b>1.3.8 to 1.3.10</b>12 December 2026. Lock screen controls on iPhone and iPad: Next, Back, Play, Pause and scrubbing, with the stream still lossless. Bluetooth pairings are saved on every server, and a speaker that lost its pairing gets a Pair button. The speaker list keeps up with connections.</li>
     <li><b>1.3.0 to 1.3.7</b>11 December 2026. Stations pick their libraries, play shuffled or in order, and resume in every album you started. Separate libraries became stations. Tap Playlist to see what's coming up and jump to any song.</li>

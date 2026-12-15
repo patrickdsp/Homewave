@@ -9,7 +9,8 @@ if [ "$1" = remove ] || [ "$1" = purge ]; then
   systemctl daemon-reload 2>/dev/null || true
   rm -f /etc/wireplumber/bluetooth.lua.d/90-homewave-no-seat.lua
   rmdir /etc/wireplumber/bluetooth.lua.d 2>/dev/null || true
-  rm -f /etc/sudoers.d/homewave-signal-*
+  rm -f /etc/sudoers.d/homewave-signal-* /etc/sudoers.d/homewave-aes67-*
+  rm -rf /etc/homewave
   echo "Homewave is removed. Each user's settings and track lists stay in ~/Homewave;"
   echo "delete that folder to remove them too."
 fi

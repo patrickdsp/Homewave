@@ -1,0 +1,16 @@
+diff --git a/port.c b/port.c
+index db35a44..cb5b531 100644
+--- a/port.c
++++ b/port.c
+@@ -2190,7 +2190,10 @@ int process_announce(struct port *p, struct ptp_message *m)
+ 		return result;
+ 	}
+ 
+-	if (m->announce.grandmasterClockQuality.clockClass >
++	/* Homewave: a client-only clock follows whatever master the network has, also one that
++	 * announces clock class 255 (Merging RAVENNA and AES67 networks do) */
++	if (!clock_slave_only(p->clock) &&
++	    m->announce.grandmasterClockQuality.clockClass >
+ 		clock_get_clock_class_threshold(p->clock)) {
+ 		pl_err(60, "%s: Master clock quality received is "
+ 			"greater than configured, ignoring master!",
