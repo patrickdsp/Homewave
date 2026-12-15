@@ -435,7 +435,7 @@ def tag_list(kind):
 def tag_songs(kind, t, limit):
     """How many songs have this style or mood, counted up to limit (None when Plex can't be asked). A mood
     counts through the track, its album or its artist."""
-    fs = ('album.style',) if kind == 'style' else ('track.mood', 'album.mood', 'artist.mood')
+    fs = ('album.style',) if kind == 'style' else radiocfg.MOOD_FIELDS
     got, asked = set(), False
     for sec, k in t['keys']:
         for f in fs:
@@ -1153,7 +1153,8 @@ def state():
     d['night'] = os.path.exists(CFG + '/night')
     try:
         _spk = json.load(open(R['CFG'] + '/speakers.json'))
-        d['spks'] = list(_spk)
+        _gm = radiocfg.group_members() | radiocfg.empty_groups()  # speakers in groups, and groups without speakers
+        d['spks'] = [k for k, v in _spk.items() if v not in _gm]
         d['spkk'] = {k: ('airplay' if radiocfg.is_airplay(v) else 'bt') for k, v in _spk.items()}
     except (OSError, ValueError):
         d['spks'], d['spkk'] = [], {}
@@ -1548,7 +1549,7 @@ def st_save(b):
         return {'status': 'Give the station a name'}
     if name.startswith('_') or name == 'off' or len(name) > 40:
         return {'status': 'That name cannot be used'}
-    pos = [x for x in spec if not x.startswith(('-', 'years:', 'year:', 'rating:'))]
+    pos = [x for x in spec if not x.startswith(('-',) + radiocfg.LIMITS)]
     neg = [x for x in spec if x.startswith('-')]
     yrs = [x for x in spec if x.startswith(('years:', 'year:'))][:4]
     rat = [x for x in spec if x.startswith('rating:')][:4]
@@ -1557,12 +1558,12 @@ def st_save(b):
             return {'status': 'Add a genre, style or mood, a range of years or a rating, for the exclusions to apply to'}
         pos = ['*']  # everything in the station's libraries
     for y in yrs:
-        m = re.fullmatch(r'years:(\d{1,4})-(\d{4})', y)  # the oldest decade is 'years:0-1949'
-        if not (m and int(m.group(1)) <= int(m.group(2)) or re.fullmatch(r'year:(=|!=|>|<)\d{4}', y)):
+        r = radiocfg.spec_rule(y)
+        if not r or r[1] == '..' and r[2] > r[3]:
             return {'status': 'Each year rule needs 4-digit years, the first not after the second'}
-    for r in rat:
-        m = re.fullmatch(r'rating:(=|!=|>|<)(\d(?:\.5)?)', r)
-        if not m or not 0.5 <= float(m.group(2)) <= 5:
+    for x in rat:
+        r = radiocfg.spec_rule(x)
+        if not r or not 0.5 <= r[2] <= 5:
             return {'status': 'Each rating rule needs between half a star and 5 stars'}
     spec = list(dict.fromkeys(pos)) + list(dict.fromkeys(neg)) + list(dict.fromkeys(yrs)) + list(dict.fromkeys(rat))
     d = st_load()
@@ -1640,23 +1641,22 @@ def hw_filters(l, spec):
     sk = {d.get('title'): d.get('key') for d in _plex(base + '/style').iter('Directory')}
     mk = {d.get('title'): d.get('key') for d in _plex(base + '/mood').iter('Directory')} \
         if any(x.startswith(('mood:', '-mood:')) for x in spec) else {}
-    ig = [gk[x] for x in spec if not x.startswith(('style:', 'mood:', '-', 'years:', 'year:', 'rating:')) and x in gk]
+    ig = [gk[x] for x in spec if not x.startswith(('style:', 'mood:', '-') + radiocfg.LIMITS) and x in gk]
     ist = [sk[x[6:]] for x in spec if x.startswith('style:') and x[6:] in sk]
     im = [mk[x[5:]] for x in spec if x.startswith('mood:') and x[5:] in mk]
     xg = [gk[x[1:]] for x in spec if x.startswith('-') and not x.startswith(('-style:', '-mood:')) and x[1:] in gk]
     xs = [sk[x[7:]] for x in spec if x.startswith('-style:') and x[7:] in sk]
     xm = [mk[x[6:]] for x in spec if x.startswith('-mood:') and x[6:] in mk]
-    yrs = [x for x in spec if x.startswith(('years:', 'year:'))]
-    rat = [x for x in spec if x.startswith('rating:')]
-    if any(not x.startswith(('-', 'years:', 'year:', 'rating:')) for x in spec) and not (ig or ist or im):
+    rules = [r for r in map(radiocfg.spec_rule, spec) if r]
+    if any(not x.startswith(('-',) + radiocfg.LIMITS) for x in spec) and not (ig or ist or im):
         return None
     anyof = []
     if ig:
         anyof += [f"album.genre={','.join(ig)}", f"track.genre={','.join(ig)}"]
     if ist:
         anyof.append(f"album.style={','.join(ist)}")
-    if im:  # a mood counts through the track, its album or its artist
-        anyof += [f"{f}={','.join(im)}" for f in ('track.mood', 'album.mood', 'artist.mood')]
+    if im:
+        anyof += [f"{f}={','.join(im)}" for f in radiocfg.MOOD_FIELDS]
     q = ['type=10']
     if len(anyof) > 1:
         q += ['push=1', '&or=1&'.join(anyof), 'pop=1']
@@ -1667,19 +1667,14 @@ def hw_filters(l, spec):
     if xs:
         q.append(f"album.style!={','.join(xs)}")
     if xm:
-        q += [f"{f}!={','.join(xm)}" for f in ('track.mood', 'album.mood', 'artist.mood')]
-    for r in rat:  # Plex's own rules: is, is not, is greater than, is less than
-        m = re.fullmatch(r'rating:(=|!=|>|<)(\d(?:\.5)?)', r)
-        if m:
-            q.append('track.userRating' + {'=': '=', '!=': '!=', '>': '>>=', '<': '<<='}[m.group(1)] + f"{float(m.group(2)) * 2:g}")
-    for y in yrs:  # Plex: >> and << are greater and less than
-        if y.startswith('years:'):
-            lo, hi = (int(v) for v in y[6:].split('-'))
-            q += [f"album.year>>={lo - 1}", f"album.year<<={hi + 1}"]
+        q += [f"{f}!={','.join(xm)}" for f in radiocfg.MOOD_FIELDS]
+    plex_op = {'=': '=', '!=': '!=', '>': '>>=', '<': '<<='}  # Plex: >> and << are greater and less than
+    for kind, op, a, b in rules:
+        field, v = ('album.year', a) if kind == 'year' else ('track.userRating', a * 2)  # Plex rates 0 to 10
+        if op == '..':
+            q += [f"{field}>>={v - 1:g}", f"{field}<<={b + 1:g}"]
         else:
-            m = re.fullmatch(r'year:(=|!=|>|<)(\d{4})', y)
-            if m:
-                q.append('album.year' + {'=': '=', '!=': '!=', '>': '>>=', '<': '<<='}[m.group(1)] + m.group(2))
+            q.append(f"{field}{plex_op[op]}{v:g}")
     return '&'.join(q)
 
 
@@ -1757,7 +1752,23 @@ def night_get():
             'on': os.path.exists(CFG + '/night')}
 
 
-def spot_days(v):
+def plays_set(on, pct):
+    """Tools: count plays in Plex on or off, and after how much of a song."""
+    try:
+        p = int(pct)
+    except ValueError:
+        return 'Plays: a percentage from 1 to 100'
+    if not 1 <= p <= 100:
+        return 'Plays: a percentage from 1 to 100'
+    c = radiocfg.load()
+    c['plex_plays'] = on == '1'
+    c['plex_plays_pct'] = p
+    radiocfg.save(c)
+    return ('Plays count in Plex after ' + str(p) + '%') if on == '1' else 'Plays are not counted in Plex'
+
+
+def spot_days(on, v):
+    """Tools: forget saved spots in albums on or off, and after how many days."""
     try:
         d = int(v)
     except ValueError:
@@ -1766,13 +1777,14 @@ def spot_days(v):
         return 'Days: a number from 1 to 3650'
     c = radiocfg.load()
     c['spot_days'] = d
+    c['spot_forget'] = on == '1'
     radiocfg.save(c)
     radiocfg.C['spot_days'] = d
     try:
         radiocfg.spots_write(radiocfg.spots_load())  # forget what is now too old
     except OSError:
         pass
-    return f'Saved spots are forgotten after {d} days'
+    return f'Saved spots are forgotten after {d} days' if on == '1' else 'Saved spots are kept until the album ends'
 
 
 def night_change(qs):
@@ -2093,6 +2105,12 @@ def bt_list():
     air = [a for a in air if a.get('v2') or a['name'].lower() not in v2names]
     out = []
     for name, mac in sp.items():
+        if radiocfg.is_group(mac):
+            gn, g = radiocfg.group_of(mac)
+            out.append({'name': name, 'gname': gn, 'mac': mac, 'kind': 'airplay', 'group': True, 'paired': True,
+                        'connected': mac[8:] in here, 'members': [next((k for k, v in sp.items() if v == m), m) for m in g],
+                        'keys': g, 'inuse': mac == R['mac']() and radio_on(False)})
+            continue
         if radiocfg.is_airplay(mac):
             st = (radiocfg.airplay_checked(mac[8:]) or {}).get('status')
             out.append({'name': name, 'mac': mac, 'kind': 'airplay', 'paired': True, 'connected': mac[8:] in here,
@@ -2218,18 +2236,64 @@ def do_bt_disconnect(mac):
     return f'{name} disconnected'
 
 
-def do_bt_move(mac, step):
-    """Move a speaker up or down the list; the speaker buttons follow the list's order."""
+def do_group_save(old, name, keys):
+    """Make or change a group of AirPlay 2 speakers (multiroom): one speaker in Homewave, played in sync."""
+    name = ' '.join(str(name).split())[:24]
+    if not name or any(c in name for c in '",[]'):
+        return 'Give the group a name (no quotes, commas or brackets)'
     sp = spk_load()
-    items = list(sp.items())
-    i = next((n for n, (_, v) in enumerate(items) if v == mac), None)
-    if i is None:
-        return 'Unknown speaker'
-    j = i + (1 if step > 0 else -1)
-    if not 0 <= j < len(items):
-        return ''
-    items[i], items[j] = items[j], items[i]
-    spk_save(dict(items))
+    keys = [k for k in dict.fromkeys(keys) if k in sp.values() and radiocfg.is_airplay(k)
+            and radiocfg.is_a2(k[8:]) and not radiocfg.is_group(k)]
+    names = [radiocfg._a2_name(k[8:]) for k in keys]
+    if keys and not all(names):
+        return 'A speaker in the group is not known to AirPlay right now; turn it on and try again'
+    if any(c in n for n in names for c in ','):
+        return 'A speaker name with a comma cannot be in a group'
+    key = 'airplay:' + radiocfg.group_key(name)
+    if name in sp and sp[name] != key and sp.get(name) != ('airplay:' + radiocfg.group_key(old) if old else None):
+        return 'That name is already used'
+    c = radiocfg.load()
+    groups = c.get('airplay_groups') or {}
+    if old and old != name:
+        groups.pop(old, None)
+    groups[name] = keys
+    c['airplay_groups'] = groups
+    radiocfg.save(c)
+    radiocfg.a2_groups_write({n: [radiocfg._a2_name(k[8:]) or k for k in ks] for n, ks in groups.items()})
+    oldkey = 'airplay:' + radiocfg.group_key(old) if old else None
+    cur = spk_load()
+    if oldkey and oldkey in cur.values():
+        d = {(name if v == oldkey else k): (key if v == oldkey else v) for k, v in cur.items()}
+    else:
+        d = {k: v for k, v in cur.items() if v != key}
+        d[name] = key
+    spk_save(d)
+    if not keys:  # kept in the list without speakers: no button, no output, until a speaker is added
+        return f'Group {name}: no speakers yet'
+    for _ in range(20):  # the group's output appears once the AirPlay outputs have restarted
+        if radiocfg.airplay_sink(key[8:]):
+            return f'Group {name}: ' + ', '.join(n for n in names)
+        time.sleep(1)
+    return f'Group {name} saved; it shows as connected once its speakers are on the network'
+
+
+def group_remove(mac):
+    """A group removed from the speaker list: gone from the AirPlay 2 settings too."""
+    c = radiocfg.load()
+    groups = c.get('airplay_groups') or {}
+    groups.pop(radiocfg.group_of(mac)[0], None)
+    c['airplay_groups'] = groups
+    radiocfg.save(c)
+    radiocfg.a2_groups_write({n: [radiocfg._a2_name(k[8:]) or k for k in ks] for n, ks in groups.items()})
+
+
+def do_bt_order(keys):
+    """The speaker list in a new order (dragged on the page); the speaker buttons follow it."""
+    sp = spk_load()
+    name = {v: k for k, v in sp.items()}
+    order = [k for k in dict.fromkeys(keys) if k in name]
+    order += [v for v in sp.values() if v not in order]
+    spk_save({name[v]: v for v in order})
     return ''
 
 
@@ -2245,7 +2309,9 @@ def do_bt_remove(mac):
             radiocfg.bt_release(mac)
     rest = {k: v for k, v in sp.items() if v != mac}
     spk_save(rest)
-    if radiocfg.is_airplay(mac):
+    if radiocfg.is_group(mac):
+        group_remove(mac)
+    elif radiocfg.is_airplay(mac):
         radiocfg.airplay_forget(mac)
     else:
         # remove and forget: unpaired from the server too (pair it again to add it back)
@@ -2741,7 +2807,7 @@ html{--tc:#171518;--tc2:#171518;transition:--tc 2s ease,--tc2 2s ease;background
 .stedc{width:100%;max-width:560px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;font-size:13px}
 .stedc h2{margin:0 0 6px;font-size:13px;color:var(--hi)}
 .stl{display:block;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin:14px 2px 6px}
-.stedc input{height:36px;border-radius:10px;border:1px solid transparent;background:rgba(255,255,255,.045);box-shadow:inset 0 1px 0 rgba(255,255,255,.06);color:var(--hi);font:14px -apple-system,system-ui,sans-serif;padding:0 10px;box-sizing:border-box}
+.stedc input,.stedc select,.srab{height:36px;border-radius:10px;border:1px solid transparent;background:rgba(255,255,255,.045);box-shadow:inset 0 1px 0 rgba(255,255,255,.06);color:var(--hi);font:14px -apple-system,system-ui,sans-serif;padding:0 10px;box-sizing:border-box}
 #stn{width:100%}
 .chs{display:flex;flex-wrap:wrap;gap:6px;min-height:20px}
 .chs .ch{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:3px 4px 3px 10px;background:rgba(255,255,255,.045);border:1px solid var(--line);color:var(--fg)}
@@ -2770,15 +2836,17 @@ html{--tc:#171518;--tc2:#171518;transition:--tc 2s ease,--tc2 2s ease;background
 #str button.used{opacity:.4;pointer-events:none}
 .syr{display:flex;align-items:center;gap:8px;color:var(--mut)}
 .syr input{width:76px;text-align:center}
-.srr .syi{width:76px;text-align:center;height:34px}
+.srr .syi{width:76px;text-align:center}
 .srr{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 8px}
 .srr .srk{color:var(--mut);font-size:13px}
-.srr select{height:34px;border-radius:10px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.045);color:var(--hi);font:inherit;padding:0 8px}
+.srr>.srk:first-child{min-width:84px}
+.stedc select{padding:0 8px}
 .srs{display:inline-flex}
 .srs button{background:none;border:0;padding:0 2px;font-size:22px;line-height:1;cursor:pointer;color:rgba(255,255,255,.22)}
 .srs button.on{color:var(--yel)}
 .srs button.half{background:linear-gradient(90deg,var(--yel) 50%,rgba(255,255,255,.22) 50%);-webkit-background-clip:text;background-clip:text;color:transparent}
-.srab{height:34px;border-radius:10px;border:1px dashed rgba(255,255,255,.18);background:none;color:var(--key);font:600 13px -apple-system,system-ui,sans-serif;padding:0 12px;cursor:pointer}
+.srab{color:var(--key);font-weight:600;font-size:13px;cursor:pointer}
+.srab:hover{background:rgba(255,255,255,.09)}
 #stinfo{margin:14px 2px 0;color:var(--mut);min-height:18px}
 #stinfo.err{color:#c98e88}
 .sbtn{display:flex;gap:8px;margin-top:14px}
@@ -2836,7 +2904,7 @@ html{--tc:#171518;--tc2:#171518;transition:--tc 2s ease,--tc2 2s ease;background
 #pll .hrt.on{color:var(--teal)}
 #pll .hrt:hover{background:rgba(255,255,255,.07)}
 #pll .sw{display:flex;align-items:center;gap:6px;color:var(--mut);font-size:12px;cursor:pointer;white-space:nowrap}
-#pll .sw input{accent-color:var(--teal);width:16px;height:16px;margin:0}
+.sw input{accent-color:var(--teal);width:16px;height:16px;margin:0;padding:0;box-shadow:none}
 #pll .plr.st{box-shadow:inset 0 0 0 1px rgba(105,168,170,.35)}
 .jr{display:flex;align-items:center;gap:8px}
 .jr #jobh{flex:1;margin:0}
@@ -2845,14 +2913,22 @@ html{--tc:#171518;--tc2:#171518;transition:--tc 2s ease,--tc2 2s ease;background
 #jobl.hid{display:none}
 #jobl{margin-top:6px}
 .tlg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
-.tlg button,#btsc,.btr button,.btr input{height:34px;border-radius:10px;border:1px solid transparent;background:rgba(255,255,255,.045);box-shadow:inset 0 1px 0 rgba(255,255,255,.06);color:var(--key);font:600 13px -apple-system,system-ui,sans-serif;padding:0 12px;cursor:pointer}
+.tlg button,#btsc,#grpo,.grpb button,#grpn,.btr button,.btr input{height:34px;border-radius:10px;border:1px solid transparent;background:rgba(255,255,255,.045);box-shadow:inset 0 1px 0 rgba(255,255,255,.06);color:var(--key);font:600 13px -apple-system,system-ui,sans-serif;padding:0 12px;cursor:pointer}
 .btr input{color:var(--hi);font-weight:400;cursor:text;width:120px;min-width:0}
 .tlg button:hover,#btsc:hover,.btr button:hover,.tlr button:hover{background:rgba(255,255,255,.09)}
-.tlr{display:flex;align-items:center;gap:8px;margin-top:8px;padding-left:10px;font-size:13px;color:var(--fg)}
+.tlr{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:13px;color:var(--fg)}
 .tlr input,.tlr button{height:34px;box-sizing:border-box;border-radius:10px;border:1px solid transparent;background:rgba(255,255,255,.045);box-shadow:inset 0 1px 0 rgba(255,255,255,.06);font:13px -apple-system,system-ui,sans-serif}
 .tlr input{width:56px;padding:0 6px;text-align:center;color:var(--hi);font-variant-numeric:tabular-nums}
 .tlr input.bad{border-color:#b55!important}
-.tlr button{margin-left:auto;padding:0 16px;color:var(--key);font-weight:600;cursor:pointer}
+.tlr{flex-wrap:wrap}
+.grpf{margin:8px 0;padding:4px 4px 4px 10px;border-radius:10px;background:rgba(255,255,255,.045);display:flex;flex-direction:column;gap:8px;font-size:13px}
+.grpf.hid{display:none}
+.grpf #grpn{color:var(--hi);font-weight:400;cursor:text;width:220px;max-width:100%}
+.grpb{display:flex;gap:8px;justify-content:flex-end}
+.grpb button:hover,#grpo:hover{background:rgba(255,255,255,.09)}
+.tlr .stseg button{height:30px;padding:0 10px;margin:0;border:0;background:none;box-shadow:none;color:#6f6c76}
+.tlr .stseg button.on{background:rgba(255,255,255,.09);color:var(--key)}
+.tlr .stseg{margin-right:4px}
 .tlg button:disabled,#btsc:disabled{opacity:.5;cursor:default}
 #jobo{margin-top:8px;border-radius:10px;background:rgba(0,0,0,.25);padding:8px 10px}
 #jobo.hid{display:none}
@@ -2861,9 +2937,13 @@ html{--tc:#171518;--tc2:#171518;transition:--tc 2s ease,--tc2 2s ease;background
 #btl,#btf{display:flex;flex-direction:column;gap:6px}
 #btf{margin-top:8px}
 .btr{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:4px 4px 4px 10px;border-radius:10px;background:rgba(255,255,255,.045);font-size:13px}
-.btr .ord{display:flex;flex-direction:column;gap:2px;margin-left:-4px}
-.btr .ord button{height:15px;width:22px;padding:0;font-size:8px;line-height:1;border-radius:5px}
-.btr .ord button:disabled{opacity:.25;cursor:default}
+.btr .hdl{cursor:grab;touch-action:none;color:var(--mut);font-size:18px;line-height:1;padding:6px 4px;margin-left:-6px;user-select:none}
+.btr.drag{position:relative;z-index:5;opacity:.85;pointer-events:none;box-shadow:0 6px 18px rgba(0,0,0,.45)}
+.btr.dropb{box-shadow:inset 0 2px 0 var(--teal)}
+.btr.dropa{box-shadow:inset 0 -2px 0 var(--teal)}
+.btr.dropin,.grpe.dropin{outline:1px solid var(--teal);outline-offset:-1px}
+.grpk{display:flex;flex-direction:column;gap:6px;margin-left:26px}
+.grpe{padding:10px;border-radius:10px;border:1px dashed rgba(255,255,255,.18);color:var(--mut);font-size:12px}
 .btr .nm{flex:1;min-width:0;color:var(--hi);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .btr .mac{color:var(--mut);font:11px ui-monospace,Menlo,monospace;display:inline-flex;align-items:center;gap:4px}
 .btr .mac svg{width:13px;height:13px;fill:currentColor;flex:0 0 auto}
@@ -3038,11 +3118,11 @@ html{--tc:#171518;--tc2:#171518;transition:--tc 2s ease,--tc2 2s ease;background
 <div class="ngn"><b>Station</b>: play it as a station. Heart: your Favourites.</div><div id="pll"></div></div></details>
 <details data-k="spk"><summary><span class="an">Speakers</span><span class="as" id="sum-spk"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab" id="spp">
 <div id="btl"></div>
-<div class="scha"><button type="button" id="btsc">Scan for speakers</button><span class="ngn" id="btn">Put a Bluetooth speaker in pairing mode first.</span></div><div class="ngn" id="btst"></div>
+<div class="scha"><button type="button" id="btsc">Scan for speakers</button><button type="button" id="grpo" title="Several AirPlay 2 speakers played in sync, as one speaker">+ New group</button><span class="ngn" id="btn">Put a Bluetooth speaker in pairing mode first.</span></div><div class="ngn" id="btst"></div><div id="grpf" class="grpf hid"><input type="text" id="grpn" maxlength="24" placeholder="Group name" autocomplete="off" aria-label="Group name"><div class="ngn">Then drag AirPlay 2 speakers onto the group. They play in sync.</div><div class="grpb"><button type="button" id="grpc">Cancel</button><button type="button" id="grps">Save group</button></div></div>
 <div id="btf"></div></div></details>
 <details data-k="tls"><summary><span class="an">Tools</span><span class="as" id="sum-tls"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab" id="tlp">
 <div class="tlg"><button type="button" data-a="restartradio" title="Stop and start the radio, keeping your place">Restart radio</button><button type="button" data-a="restartweb" title="Restart this web page's server">Restart web page</button><button type="button" data-a="updatestations" title="Read genres and styles from Plex and update the stations you have not edited">Update stations</button><button type="button" data-a="rebuildcaches" title="Read years, update stations and rebuild every station's track list (also runs daily at 05:00)">Rebuild caches</button></div>
-<div class="tlr"><span>Forget resumed files after</span><input type="text" id="rsd" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="Days"><span>days</span><button type="button" id="rssv">Save</button></div>
+<div class="tlr"><div class="stseg" id="plon"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></div><span class="tlk">Count as played after</span><input type="text" id="plpc" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="Percent of a song"><span>%</span></div> <div class="tlr"><div class="stseg" id="rson"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></div><span class="tlk">Forget resume spots after</span><input type="text" id="rsd" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="Days"><span>days</span></div>
 <div id="jobo" class="hid"><div class="jr"><span id="jobh"></span><button type="button" id="jobt">Details</button></div><pre id="jobl" class="hid"></pre></div></div></details>
 <div class="ver"><a href="https://patrickdsp.github.io/Homewave/" target="_blank" rel="noopener">@@VERSION@@</a></div>
 </div>
@@ -3484,20 +3564,58 @@ $('tlp').querySelector('.tlg').addEventListener('click',async e=>{const b=e.targ
  if(b.dataset.a==='restartweb'){await act('restartweb');setTimeout(()=>location.reload(),4000);return;}
  await act(b.dataset.a);setTimeout(pollJob,500);});
 const BTN={};  // names typed for speakers not added yet, kept while the list redraws
-const btRow=(x,kind,i,n)=>'<div class="btr">'+(kind==='sp'&&n>1?'<span class="ord"><button type="button" data-mv="'+esc(x.mac)+'" data-dir="-1" title="Move up" aria-label="Move '+esc(x.name)+' up"'+(i===0?' disabled':'')+'>&#9650;</button><button type="button" data-mv="'+esc(x.mac)+'" data-dir="1" title="Move down" aria-label="Move '+esc(x.name)+' down"'+(i===n-1?' disabled':'')+'>&#9660;</button></span>':'')+(kind==='sp'?'<span class="dot'+(x.connected?' on':'')+'" title="'+(x.connected?'Connected':x.paired?'Paired, not connected':'Not paired')+'"></span>':'')+
+const btRow=(x,kind,parent)=>'<div class="btr'+(parent?' sub':'')+'"'+(kind==='sp'?' data-k="'+esc(x.mac)+'"'+(x.group?' data-grp="1"':'')+(x.kind==='airplay'&&x.v2&&!x.group?' data-a2="1"':'')+(parent?' data-in="'+esc(parent)+'"':''):'')+'>'+(kind==='sp'?'<span class="hdl" title="Drag to move'+(x.group?'':', or onto a group')+'" aria-label="Move '+esc(x.name)+'">\u283F</span>':'')+(kind==='sp'?'<span class="dot'+(x.connected?' on':'')+'" title="'+(x.connected?'Connected':x.paired?'Paired, not connected':'Not paired')+'"></span>':'')+
  '<span class="kic"><svg viewBox="0 0 24 24"><path d="'+(x.kind==='airplay'||String(x.mac).startsWith('airplay:')?ICW:ICB)+'"/></svg></span>'+
  (kind==='sp'?'<span class="nm" role="button" tabindex="0" data-r="'+esc(x.mac)+'" data-n="'+esc(x.name)+'" title="Tap to rename">'+esc(x.name)+'</span>':'<input type="text" maxlength="24" value="'+esc(BTN[x.mac]??x.name)+'" data-m="'+esc(x.mac)+'" aria-label="Short name">')+
- (x.kind==='airplay'||String(x.mac).startsWith('airplay:')?'<span class="mac air" title="'+(x.v2?'AirPlay 2':'AirPlay')+' speaker on the network'+(x.ip?' at '+esc(x.ip):x.v2?'':', not found right now')+'"><svg viewBox="0 0 24 24"><path d="'+ICW+'"/></svg>'+(x.v2?'AirPlay 2'+(x.ip?' \u00b7 '+esc(x.ip):''):x.ip?esc(x.ip):'not found')+'</span>'+(x.why?'<span class="why">'+esc(x.why)+'</span>':'')+(kind==='sp'&&x.v2?'<span class="apair'+(x.pair?'':' hid')+'"><input type="password" autocomplete="off" placeholder="AirPlay password or PIN" aria-label="AirPlay password or PIN for '+esc(x.name)+'"><button type="button" class="eye" data-eye="1" aria-label="Show the password" title="Show the password">Show</button><button type="button" data-pair="'+esc(x.mac)+'">Pair</button></span>':''):'<span class="mac bt" title="Bluetooth speaker"><svg viewBox="0 0 24 24"><path d="'+ICB+'"/></svg>'+esc(x.mac)+'</span>')+(kind==='sp'?(x.kind==='bt'&&!x.paired?'<button type="button" data-bp="'+esc(x.mac)+'" data-n="'+esc(x.name)+'" title="Not paired with the server. Put the speaker in pairing mode, then press Pair">Pair</button>':'')+(x.v2&&!x.pair?'<button type="button" data-pw="'+esc(x.mac)+'" title="See or change the AirPlay password or PIN">Password</button>':'')+(x.connected?'<button type="button" class="schx disc" data-d="'+esc(x.mac)+'" title="Disconnect" aria-label="Disconnect '+esc(x.name)+'"><svg viewBox="0 0 24 24"><path d="M8 7H6a5 5 0 0 0 0 10h2v-2H6a3 3 0 0 1 0-6h2V7zm8 0h-2v2h2a3 3 0 0 1 0 6h-2v2h2a5 5 0 0 0 0-10zM4.4 3 3 4.4 19.6 21l1.4-1.4z"/></svg></button>':'')+'<button type="button" class="schx" data-x="'+esc(x.mac)+'" title="Remove and forget" aria-label="Remove and forget '+esc(x.name)+'">&times;</button>':'<button type="button" data-add="'+esc(x.mac)+'">'+(kind==='new'?'Pair and add':'Add')+'</button>'+(kind==='new'?'<button type="button" class="schx" data-h="'+esc(x.mac)+'" title="Hide until the next scan" aria-label="Hide">&times;</button>':''))+'</div>';
-async function loadBt(foundOnly,force){let d;try{d=await (await fetch('/api/bt')).json();}catch(e){return;}
+ (x.group?'<span class="mac air grp" title="AirPlay 2 speakers played in sync">Group \u00b7 '+((x.members||[]).length?esc(x.members.join(', ')):'no speakers')+'</span>':x.kind==='airplay'||String(x.mac).startsWith('airplay:')?'<span class="mac air" title="'+(x.v2?'AirPlay 2':'AirPlay')+' speaker on the network'+(x.ip?' at '+esc(x.ip):x.v2?'':', not found right now')+'"><svg viewBox="0 0 24 24"><path d="'+ICW+'"/></svg>'+(x.v2?'AirPlay 2'+(x.ip?' \u00b7 '+esc(x.ip):''):x.ip?esc(x.ip):'not found')+'</span>'+(x.why?'<span class="why">'+esc(x.why)+'</span>':'')+(kind==='sp'&&x.v2?'<span class="apair'+(x.pair?'':' hid')+'"><input type="password" autocomplete="off" placeholder="AirPlay password or PIN" aria-label="AirPlay password or PIN for '+esc(x.name)+'"><button type="button" class="eye" data-eye="1" aria-label="Show the password" title="Show the password">Show</button><button type="button" data-pair="'+esc(x.mac)+'">Pair</button></span>':''):'<span class="mac bt" title="Bluetooth speaker"><svg viewBox="0 0 24 24"><path d="'+ICB+'"/></svg>'+esc(x.mac)+'</span>')+(kind==='sp'?(x.kind==='bt'&&!x.paired?'<button type="button" data-bp="'+esc(x.mac)+'" data-n="'+esc(x.name)+'" title="Not paired with the server. Put the speaker in pairing mode, then press Pair">Pair</button>':'')+(x.v2&&!x.pair?'<button type="button" data-pw="'+esc(x.mac)+'" title="See or change the AirPlay password or PIN">Password</button>':'')+(x.connected?'<button type="button" class="schx disc" data-d="'+esc(x.mac)+'" title="Disconnect" aria-label="Disconnect '+esc(x.name)+'"><svg viewBox="0 0 24 24"><path d="M8 7H6a5 5 0 0 0 0 10h2v-2H6a3 3 0 0 1 0-6h2V7zm8 0h-2v2h2a3 3 0 0 1 0 6h-2v2h2a5 5 0 0 0 0-10zM4.4 3 3 4.4 19.6 21l1.4-1.4z"/></svg></button>':'')+'<button type="button" class="schx" data-x="'+esc(x.mac)+'" title="Remove and forget" aria-label="Remove and forget '+esc(x.name)+'">&times;</button>':'<button type="button" data-add="'+esc(x.mac)+'">'+(kind==='new'?'Pair and add':'Add')+'</button>'+(kind==='new'?'<button type="button" class="schx" data-h="'+esc(x.mac)+'" title="Hide until the next scan" aria-label="Hide">&times;</button>':''))+'</div>';
+async function loadBt(foundOnly,force){let d;try{d=await (await fetch('/api/bt')).json();}catch(e){return;}window.BTD=d;
  // never redraw over something being typed: a new name, a rename in progress, a password
  const typing=id=>{const a=document.activeElement;return !!(a&&a.tagName==='INPUT'&&$(id).contains(a));},renaming=()=>!!$('btl').querySelector('.btr > input');
  if(!d.adapter){$('btsc').style.display='none';$('btn').textContent='No Bluetooth adapter on this server; AirPlay speakers on your network show up by themselves.';}
  $('sum-spk').textContent=d.speakers.map(x=>x.name+(x.connected&&!String(x.mac).startsWith('airplay:')?' (connected)':'')).join(', ')||'None';
- const inUse=()=>typing('btl')||renaming()||!!$('btl').querySelector('.apair.open')||[...$('btl').querySelectorAll('.apair input')].some(i=>i.value);
- if(!foundOnly&&(force||!inUse()))$('btl').innerHTML=d.speakers.map((x,i,a)=>btRow(x,'sp',i,a.length)).join('')||'<div class="sche">No speakers yet. Scan for one below.</div>';
+ const inUse=()=>!!DR||typing('btl')||renaming()||!!$('btl').querySelector('.apair.open')||[...$('btl').querySelectorAll('.apair input')].some(i=>i.value);
+ if(!foundOnly&&(force||!inUse()))$('btl').innerHTML=drawSpk(d.speakers)||'<div class="sche">No speakers yet. Scan for one below.</div>';
  if(!force&&typing('btf'))return;
  $('btf').innerHTML=((d.airplay||[]).length?'<div class="btf-h">AirPlay speakers on your network</div><div class="btf-n">'+(d.a2?'AirPlay 2 speakers are listed as AirPlay 2. One that asks to be paired gets a password field once added: a Mac takes its AirPlay Receiver password, other speakers the PIN they show. Accept on the speaker if it asks.':'Apple devices (Mac, Apple TV, HomePod) and most AirPlay 2 speakers need AirPlay 2, which comes with the Homewave package built for your system (Ubuntu 26.04 or Debian 13). The radio tests each speaker when you add or pick it.')+'</div>'+d.airplay.map(x=>btRow(x,'pd')).join(''):'')+(d.found.length?'<div class="btf-h">Found nearby (not paired)</div>'+d.found.map(x=>btRow(x,'new')).join(''):'')+(d.paired&&d.paired.length?'<div class="btf-h">Paired with the server, not in the radio</div>'+d.paired.map(x=>btRow(x,'pd')).join(''):'');}
 $('btf').addEventListener('input',e=>{const m=e.target.dataset&&e.target.dataset.m;if(m)BTN[m]=e.target.value;});
+/* groups: several AirPlay 2 speakers played in sync, as one speaker (multiroom). A group is made with a
+   name; speakers join and leave it by dragging. Its speakers show indented underneath it. */
+function drawSpk(L){const inG=new Set(L.filter(x=>x.group).flatMap(g=>g.keys||[]));let h='';
+ L.forEach(x=>{if(inG.has(x.mac))return;h+=btRow(x,'sp');
+  if(x.group){const ms=(x.keys||[]).map(k=>L.find(y=>y.mac===k)).filter(Boolean);
+   h+='<div class="grpk" data-g="'+esc(x.mac)+'">'+(ms.map(m=>btRow(m,'sp',x.mac)).join('')||'<div class="grpe">Drag AirPlay 2 speakers here</div>')+'</div>';}});
+ return h;}
+$('grpo').addEventListener('click',()=>{$('grpn').value='';$('grpf').classList.remove('hid');$('grpn').focus();});
+$('grpc').addEventListener('click',()=>$('grpf').classList.add('hid'));
+$('grps').addEventListener('click',async()=>{$('grps').disabled=true;
+ await act('grpsave?old=&name='+encodeURIComponent($('grpn').value)+'&keys=');
+ $('grps').disabled=false;$('grpf').classList.add('hid');loadBt(false,true);});
+/* a group's speakers changed: saved, then AirPlay restarts its outputs (a few seconds) */
+const grpOf=k=>((window.BTD||{}).speakers||[]).find(x=>x.mac===k);
+async function grpSet(gk,keys){const g=grpOf(gk);if(!g)return;$('msg').textContent='Saving the group. AirPlay restarts its outputs, which takes a few seconds...';
+ await act('grpsave?old='+encodeURIComponent(g.gname||g.name)+'&name='+encodeURIComponent(g.gname||g.name)+'&keys='+encodeURIComponent(keys.join('|')));}
+/* dragging by the handle: with the mouse or a finger (pointer events, not the browser's drag and drop) */
+let DR=null;
+const dropClear=()=>$('btl').querySelectorAll('.dropb,.dropa,.dropin').forEach(e=>e.classList.remove('dropb','dropa','dropin'));
+$('btl').addEventListener('pointerdown',e=>{const h=e.target.closest('.hdl');if(!h)return;const row=h.closest('.btr');e.preventDefault();
+ try{h.setPointerCapture(e.pointerId);}catch(_){}DR={row,key:row.dataset.k,from:row.dataset.in||'',y:e.clientY,t:null};row.classList.add('drag');});
+$('btl').addEventListener('pointermove',e=>{if(!DR)return;DR.row.style.transform='translateY('+(e.clientY-DR.y)+'px)';dropClear();DR.t=null;
+ const el=document.elementFromPoint(e.clientX,e.clientY),t=el&&el.closest('#btl .btr:not(.drag),#btl .grpe');if(!t)return;
+ if(t.classList.contains('grpe')){DR.t={into:t.closest('.grpk').dataset.g};t.classList.add('dropin');return;}
+ const r=t.getBoundingClientRect(),f=(e.clientY-r.top)/r.height;
+ if(t.dataset.grp&&!DR.row.dataset.grp&&f>.25&&f<.75){DR.t={into:t.dataset.k};t.classList.add('dropin');return;}
+ if(t.dataset.in){DR.t={into:t.dataset.in};t.closest('.grpk').querySelectorAll('.btr').forEach(x=>x.classList.add('dropin'));return;}
+ DR.t={k:t.dataset.k,after:f>=.5};t.classList.add(f>=.5?'dropa':'dropb');});
+const dragEnd=async e=>{if(!DR)return;const d=DR;DR=null;dropClear();d.row.classList.remove('drag');d.row.style.transform='';const t=d.t;if(!t){loadBt(false,true);return;}
+ const L=(window.BTD||{}).speakers||[];
+ if(t.into){if(t.into===d.from){loadBt(false,true);return;}
+  if(d.row.dataset.grp||!d.row.dataset.a2){$('msg').textContent='Only AirPlay 2 speakers can join a group';clearTimeout(msgT);msgT=setTimeout(()=>{$('msg').textContent='';},5000);loadBt(false,true);return;}
+  if(d.from)await grpSet(d.from,(grpOf(d.from).keys||[]).filter(k=>k!==d.key));
+  await grpSet(t.into,(grpOf(t.into).keys||[]).concat(d.key));loadBt(false,true);return;}
+ if(d.from)await grpSet(d.from,(grpOf(d.from).keys||[]).filter(k=>k!==d.key));
+ const ord=L.map(x=>x.mac).filter(k=>k!==d.key),i=ord.indexOf(t.k);ord.splice(i<0?ord.length:i+(t.after?1:0),0,d.key);
+ await act('btorder?keys='+encodeURIComponent(ord.join('|')),1);loadBt(false,true);refresh();};
+$('btl').addEventListener('pointerup',dragEnd);$('btl').addEventListener('pointercancel',()=>{if(DR){DR.t=null;dragEnd();}});
 $('btsc').addEventListener('click',async()=>{await act('btscan');setTimeout(pollJob,500);});
 const renameAt=nm=>{const row=nm.closest('.btr'),mac=nm.dataset.r,old=nm.dataset.n;nm.outerHTML='<input type="text" maxlength="24" value="'+esc(old)+'" aria-label="New name for '+esc(old)+'">';const i=row.querySelector('input');i.focus();i.select();
  let done=false;const fin=async save=>{if(done)return;done=true;if(save&&i.value.trim()&&i.value.trim()!==old){await act('btrename?mac='+encodeURIComponent(mac)+'&name='+encodeURIComponent(i.value));}loadBt(false,true);};
@@ -3513,7 +3631,6 @@ $('btl').addEventListener('keydown',e=>{const nm=e.target.closest('.nm[data-r]')
   $('msg').textContent='Pairing. Accept on the speaker if it asks; this takes up to a minute.';clearTimeout(msgT);
   let j;try{j=await (await fetch('/api/airpair',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mac:b.dataset.pair,password:pw})})).json();}catch(e){j={status:'Pairing failed'};}
   $('msg').textContent=j.status||'';msgT=setTimeout(()=>{$('msg').textContent='';},8000);loadBt(false,true);return;}
- if(b.dataset.mv){await act('btmove?mac='+encodeURIComponent(b.dataset.mv)+'&d='+b.dataset.dir);loadBt(false,true);refresh();return;}
  if(b.dataset.bp){b.disabled=true;window.BTJOB=true;await act('btadd?mac='+encodeURIComponent(b.dataset.bp)+'&name='+encodeURIComponent(b.dataset.n));setTimeout(pollJob,500);return;}
  if(b.dataset.x){b.disabled=true;await act('btremove?mac='+encodeURIComponent(b.dataset.x));loadBt(false,true);}
  else if(b.dataset.d){b.disabled=true;await act('btdisc?mac='+encodeURIComponent(b.dataset.d));loadBt(false,true);}
@@ -3527,9 +3644,18 @@ document.querySelectorAll('#setl details').forEach(dt=>dt.addEventListener('togg
  document.querySelectorAll('#setl details').forEach(o=>{if(o!==dt)o.open=false;});(LOAD[dt.dataset.k]||(()=>{}))();}));
 function loadSums(){loadSched();loadNight();loadBt();loadPl();loadSpots();pollJob();}
 async function loadSpots(){let d;try{d=await (await fetch('/api/spots')).json();}catch(e){return;}
- if(document.activeElement!==$('rsd'))$('rsd').value=d.days;}
+ if(document.activeElement!==$('rsd'))$('rsd').value=d.days;
+ if(document.activeElement!==$('plpc'))$('plpc').value=d.pct;
+ segSet('plon',d.plays);segSet('rson',d.forget);}
+/* Off / On in Tools, like the station editor's */
+const segSet=(id,on)=>[...$(id).children].forEach(b=>b.classList.toggle('on',(b.dataset.v==='1')===!!on));
+const segOn=id=>!!$(id).querySelector('button.on[data-v="1"]');
 $('rsd').addEventListener('input',()=>$('rsd').classList.remove('bad'));
-$('rssv').addEventListener('click',async()=>{const v=$('rsd').value.trim();if(!/^\d+$/.test(v)||+v<1||+v>3650){$('rsd').classList.add('bad');return;}await act('spotdays?d='+v);loadSpots();});
+$('plpc').addEventListener('input',()=>$('plpc').classList.remove('bad'));
+const plSaveT=async()=>{const v=$('plpc').value.trim();if(!/^\d+$/.test(v)||+v<1||+v>100){$('plpc').classList.add('bad');return;}await act('playsset?on='+(segOn('plon')?1:0)+'&pct='+v);loadSpots();};
+const rsSaveT=async()=>{const v=$('rsd').value.trim();if(!/^\d+$/.test(v)||+v<1||+v>3650){$('rsd').classList.add('bad');return;}await act('spotdays?on='+(segOn('rson')?1:0)+'&d='+v);loadSpots();};
+[['plpc',plSaveT],['rsd',rsSaveT]].forEach(([id,f])=>{$(id).addEventListener('change',f);$(id).addEventListener('keydown',e=>{if(e.key==='Enter')e.target.blur();});$(id).addEventListener('input',e=>e.target.classList.remove('bad'));});
+[['plon',plSaveT],['rson',rsSaveT]].forEach(([id,f])=>$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;segSet(id,b.dataset.v==='1');f();}));
 /* playlists */
 async function loadPl(){let d;try{d=await (await fetch('/api/playlists')).json();}catch(e){return;}
  if(d.error){$('sum-pls').textContent='';$('pll').innerHTML='<div class="sche">'+esc(d.error)+'</div>';return;}
@@ -3792,7 +3918,10 @@ class H(BaseHTTPRequestHandler):
             self.out(json.dumps(d), 'application/json')
         elif self.path == '/api/spots':
             sp = radiocfg.spots_load()
-            self.out(json.dumps({'days': radiocfg.C.get('spot_days', 60), 'count': len([k for k in sp if k != '_last'])}), 'application/json')
+            c = radiocfg.fresh()
+            self.out(json.dumps({'days': c.get('spot_days', 60), 'forget': c.get('spot_forget', True) is not False,
+                                 'count': len([k for k in sp if k != '_last']),
+                                 'plays': c.get('plex_plays', True) is not False, 'pct': c.get('plex_plays_pct', 5)}), 'application/json')
         elif self.path == '/api/night':
             self.out(json.dumps(night_get()), 'application/json')
         elif self.path == '/api/schedule':
@@ -3930,10 +4059,11 @@ class H(BaseHTTPRequestHandler):
             elif a.startswith(('listenstart/', 'listen/')):
                 _, kind, k = a.split('/', 2)
                 msg = do_listen(kind, k, a.startswith('listenstart/'))
-            elif a.startswith('btmove?'):
+            elif a.startswith('btorder?'):
+                msg = do_bt_order([k for k in urllib.parse.parse_qs(a.split('?', 1)[1]).get('keys', [''])[0].split('|') if k])
+            elif a.startswith('grpsave?'):
                 qs = urllib.parse.parse_qs(a.split('?', 1)[1])
-                mac = qs.get('mac', [''])[0]
-                msg = do_bt_move(mac if radiocfg.is_airplay(mac) else mac.upper(), 1 if qs.get('d', ['1'])[0] == '1' else -1)
+                msg = do_group_save(qs.get('old', [''])[0], qs.get('name', [''])[0], [k for k in qs.get('keys', [''])[0].split('|') if k])
             elif a.startswith('bthide?'):
                 HIDDEN.add(urllib.parse.parse_qs(a.split('?', 1)[1]).get('mac', [''])[0].upper())
                 msg = 'Hidden until the next scan'
@@ -3948,8 +4078,12 @@ class H(BaseHTTPRequestHandler):
             elif a.startswith('plset?'):
                 qs = urllib.parse.parse_qs(a.split('?', 1)[1])
                 msg = do_plset(qs.get('fav', [''])[0], qs.get('st', [''])[0])
+            elif a.startswith('playsset?'):
+                qs = urllib.parse.parse_qs(a.split('?', 1)[1])
+                msg = plays_set(qs.get('on', ['1'])[0], qs.get('pct', ['5'])[0])
             elif a.startswith('spotdays?'):
-                msg = spot_days(urllib.parse.parse_qs(a.split('?', 1)[1]).get('d', [''])[0])
+                qs = urllib.parse.parse_qs(a.split('?', 1)[1])
+                msg = spot_days(qs.get('on', ['1'])[0], qs.get('d', [''])[0])
             elif a.startswith('nightset?'):
                 msg = night_change(urllib.parse.parse_qs(a.split('?', 1)[1]))
             elif a.startswith(('schedadd?', 'scheddel?')):
@@ -4014,15 +4148,17 @@ class Srv(ThreadingHTTPServer):
         conn_failed(client_address[0], sys.exc_info()[1])
 
 def plays_watch():
-    """Count plays in Plex: a song that has played to 5% is marked as played, which sets its play count and
+    """Count plays in Plex: a song that has played to the set share (5% by default) is marked as played, which sets its play count and
     last played (smart playlists use both). Plex's play history and Recently Played need more than a player
-    outside Plex can send, so plays don't show there. Off with "plex_plays": false in config.json."""
+    outside Plex can send, so plays don't show there. On, off and the share are set in Tools."""
     done = None
     while True:
         time.sleep(5)
         try:
-            if radiocfg.fresh().get('plex_plays', True) is False:
+            c = radiocfg.fresh()
+            if c.get('plex_plays', True) is False:
                 continue
+            frac = min(100, max(1, int(c.get('plex_plays_pct', 5)))) / 100
             path, pos, dur = R['q']('path'), R['q']('time-pos'), R['q']('duration')
         except Exception:
             continue
@@ -4030,7 +4166,7 @@ def plays_watch():
             continue
         if done == path and pos < dur * 0.02:
             done = None  # the same song again (repeat): it counts again
-        if done == path or pos < dur * 0.05:
+        if done == path or pos < dur * frac:
             continue
         rk = R['rk_map']().get(path)
         if not rk:

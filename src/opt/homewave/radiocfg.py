@@ -131,9 +131,10 @@ def spots_load():
 
 
 def spots_write(d):
-    days = C.get('spot_days', 60)
+    """Save the spots in albums; those older than the set days are forgotten, unless forgetting is off."""
+    c = fresh()
     try:
-        cut = time.time() - float(days) * 86400
+        cut = time.time() - float(c.get('spot_days', 60)) * 86400 if c.get('spot_forget', True) is not False else 0
     except (TypeError, ValueError):
         cut = 0
     d = {k: v for k, v in d.items() if k == '_last' or (isinstance(v, dict) and v.get('ts', 0) >= cut)}
@@ -498,6 +499,40 @@ def airplay_refusal(status, short=False):
     return ''
 
 
+# ---- station entries, shared by the station builder (radio.py) and the web page ----
+# 'Genre', 'style:X', 'mood:X', exclusions '-Genre', '-style:X', '-mood:X', and rules like Plex's smart
+# playlists: 'years:1970-1979' (between), 'year:=1975', 'year:!=1975', 'year:>1975', 'year:<1975', and
+# 'rating:=4', 'rating:!=4', 'rating:>2', 'rating:<5' (stars, half stars allowed). A station matches all its
+# rules; unrated tracks match no rating rule.
+LIMITS = ('years:', 'year:', 'rating:')
+# a mood counts through the track, its album or its artist (libraries mostly tag artists and albums)
+MOOD_FIELDS = ('track.mood', 'album.mood', 'artist.mood')
+RULE_OPS = {'=': lambda v, a: v == a, '!=': lambda v, a: v != a, '>': lambda v, a: v > a, '<': lambda v, a: v < a}
+
+
+def spec_rule(entry):
+    """A station's year or rating rule as (kind, op, a, b): ('year', '..', 1970, 1979) for 'years:1970-1979'
+    (the oldest decade is 'years:0-1949'), ('year', '>', 1975, None), ('rating', '>', 3.5, None).
+    None for any other entry, or a malformed rule."""
+    e = str(entry)
+    m = re.fullmatch(r'years:(\d{1,4})-(\d{4})', e)
+    if m:
+        return ('year', '..', int(m.group(1)), int(m.group(2)))
+    m = re.fullmatch(r'year:(=|!=|>|<)(\d{4})', e)
+    if m:
+        return ('year', m.group(1), int(m.group(2)), None)
+    m = re.fullmatch(r'rating:(=|!=|>|<)(\d(?:\.5)?)', e)
+    if m:
+        return ('rating', m.group(1), float(m.group(2)), None)
+    return None
+
+
+def rule_ok(rule, v):
+    """Does a value (a year, or a rating in stars) match this rule?"""
+    _, op, a, b = rule
+    return a <= v <= b if op == '..' else RULE_OPS[op](v, a)
+
+
 def is_airplay(dev):
     return str(dev).startswith('airplay:')
 
@@ -606,6 +641,15 @@ def _a2_wants_password(name, since):
 def airplay2_check(key, test=False):
     """Can the radio play on this AirPlay 2 speaker? From what AirPlay 2 knows, or, with test=True,
     by sending it a few seconds of near silence. Returns 200, A2_PAIR, A2_SILENT, or None (AirPlay 2 not running)."""
+    if is_group(key):
+        # a group: each of its speakers is checked (and paired again with its saved password if the engine
+        # lost the pairing); the first that can't play decides
+        members = group_of(key)[1]
+        for m in members:
+            st = airplay2_check(m[8:] if is_airplay(m) else m, test)
+            if st not in (200, None):
+                return st
+        return 200 if members else None
     sink = airplay_sink(key)
     if not sink:
         return None
@@ -713,6 +757,63 @@ def a2_conf_upgrade():
     return True
 
 
+A2_GROUP = '2:group-'
+
+
+def is_group(dev):
+    """An AirPlay 2 group: several speakers played in sync, as one speaker."""
+    return str(dev).replace('airplay:', '', 1).startswith(A2_GROUP)
+
+
+def group_key(name):
+    """The key of a group's output (the engine names it airplay2_sink.group-<name>, other characters as _)."""
+    return A2_GROUP + re.sub(r'[^A-Za-z0-9-]', '_', name)
+
+
+def groups():
+    """The AirPlay 2 groups: {name: [speaker keys]}."""
+    try:
+        return dict(fresh().get('airplay_groups') or {})
+    except Exception:
+        return {}
+
+
+def group_of(dev):
+    """A group's name and speakers, from its key ('airplay:2:group-...' or '2:group-...'): (name, [keys]),
+    or ('', []) when there is no such group."""
+    k = 'airplay:' + str(dev).replace('airplay:', '', 1)
+    return next(((n, ks) for n, ks in groups().items() if 'airplay:' + group_key(n) == k), ('', []))
+
+
+def group_members():
+    """Speakers that are in a group: they play through the group, so they get no button of their own."""
+    return {k for ks in groups().values() for k in ks}
+
+
+def empty_groups():
+    """Groups with no speakers: kept in the speaker list, but without a button until they have one."""
+    return {'airplay:' + group_key(n) for n, ks in groups().items() if not ks}
+
+
+def a2_groups_write(groups):
+    """Write the groups ({name: [the engine's speaker names]}) to the AirPlay 2 settings, replacing the ones
+    there, and restart the AirPlay 2 outputs so they read them (playback on AirPlay pauses a moment)."""
+    try:
+        txt = open(A2_CONF).read()
+    except OSError:
+        return False
+    txt = re.sub(r'(?m)^\[group "[^"]*"\]\n(?:[^\[\n].*\n|\n)*', '', txt).rstrip('\n') + '\n'
+    for n, members in groups.items():
+        if members:  # an empty group has no output
+            txt += f'\n[group "{n}"]\nmembers = {", ".join(members)}\n'
+    with open(A2_CONF + '.tmp', 'w') as f:
+        f.write(txt)
+    os.chmod(A2_CONF + '.tmp', 0o600)
+    os.replace(A2_CONF + '.tmp', A2_CONF)
+    subprocess.run(['systemctl', '--user', 'try-restart', 'homewave-airplay2'], capture_output=True, timeout=30)
+    return True
+
+
 def a2_sync_offered():
     """Write the names of the AirPlay 2 speakers added in Homewave to the file the AirPlay outputs read:
     only those get an output, so nothing can play to a speaker that is not added (or was removed).
@@ -727,7 +828,7 @@ def a2_sync_offered():
         known = {}
     names, keep = set(), {}
     for v in sp.values():
-        if is_airplay(v) and is_a2(v[8:]):
+        if is_airplay(v) and is_a2(v[8:]) and not is_group(v):
             n = _a2_name(v[8:]) or known.get(v[8:], '')
             if n:
                 names.add(n)

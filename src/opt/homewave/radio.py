@@ -160,8 +160,7 @@ if bookmode or artistmode or albummode or labelmode or genremode or stylemode or
     cached = None
 if listmode:
     cached = _lst
-# a mood counts through the track, its album or its artist (libraries mostly tag artists and albums)
-MOODF = ('track.mood', 'album.mood', 'artist.mood')
+MOODF = radiocfg.MOOD_FIELDS
 
 
 def excluded(xg, xs, xm=()):
@@ -188,27 +187,22 @@ def excluded(xg, xs, xm=()):
     return ex
 
 
-# station entries: 'Genre', 'style:X', 'mood:X', exclusions '-Genre', '-style:X', '-mood:X', and limits
-# year rules: 'years:1970-1979' (between), 'year:=1975', 'year:!=1975', 'year:>1975', 'year:<1975', and rating
-# rules like Plex's: 'rating:=4', 'rating:!=4', 'rating:>2', 'rating:<5'
-# (stars, half stars allowed; a station matches all its rules; unrated tracks match none)
-TAGPRE = ('style:', 'mood:', '-', 'years:', 'year:', 'rating:')
-LIMITS = ('years:', 'year:', 'rating:')
+# station entries and their rules: see radiocfg (spec_rule)
+LIMITS = radiocfg.LIMITS
+TAGPRE = ('style:', 'mood:', '-') + LIMITS
 _xgen = lambda sp: [g[1:] for g in sp if g.startswith('-') and not g.startswith(('-style:', '-mood:'))]
-RATING = []
-for _r in (spec if isinstance(spec, list) else []):
-    _m = re.fullmatch(r'rating:(=|!=|>|<)(\d(?:\.5)?)', str(_r))
-    if _m:
-        RATING.append((_m.group(1), float(_m.group(2)) * 2))
+_rules = [r for r in map(radiocfg.spec_rule, spec if isinstance(spec, list) else []) if r]
+RATING = [r for r in _rules if r[0] == 'rating']
+YEARS = [r for r in _rules if r[0] == 'year']
 
 
 def rated(t):
-    """Does this track's rating (Plex: 0 to 10) match every rating rule of the station?"""
+    """Does this track's rating (Plex: 0 to 10, half stars) match every rating rule of the station?"""
     try:
-        r = float(t.get('userRating'))
+        r = float(t.get('userRating')) / 2
     except (TypeError, ValueError):
         return False
-    return all({'=': r == v, '!=': r != v, '>': r > v, '<': r < v}[op] for op, v in RATING)
+    return all(radiocfg.rule_ok(x, r) for x in RATING)
 
 
 # a decade-style station: only a year range, optionally with exclusions. It is built from its own
@@ -320,17 +314,10 @@ else:
                                for p in t.iter('Part') if p.get('file')))
     if spec == ['*'] or _decade or spec[0].startswith('decade:') or artistmode or labelmode:
         files = [f for f in files if f.startswith(radiocfg.music_paths())]
-    _yf = []  # year rules, all of which a track must match (years read from file tags)
-    for x in (spec if spec and not listmode else []):
-        m = re.fullmatch(r'years:(\d{1,4})-(\d{4})', x) or re.fullmatch(r'year:(=|!=|>|<)(\d{4})', x)
-        if m and x.startswith('years:'):
-            _yf.append(lambda y, a=int(m.group(1)), b=int(m.group(2)): a <= y <= b)
-        elif m:
-            _yf.append(lambda y, op=m.group(1), v=int(m.group(2)): {'=': y == v, '!=': y != v, '>': y > v, '<': y < v}[op])
-    if _yf:
+    if YEARS and not listmode:  # year rules, all of which a track must match (years read from file tags)
         try:
             yr = json.load(open(CFG + '/years.json'))
-            files = [f for f in files if f in yr and yr[f][1] is not None and all(ok(yr[f][1]) for ok in _yf)]
+            files = [f for f in files if f in yr and yr[f][1] is not None and all(radiocfg.rule_ok(r, yr[f][1]) for r in YEARS)]
         except (OSError, ValueError):
             print("years.json missing: years ignored", flush=True)
 _am = None
