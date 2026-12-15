@@ -160,8 +160,12 @@ if bookmode or artistmode or albummode or labelmode or genremode or stylemode or
     cached = None
 if listmode:
     cached = _lst
-def excluded(xg, xs):
-    """ratingKeys of tracks in these genres (xg) or styles (xs)."""
+# a mood counts through the track, its album or its artist (libraries mostly tag artists and albums)
+MOODF = ('track.mood', 'album.mood', 'artist.mood')
+
+
+def excluded(xg, xs, xm=()):
+    """ratingKeys of tracks in these genres (xg), styles (xs) or moods (xm)."""
     ex = set()
     for b in sections():
         try:
@@ -174,14 +178,42 @@ def excluded(xg, xs):
             ids = ','.join(skeys[x] for x in xs if x in skeys)
             if ids:
                 ex.update(t.get('ratingKey') for t in get_all(f"/all?type=10&album.style={ids}", base=b).iter('Track'))
+            if xm:
+                mkeys = {d.get('title'): d.get('key') for d in get('/mood', b).iter('Directory')}
+                ids = ','.join(mkeys[x] for x in xm if x in mkeys)
+                for f in (MOODF if ids else ()):
+                    ex.update(t.get('ratingKey') for t in get_all(f"/all?type=10&{f}={ids}", base=b).iter('Track'))
         except OSError:
             pass
     return ex
 
 
+# station entries: 'Genre', 'style:X', 'mood:X', exclusions '-Genre', '-style:X', '-mood:X', and limits
+# year rules: 'years:1970-1979' (between), 'year:=1975', 'year:!=1975', 'year:>1975', 'year:<1975', and rating
+# rules like Plex's: 'rating:=4', 'rating:!=4', 'rating:>2', 'rating:<5'
+# (stars, half stars allowed; a station matches all its rules; unrated tracks match none)
+TAGPRE = ('style:', 'mood:', '-', 'years:', 'year:', 'rating:')
+LIMITS = ('years:', 'year:', 'rating:')
+_xgen = lambda sp: [g[1:] for g in sp if g.startswith('-') and not g.startswith(('-style:', '-mood:'))]
+RATING = []
+for _r in (spec if isinstance(spec, list) else []):
+    _m = re.fullmatch(r'rating:(=|!=|>|<)(\d(?:\.5)?)', str(_r))
+    if _m:
+        RATING.append((_m.group(1), float(_m.group(2)) * 2))
+
+
+def rated(t):
+    """Does this track's rating (Plex: 0 to 10) match every rating rule of the station?"""
+    try:
+        r = float(t.get('userRating'))
+    except (TypeError, ValueError):
+        return False
+    return all({'=': r == v, '!=': r != v, '>': r > v, '<': r < v}[op] for op, v in RATING)
+
+
 # a decade-style station: only a year range, optionally with exclusions. It is built from its own
 # libraries (all their tracks, kept to the years read from the file tags), like any other station.
-_decade = bool(spec) and isinstance(spec, list) and any(x.startswith('years:') for x in spec) and all(x.startswith(('years:', '-')) for x in spec)
+_decade = bool(spec) and isinstance(spec, list) and any(x.startswith(LIMITS) for x in spec) and all(x.startswith(LIMITS + ('-',)) for x in spec)
 if cached:
     root = None
 elif stylemode or moodmode:
@@ -190,8 +222,8 @@ elif stylemode or moodmode:
     for b in sections():
         try:
             tk = next((d.get('key') for d in get('/' + kind, b).iter('Directory') if d.get('title') == tagname), None)
-            if tk:
-                found.append(get_all(f"/all?type=10&{'album.style' if stylemode else 'track.mood'}={tk}", base=b))
+            for f in (('album.style',) if stylemode else MOODF) if tk else ():
+                found.append(get_all(f"/all?type=10&{f}={tk}", base=b))
         except OSError:
             if b == BASE:
                 raise
@@ -223,10 +255,11 @@ elif spec == ['*'] or _decade:
             if b == BASE:
                 raise
     root = join(parts)
-    _xg = [g[1:] for g in spec if g.startswith('-') and not g.startswith('-style:')]
+    _xg = _xgen(spec)
     _xs = [g[7:] for g in spec if g.startswith('-style:')]
-    if _decade and (_xg or _xs):
-        _ex = excluded(_xg, _xs)
+    _xm = [g[6:] for g in spec if g.startswith('-mood:')]
+    if _decade and (_xg or _xs or _xm):
+        _ex = excluded(_xg, _xs, _xm)
         for t in list(root):
             if t.get('ratingKey') in _ex:
                 root.remove(t)
@@ -234,10 +267,12 @@ elif len(spec) == 1 and spec[0].startswith(('playlist:', 'ordered:')):
     root = ET.parse(urllib.request.urlopen(f"{PLEX}/playlists/{spec[0].split(':', 1)[1]}/items?X-Plex-Token={tok}")).getroot()
 else:
     found, seen = [], set()
-    genres = [g for g in spec if not g.startswith(('style:', '-', 'years:'))]
-    xg = [g[1:] for g in spec if g.startswith('-') and not g.startswith('-style:')]
+    genres = [g for g in spec if not g.startswith(TAGPRE)]
+    xg = _xgen(spec)
     xs = [g[7:] for g in spec if g.startswith('-style:')]
+    xm = [g[6:] for g in spec if g.startswith('-mood:')]
     styles = [g[6:] for g in spec if g.startswith('style:')]
+    moods = [g[5:] for g in spec if g.startswith('mood:')]
     for b in sections():
         try:
             keys = {d.get('title'): d.get('key') for d in get('/genre', b).iter('Directory')}
@@ -257,16 +292,22 @@ else:
                 if shave:
                     found.append(get_all(f"/all?type=10&album.style={','.join(skeys[x] for x in shave)}", base=b))
                     seen.update('style:' + x for x in shave)
+            if moods:
+                mkeys = {d.get('title'): d.get('key') for d in get('/mood', b).iter('Directory')}
+                mhave = [x for x in moods if x in mkeys]
+                for f in (MOODF if mhave else ()):
+                    found.append(get_all(f"/all?type=10&{f}={','.join(mkeys[x] for x in mhave)}", base=b))
+                    seen.update('mood:' + x for x in mhave)
         except OSError:
             if b == BASE:
                 raise
-    if xg or xs:
-        ex = excluded(xg, xs)
+    if xg or xs or xm:
+        ex = excluded(xg, xs, xm)
         for r in found:
             for t in list(r):
                 if t.get('ratingKey') in ex:
                     r.remove(t)
-    missing = [g for g in spec if g not in seen and not g.startswith(('style:', '-', 'years:'))]
+    missing = [g for g in spec if g not in seen and not g.startswith(('-',) + LIMITS)]
     if missing:
         print("genres not in Plex (skipped): " + ", ".join(missing), flush=True)
     if not found:
@@ -275,18 +316,23 @@ else:
 if root is None:
     files = list(cached['files'])
 else:
-    files = list(dict.fromkeys(p.get('file') for p in root.iter('Part') if p.get('file')))
+    files = list(dict.fromkeys(p.get('file') for t in root.iter('Track') if not RATING or rated(t)
+                               for p in t.iter('Part') if p.get('file')))
     if spec == ['*'] or _decade or spec[0].startswith('decade:') or artistmode or labelmode:
         files = [f for f in files if f.startswith(radiocfg.music_paths())]
-    _yf = [x for x in spec if x.startswith('years:')] if spec and not listmode else []
+    _yf = []  # year rules, all of which a track must match (years read from file tags)
+    for x in (spec if spec and not listmode else []):
+        m = re.fullmatch(r'years:(\d{1,4})-(\d{4})', x) or re.fullmatch(r'year:(=|!=|>|<)(\d{4})', x)
+        if m and x.startswith('years:'):
+            _yf.append(lambda y, a=int(m.group(1)), b=int(m.group(2)): a <= y <= b)
+        elif m:
+            _yf.append(lambda y, op=m.group(1), v=int(m.group(2)): {'=': y == v, '!=': y != v, '>': y > v, '<': y < v}[op])
     if _yf:
-        # a genre station limited to a range of years (years read from file tags)
-        lo, hi = (int(x) for x in _yf[0][6:].split('-'))
         try:
             yr = json.load(open(CFG + '/years.json'))
-            files = [f for f in files if f in yr and yr[f][1] is not None and lo <= yr[f][1] <= hi]
+            files = [f for f in files if f in yr and yr[f][1] is not None and all(ok(yr[f][1]) for ok in _yf)]
         except (OSError, ValueError):
-            print("years.json missing: year range ignored", flush=True)
+            print("years.json missing: years ignored", flush=True)
 _am = None
 if artistmode:
     nm = None
@@ -309,7 +355,8 @@ if ordered and root is not None:
             return ((t.get('grandparentTitle') or '').lower(), (t.get('parentTitle') or '').lower(), int(t.get('parentIndex') or 0), int(t.get('index') or 0))
         except ValueError:
             return ('', '', 0, 0)
-    files = [p.get('file') for t in sorted(root.iter('Track'), key=_ok) for p in t.iter('Part') if p.get('file')]
+    files = [p.get('file') for t in sorted(root.iter('Track'), key=_ok) if not RATING or rated(t)
+             for p in t.iter('Part') if p.get('file')]
 if LIBPATHS:
     files = [f for f in files if f.startswith(LIBPATHS)]
 if OPT['order'] == 'album' and root is None:

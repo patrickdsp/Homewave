@@ -371,6 +371,14 @@ def track_tags(rk):
         if t is not None and t.get('parentRatingKey'):
             d = _plex(f"/library/metadata/{t.get('parentRatingKey')}", 5).find('Directory')
             styles = [x.get('tag') for x in d.iter('Style') if x.get('tag')] if d is not None else []
+            moods += [x.get('tag') for x in d.iter('Mood') if x.get('tag')] if d is not None else []
+        if t is not None and t.get('grandparentRatingKey'):
+            try:  # moods are mostly on the artist and the album, rarely on the track
+                a = _plex(f"/library/metadata/{t.get('grandparentRatingKey')}", 5).find('Directory')
+                moods += [x.get('tag') for x in a.iter('Mood') if x.get('tag')] if a is not None else []
+            except Exception:
+                pass
+        moods = list(dict.fromkeys(moods))
         if len(TAGS) > 300:
             TAGS.pop(next(iter(TAGS)))
         TAGS[rk] = (styles, moods)
@@ -425,16 +433,20 @@ def tag_list(kind):
     return _cached('tags-' + kind, 3600, build)
 
 def tag_songs(kind, t, limit):
-    f = 'album.style' if kind == 'style' else 'track.mood'
-    n = None
+    """How many songs have this style or mood, counted up to limit (None when Plex can't be asked). A mood
+    counts through the track, its album or its artist."""
+    fs = ('album.style',) if kind == 'style' else ('track.mood', 'album.mood', 'artist.mood')
+    got, asked = set(), False
     for sec, k in t['keys']:
-        try:
-            n = (n or 0) + len(_plex(f"/library/sections/{sec}/all?type=10&{f}={k}&X-Plex-Container-Start=0&X-Plex-Container-Size={limit}", 30).findall('Track'))
-        except Exception:
-            continue
-        if n >= limit:
-            break
-    return n
+        for f in fs:
+            try:
+                got.update(x.get('ratingKey') for x in _plex(f"/library/sections/{sec}/all?type=10&{f}={k}&X-Plex-Container-Start=0&X-Plex-Container-Size={limit}", 30).findall('Track'))
+                asked = True
+            except Exception:
+                continue
+            if len(got) >= limit:
+                return len(got)
+    return len(got) if asked else None
 
 def do_tag(kind, name):
     if kind not in ('style', 'mood', 'genre'):
@@ -1483,7 +1495,7 @@ def st_write(d):
 def tag_totals():
     try:
         t = json.load(open(CFG + '/tag-totals.json'))
-        return {'genre': t.get('genre', {}), 'style': t.get('style', {})}
+        out = {'genre': t.get('genre', {}), 'style': t.get('style', {})}
     except (OSError, ValueError):
         out = {}
         for k in ('genre', 'style'):
@@ -1491,7 +1503,11 @@ def tag_totals():
                 out[k] = {x['name']: None for x in tag_list(k)}
             except Exception:
                 out[k] = {}
-        return out
+    try:
+        out['mood'] = {x['name']: None for x in tag_list('mood')}
+    except Exception:
+        out['mood'] = {}
+    return out
 
 
 def st_rebuild(name):
@@ -1532,16 +1548,23 @@ def st_save(b):
         return {'status': 'Give the station a name'}
     if name.startswith('_') or name == 'off' or len(name) > 40:
         return {'status': 'That name cannot be used'}
-    pos = [x for x in spec if not x.startswith(('-', 'years:'))]
+    pos = [x for x in spec if not x.startswith(('-', 'years:', 'year:', 'rating:'))]
     neg = [x for x in spec if x.startswith('-')]
-    yrs = [x for x in spec if x.startswith('years:')][:1]
-    if not pos and not yrs:
+    yrs = [x for x in spec if x.startswith(('years:', 'year:'))][:4]
+    rat = [x for x in spec if x.startswith('rating:')][:4]
+    if not pos and not yrs and not rat:
         if neg:
-            return {'status': 'Add a genre or style, or a range of years, for the exclusions to apply to'}
+            return {'status': 'Add a genre, style or mood, a range of years or a rating, for the exclusions to apply to'}
         pos = ['*']  # everything in the station's libraries
-    if yrs and not re.fullmatch(r'years:\d{4}-\d{4}', yrs[0]):
-        return {'status': 'Years must be two 4-digit years'}
-    spec = list(dict.fromkeys(pos)) + list(dict.fromkeys(neg)) + yrs
+    for y in yrs:
+        m = re.fullmatch(r'years:(\d{1,4})-(\d{4})', y)  # the oldest decade is 'years:0-1949'
+        if not (m and int(m.group(1)) <= int(m.group(2)) or re.fullmatch(r'year:(=|!=|>|<)\d{4}', y)):
+            return {'status': 'Each year rule needs 4-digit years, the first not after the second'}
+    for r in rat:
+        m = re.fullmatch(r'rating:(=|!=|>|<)(\d(?:\.5)?)', r)
+        if not m or not 0.5 <= float(m.group(2)) <= 5:
+            return {'status': 'Each rating rule needs between half a star and 5 stars'}
+    spec = list(dict.fromkeys(pos)) + list(dict.fromkeys(neg)) + list(dict.fromkeys(yrs)) + list(dict.fromkeys(rat))
     d = st_load()
     if old and old not in d:
         return {'status': 'That station no longer exists'}
@@ -1615,18 +1638,25 @@ def hw_filters(l, spec):
     base = f"/library/sections/{l['id']}"
     gk = {d.get('title'): d.get('key') for d in _plex(base + '/genre').iter('Directory')}
     sk = {d.get('title'): d.get('key') for d in _plex(base + '/style').iter('Directory')}
-    ig = [gk[x] for x in spec if not x.startswith(('style:', '-', 'years:')) and x in gk]
+    mk = {d.get('title'): d.get('key') for d in _plex(base + '/mood').iter('Directory')} \
+        if any(x.startswith(('mood:', '-mood:')) for x in spec) else {}
+    ig = [gk[x] for x in spec if not x.startswith(('style:', 'mood:', '-', 'years:', 'year:', 'rating:')) and x in gk]
     ist = [sk[x[6:]] for x in spec if x.startswith('style:') and x[6:] in sk]
-    xg = [gk[x[1:]] for x in spec if x.startswith('-') and not x.startswith('-style:') and x[1:] in gk]
+    im = [mk[x[5:]] for x in spec if x.startswith('mood:') and x[5:] in mk]
+    xg = [gk[x[1:]] for x in spec if x.startswith('-') and not x.startswith(('-style:', '-mood:')) and x[1:] in gk]
     xs = [sk[x[7:]] for x in spec if x.startswith('-style:') and x[7:] in sk]
-    yrs = [x for x in spec if x.startswith('years:')][:1]
-    if any(not x.startswith(('-', 'years:')) for x in spec) and not (ig or ist):
+    xm = [mk[x[6:]] for x in spec if x.startswith('-mood:') and x[6:] in mk]
+    yrs = [x for x in spec if x.startswith(('years:', 'year:'))]
+    rat = [x for x in spec if x.startswith('rating:')]
+    if any(not x.startswith(('-', 'years:', 'year:', 'rating:')) for x in spec) and not (ig or ist or im):
         return None
     anyof = []
     if ig:
         anyof += [f"album.genre={','.join(ig)}", f"track.genre={','.join(ig)}"]
     if ist:
         anyof.append(f"album.style={','.join(ist)}")
+    if im:  # a mood counts through the track, its album or its artist
+        anyof += [f"{f}={','.join(im)}" for f in ('track.mood', 'album.mood', 'artist.mood')]
     q = ['type=10']
     if len(anyof) > 1:
         q += ['push=1', '&or=1&'.join(anyof), 'pop=1']
@@ -1636,9 +1666,20 @@ def hw_filters(l, spec):
         q += [f"album.genre!={','.join(xg)}", f"track.genre!={','.join(xg)}"]
     if xs:
         q.append(f"album.style!={','.join(xs)}")
-    if yrs:
-        lo, hi = (int(y) for y in yrs[0][6:].split('-'))
-        q += [f"album.year>>={lo - 1}", f"album.year<<={hi + 1}"]
+    if xm:
+        q += [f"{f}!={','.join(xm)}" for f in ('track.mood', 'album.mood', 'artist.mood')]
+    for r in rat:  # Plex's own rules: is, is not, is greater than, is less than
+        m = re.fullmatch(r'rating:(=|!=|>|<)(\d(?:\.5)?)', r)
+        if m:
+            q.append('track.userRating' + {'=': '=', '!=': '!=', '>': '>>=', '<': '<<='}[m.group(1)] + f"{float(m.group(2)) * 2:g}")
+    for y in yrs:  # Plex: >> and << are greater and less than
+        if y.startswith('years:'):
+            lo, hi = (int(v) for v in y[6:].split('-'))
+            q += [f"album.year>>={lo - 1}", f"album.year<<={hi + 1}"]
+        else:
+            m = re.fullmatch(r'year:(=|!=|>|<)(\d{4})', y)
+            if m:
+                q.append('album.year' + {'=': '=', '!=': '!=', '>': '>>=', '<': '<<='}[m.group(1)] + m.group(2))
     return '&'.join(q)
 
 
@@ -2729,6 +2770,15 @@ html{--tc:#171518;--tc2:#171518;transition:--tc 2s ease,--tc2 2s ease;background
 #str button.used{opacity:.4;pointer-events:none}
 .syr{display:flex;align-items:center;gap:8px;color:var(--mut)}
 .syr input{width:76px;text-align:center}
+.srr .syi{width:76px;text-align:center;height:34px}
+.srr{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 8px}
+.srr .srk{color:var(--mut);font-size:13px}
+.srr select{height:34px;border-radius:10px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.045);color:var(--hi);font:inherit;padding:0 8px}
+.srs{display:inline-flex}
+.srs button{background:none;border:0;padding:0 2px;font-size:22px;line-height:1;cursor:pointer;color:rgba(255,255,255,.22)}
+.srs button.on{color:var(--yel)}
+.srs button.half{background:linear-gradient(90deg,var(--yel) 50%,rgba(255,255,255,.22) 50%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.srab{height:34px;border-radius:10px;border:1px dashed rgba(255,255,255,.18);background:none;color:var(--key);font:600 13px -apple-system,system-ui,sans-serif;padding:0 12px;cursor:pointer}
 #stinfo{margin:14px 2px 0;color:var(--mut);min-height:18px}
 #stinfo.err{color:#c98e88}
 .sbtn{display:flex;gap:8px;margin-top:14px}
@@ -3027,11 +3077,13 @@ html{--tc:#171518;--tc2:#171518;transition:--tc 2s ease,--tc2 2s ease;background
  <label class="stl" for="stn">Name</label><input id="stn" type="text" maxlength="40" autocomplete="off"><div id="stnt" style="display:none"></div>
  <div id="stgen"><div class="stl">Includes</div><div class="chs" id="sti"></div>
  <div class="stl">Excludes</div><div class="chs" id="stx"></div>
- <div class="stl">Add a genre or style</div>
- <div class="sadd"><div class="stseg" id="stmode"><button type="button" data-m="i" class="on">Include</button><button type="button" data-m="x">Exclude</button></div><input id="stq" type="search" placeholder="Search genres and styles" autocomplete="off"></div>
+ <div class="stl">Add a genre, style or mood</div>
+ <div class="sadd"><div class="stseg" id="stmode"><button type="button" data-m="i" class="on">Include</button><button type="button" data-m="x">Exclude</button></div><input id="stq" type="search" placeholder="Search genres, styles and moods" autocomplete="off"></div>
  <div id="str"></div>
  <div class="stl">Years (optional)</div>
- <div class="syr"><input id="sty1" inputmode="numeric" maxlength="4" placeholder="from" autocomplete="off"><span>to</span><input id="sty2" inputmode="numeric" maxlength="4" placeholder="to" autocomplete="off"></div></div>
+ <div id="syl"></div><button type="button" id="sya" class="srab">+ Add a year rule</button>
+ <div class="stl">Rating (optional)</div>
+ <div id="srl"></div><button type="button" id="sra" class="srab">+ Add a rating rule</button></div>
  <div id="stlw"><div class="stl">Libraries</div><div class="stseg stmulti" id="stlibs"></div></div>
  <div class="stl">Play</div><div class="stopt"><div class="stseg" id="stord"><button type="button" data-v="shuffle">Shuffle</button><button type="button" data-v="album">In order</button></div></div>
  <div class="stl">Resume</div><div class="stopt"><div class="stseg" id="stres"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></div></div>
@@ -3097,7 +3149,7 @@ function waStop(){const c=wctl;wctl=null;if(c)c.abort();listening=false;waKill()
 /* keep Chrome close to live: jump to the end of what is buffered (Safari on iPhone and iPad stalls when it jumps) */
 setInterval(()=>{const a=$('au');if(NOCU||!want||!listening||a.paused||!a.buffered.length)return;const e=a.buffered.end(a.buffered.length-1);if(e-a.currentTime>1.5)a.currentTime=e-0.4;},1000);
 function startL(){if(listening)return;if(WA){listening=true;waStart();return;}const a=$('au');listening=true;a.src='/stream?id='+LID+'&t='+Date.now();a.addEventListener('playing',()=>{if(window.msReg)msReg();},{once:true});
- a.play().catch(e=>{listening=false;a.removeAttribute('src');if(e&&e.name==='NotAllowedError'){want=false;updL();$('msg').textContent='The browser blocked the sound: press Listen here again';}else retry();});}
+ a.play().catch(e=>{listening=false;a.removeAttribute('src');if(e&&e.name==='NotAllowedError'){want=false;updL();$('msg').textContent='The browser blocked the sound: tap the browser button again';}else retry();});}
 function stopL(){clearTimeout(retryT);if(WA){waStop();return;}if(!listening)return;const a=$('au');listening=false;a.pause();a.removeAttribute('src');a.load();}
 ['error','ended'].forEach(ev=>$('au').addEventListener(ev,()=>{if(!listening||!$('au').getAttribute('src'))return;listening=false;$('au').removeAttribute('src');retry();}));
 const BR=(u=>/Edg\//.test(u)?'Edge':/OPR\//.test(u)?'Opera':/Firefox\/|FxiOS/.test(u)?'Firefox':/Chrome\/|CriOS/.test(u)?'Chrome':/Safari\//.test(u)?'Safari':'')(navigator.userAgent);
@@ -3297,19 +3349,29 @@ wrapQ('q');
 /* system details */(()=>{const t=$('sysd'),i=$('chips');let o=false;try{o=localStorage.getItem('sysOpen')==='1';}catch(e){}const set=v=>{o=v;i.classList.toggle('hid',!o);$('setl').classList.toggle('hid',!o);t.classList.toggle('open',o);if(o)loadSums();try{localStorage.setItem('sysOpen',o?'1':'0');}catch(e){}};set(o);t.onclick=()=>set(!o);})();
 const ICB='M17.71 7.71 12 2h-1v7.59L6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 11 14.41V22h1l5.71-5.71-4.3-4.29 4.3-4.29zM13 5.83l1.88 1.88L13 9.59V5.83zm1.88 10.46L13 18.17v-3.76l1.88 1.88z',ICW='M1 9l2 2c4.97-4.97 13.03-4.97 18 0l2-2C16.93 2.93 7.08 2.93 1 9zm8 8 3 3 3-3c-1.65-1.66-4.34-1.66-6 0zm-4-4 2 2c2.76-2.76 7.24-2.76 10 0l2-2C15.14 9.14 8.87 9.14 5 13z';
 /* station editor */let ED=null,TT=null,EDM='i';
-const tagLabel=e=>{const x=e.replace(/^-/,'');return x.startsWith('style:')?['style',x.slice(6)]:['genre',x];};
+const tagLabel=e=>{const x=e.replace(/^-/,'');return x.startsWith('style:')?['style',x.slice(6)]:x.startsWith('mood:')?['mood',x.slice(5)]:['genre',x];};
 const tagCount=e=>{if(!TT)return null;const [k,n]=tagLabel(e);const v=(TT[k]||{})[n];return v==null?null:v;};
 async function openEd(name,kind){let spec=[];
- if(!TT){try{TT=await (await fetch('/api/tagtotals')).json();}catch(e){TT={genre:{},style:{}};}}
+ if(!TT){try{TT=await (await fetch('/api/tagtotals')).json();}catch(e){TT={genre:{},style:{},mood:{}};}}
  let inPlex=false,d;try{d=await (await fetch('/api/station?name='+encodeURIComponent(name||''))).json();}catch(e){return;}
  if(name){if(!d.editable&&!d.options)return;spec=d.spec||[];inPlex=!!d.plex;}
  if(spec.length===1&&spec[0]==='*')spec=[];
- ED={old:name,full:!name||!!d.editable,spec:spec.filter(x=>!x.startsWith('years:')),opts:Object.assign({libs:'all',resume:false,order:'shuffle'},d.opts||{}),libs:d.libs||[]};
- $('stgen').style.display=ED.full?'':'none';$('stn').style.display=ED.full?'':'none';$('stnt').style.display=ED.full?'none':'';$('stnt').textContent=d.pretty||name||'';$('stlw').style.display=(d.kind==='playlist'||ED.libs.length<2)?'none':'';drawOpts();const y=(spec.find(x=>x.startsWith('years:'))||'').slice(6).split('-');
- $('sty1').value=y[0]||'';$('sty2').value=y[1]||'';$('stn').value=name||'';$('stedh').textContent=name?(/^\d{4}s$/.test(name)||(spec.length&&spec.every(x=>x.startsWith('years:')||x.startsWith('-')))?'Edit decade':'Edit station'):(kind==='decade'?'New decade':'New station');edAuto();
+ ED={old:name,full:!name||!!d.editable,spec:spec.filter(x=>!x.startsWith('years:')&&!x.startsWith('year:')&&!x.startsWith('rating:')),opts:Object.assign({libs:'all',resume:false,order:'shuffle'},d.opts||{}),libs:d.libs||[]};
+ $('stgen').style.display=ED.full?'':'none';$('stn').style.display=ED.full?'':'none';$('stnt').style.display=ED.full?'none':'';$('stnt').textContent=d.pretty||name||'';$('stlw').style.display=(d.kind==='playlist'||ED.libs.length<2)?'none':'';drawOpts();
+ ED.yr=spec.map(x=>{let m=/^years:(\d{1,4})-(\d{4})$/.exec(x);if(m)return {op:'..',a:m[1],b:m[2]};m=/^year:(=|!=|>|<)(\d{4})$/.exec(x);return m?{op:m[1],a:m[2],b:''}:null;}).filter(Boolean);drawYr();ED.rat=spec.map(x=>/^rating:(=|!=|>|<)(\d(?:\.5)?)$/.exec(x)).filter(Boolean).map(m=>({op:m[1],v:+m[2]}));drawRat();$('stn').value=name||'';$('stedh').textContent=name?(/^\d{4}s$/.test(name)||(spec.length&&spec.every(x=>x.startsWith('years:')||x.startsWith('year:')||x.startsWith('rating:')||x.startsWith('-')))?'Edit decade':'Edit station'):(kind==='decade'?'New decade':'New station');edAuto();
  $('stdl').style.display=name&&ED.full?'':'none';$('stpx').style.display=name&&ED.full?'':'none';if(!ED.full)$('stedh').textContent='Station options';plexBtn(inPlex);$('stdl').classList.remove('sure');$('stdl').textContent='Delete';
  EDM='i';[...$('stmode').children].forEach(x=>x.classList.toggle('on',x.dataset.m==='i'));$('stq').value='';$('stinfo').textContent='';$('stinfo').className='';edBusy(false);drawEd();drawRes();
  $('sted').classList.remove('hid');document.body.style.overflow='hidden';if(!name)$('stn').focus();}
+/* rating rules, like Plex's: Track rating is / is not / is greater than / is less than, in stars */
+const ROPS=[['=','is'],['!=','is not'],['>','is greater than'],['<','is less than']];
+function drawRat(){const R=ED.rat||[];
+ $('srl').innerHTML=R.map((r,i)=>'<div class="srr"><span class="srk">Track rating</span><select data-i="'+i+'" aria-label="Rule">'+ROPS.map(([o,t])=>'<option value="'+o+'"'+(o===r.op?' selected':'')+'>'+t+'</option>').join('')+'</select><span class="srs">'+[1,2,3,4,5].map(n=>'<button type="button" data-i="'+i+'" data-n="'+n+'" class="'+(r.v>=n?'on':r.v===n-0.5?'half':'')+'" aria-label="'+n+' stars">\u2605</button>').join('')+'</span><button type="button" class="schx" data-rx="'+i+'" aria-label="Remove the rule">&times;</button></div>').join('');
+ $('sra').style.display=R.length<4?'':'none';}
+$('sra').addEventListener('click',()=>{ED.rat=(ED.rat||[]).concat({op:'>',v:3});drawRat();});
+$('srl').addEventListener('change',e=>{const x=e.target.closest('select');if(x)ED.rat[+x.dataset.i].op=x.value;});
+$('srl').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.rx!=null){ED.rat.splice(+b.dataset.rx,1);drawRat();return;}
+ const r=ED.rat[+b.dataset.i],n=+b.dataset.n;r.v=r.v===n?n-0.5:n;if(r.v<0.5)r.v=0.5;drawRat();});
 function closeEd(){$('sted').classList.add('hid');document.body.style.overflow='';ED=null;}
 function edBusy(b){['stsv','stdl','stcn','stpl'].forEach(i=>$(i).disabled=b);}
 function plexBtn(on){$('stpl').dataset.on=on?'1':'';$('stpl').textContent=on?'Remove from Plex playlists':'Add to Plex playlists';$('stpn').textContent=on?'Smart playlist, kept in step when you save':'Makes a smart playlist in Plex, named with (Hw)';}
@@ -3317,21 +3379,29 @@ $('stpl').onclick=async()=>{if(!ED||!ED.old)return;const on=$('stpl').dataset.on
  let j;try{j=await edPost(on?'hwdel':'hwadd',{name:ED.old});}catch(e){j={status:'Failed'};}edBusy(false);
  if(j.plex!=null)plexBtn(j.plex);$('stinfo').textContent=j.status||'';$('stinfo').className=j.plex!=null?'':'err';};
 function drawEd(){const ch=(e,neg)=>{const [k,n]=tagLabel(e),c=tagCount(e);
-  return '<span class="ch">'+(k==='style'?'<i>style</i>':'')+'<b>'+esc(n)+'</b>'+(c!=null?'<i>'+c.toLocaleString()+'</i>':'')+'<button type="button" data-e="'+esc(e)+'" aria-label="Remove">&times;</button></span>';};
+  return '<span class="ch">'+(k!=='genre'?'<i>'+k+'</i>':'')+'<b>'+esc(n)+'</b>'+(c!=null?'<i>'+c.toLocaleString()+'</i>':'')+'<button type="button" data-e="'+esc(e)+'" aria-label="Remove">&times;</button></span>';};
  const pos=ED.spec.filter(e=>!e.startsWith('-')),neg=ED.spec.filter(e=>e.startsWith('-'));
- $('sti').innerHTML=pos.map(e=>ch(e)).join('')||'<span class="none">'+($('sty1').value.trim()?'All music from these years.':'Everything in the chosen libraries.')+'</span>';
+ $('sti').innerHTML=pos.map(e=>ch(e)).join('')||'<span class="none">'+((ED.yr||[]).length?'All music from these years.':'Everything in the chosen libraries.')+'</span>';
  $('stx').innerHTML=neg.map(e=>ch(e,1)).join('')||'<span class="none">None</span>';
  const tot=pos.reduce((a,e)=>a+(tagCount(e)||0),0);
  if(!$('stinfo').classList.contains('err')&&!$('stsv').disabled)$('stinfo').textContent=tot?'About '+tot.toLocaleString()+' tracks':'';}
 function drawRes(){const q=$('stq').value.trim().toLowerCase(),r=[];
- if(q&&TT){for(const k of ['genre','style'])for(const [n,c] of Object.entries(TT[k]||{}))if(n.toLowerCase().includes(q))r.push([k,n,c]);}
+ if(q&&TT){for(const k of ['genre','style','mood'])for(const [n,c] of Object.entries(TT[k]||{}))if(n.toLowerCase().includes(q))r.push([k,n,c]);}
  r.sort((a,b)=>{const s=x=>x[1].toLowerCase().startsWith(q)?0:1;return s(a)-s(b)||(b[2]||0)-(a[2]||0)||a[1].localeCompare(b[1]);});
- $('str').innerHTML=r.slice(0,40).map(([k,n,c])=>{const e=(k==='style'?'style:':'')+n,used=ED.spec.includes(e)||ED.spec.includes('-'+e);
-  return '<button type="button" class="'+(used?'used':'')+'" data-e="'+esc(e)+'">'+esc(n)+'<i>'+k+'</i><span class="n">'+(c!=null?c.toLocaleString():'')+'</span></button>';}).join('')||(q?'<div class="none" style="padding:6px 10px;color:var(--mut)">No genre or style matches.</div>':'');}
+ $('str').innerHTML=r.slice(0,40).map(([k,n,c])=>{const e=(k==='genre'?'':k+':')+n,used=ED.spec.includes(e)||ED.spec.includes('-'+e);
+  return '<button type="button" class="'+(used?'used':'')+'" data-e="'+esc(e)+'">'+esc(n)+'<i>'+k+'</i><span class="n">'+(c!=null?c.toLocaleString():'')+'</span></button>';}).join('')||(q?'<div class="none" style="padding:6px 10px;color:var(--mut)">No genre, style or mood matches.</div>':'');}
 $('stq').addEventListener('input',drawRes);
-function autoName(){const a=$('sty1').value.trim(),b=$('sty2').value.trim()||a;if(!/^\d{4}$/.test(a)||!/^\d{4}$/.test(b))return '';return (+a%10===0&&+b===+a+9)?a+'s':a===b?a:a+'-'+b;}
+function autoName(){const Y=(ED&&ED.yr)||[];if(Y.length!==1)return '';const r=Y[0],a=r.a,b=r.op==='..'?r.b:a;if(r.op!=='..'&&r.op!=='=')return '';if(!/^\d{4}$/.test(a)||!/^\d{4}$/.test(b))return '';return (+a%10===0&&+b===+a+9)?a+'s':a===b?a:a+'-'+b;}
 function edAuto(){$('stn').placeholder=autoName()||'';}
-['sty1','sty2'].forEach(i=>$(i).addEventListener('input',()=>{edAuto();drawEd();}));
+/* year rules, in the same form as the rating rules, plus "is between" for ranges such as decades */
+const YOPS=[['=','is'],['!=','is not'],['>','is greater than'],['<','is less than'],['..','is between']];
+function drawYr(){const Y=ED.yr||[];
+ $('syl').innerHTML=Y.map((r,i)=>'<div class="srr"><span class="srk">Year</span><select data-i="'+i+'" aria-label="Rule">'+YOPS.map(([o,t])=>'<option value="'+o+'"'+(o===r.op?' selected':'')+'>'+t+'</option>').join('')+'</select><input class="syi" data-i="'+i+'" data-k="a" value="'+esc(r.a)+'" inputmode="numeric" maxlength="4" placeholder="year" autocomplete="off" aria-label="Year">'+(r.op==='..'?'<span class="srk">and</span><input class="syi" data-i="'+i+'" data-k="b" value="'+esc(r.b)+'" inputmode="numeric" maxlength="4" placeholder="year" autocomplete="off" aria-label="Last year">':'')+'<button type="button" class="schx" data-yx="'+i+'" aria-label="Remove the rule">&times;</button></div>').join('');
+ $('sya').style.display=Y.length<4?'':'none';}
+$('sya').addEventListener('click',()=>{ED.yr=(ED.yr||[]).concat({op:'..',a:'',b:''});drawYr();edAuto();const i=$('syl').querySelectorAll('input');if(i.length)i[i.length-2]&&i[i.length-2].focus();});
+$('syl').addEventListener('change',e=>{const x=e.target.closest('select');if(!x)return;const r=ED.yr[+x.dataset.i];r.op=x.value;if(r.op!=='..')r.b='';drawYr();edAuto();drawEd();});
+$('syl').addEventListener('input',e=>{const x=e.target.closest('input');if(!x)return;ED.yr[+x.dataset.i][x.dataset.k]=x.value.trim();edAuto();});
+$('syl').addEventListener('click',e=>{const b=e.target.closest('button[data-yx]');if(!b)return;ED.yr.splice(+b.dataset.yx,1);drawYr();edAuto();drawEd();});
 $('str').addEventListener('click',e=>{const b=e.target.closest('button[data-e]');if(!b)return;const t=b.dataset.e;ED.spec.push(EDM==='x'?'-'+t:t);drawEd();drawRes();$('stq').focus();});
 ['sti','stx'].forEach(id=>$(id).addEventListener('click',e=>{const b=e.target.closest('button[data-e]');if(!b)return;ED.spec=ED.spec.filter(x=>x!==b.dataset.e);drawEd();drawRes();}));
 function drawOpts(){const o=ED.opts,all=o.libs==='all';
@@ -3349,9 +3419,10 @@ async function edPost(a,b){const r=await fetch('/api/'+a,{method:'POST',headers:
 $('stsv').onclick=async()=>{if(!ED.full){edBusy(true);$('stinfo').className='';$('stinfo').textContent='Saving and building the station...';
   let j;try{j=await edPost('stopts',{name:ED.old,opts:ED.opts});}catch(e){j={status:'Failed'};}edBusy(false);lastSt='';refresh();
   if(j.tracks!=null){$('msg').textContent=j.status+(j.warn?' ('+j.warn+')':'');clearTimeout(msgT);msgT=setTimeout(()=>{$('msg').textContent='';},6000);closeEd();}else edErr(j.status||'Failed');return;}
- const y1=$('sty1').value.trim(),y2=$('sty2').value.trim();let spec=ED.spec.slice();
- if(y1||y2){const a=y1||y2,b=y2||y1;if(!/^\d{4}$/.test(a)||!/^\d{4}$/.test(b)||+a>+b)return edErr('Years: two 4-digit years, the first not after the second.');spec.push('years:'+a+'-'+b);}
- if(!$('stn').value.trim()){const a=autoName();if(!a)return edErr('Give the station a name.');$('stn').value=a;}if(spec.length&&!spec.some(e=>!e.startsWith('-')))return edErr('Add a genre or style to include, or a range of years, for the exclusions to apply to.');
+ let spec=ED.spec.slice();
+ for(const r of (ED.yr||[])){if(!/^\d{4}$/.test(r.a)&&!(r.op==='..'&&/^\d{1,4}$/.test(r.a))||(r.op==='..'&&(!/^\d{4}$/.test(r.b)||+r.a>+r.b)))return edErr('Each year rule needs 4-digit years, the first not after the second.');spec.push(r.op==='..'?'years:'+r.a+'-'+r.b:'year:'+r.op+r.a);}
+ (ED.rat||[]).forEach(r=>spec.push('rating:'+r.op+r.v));
+ if(!$('stn').value.trim()){const a=autoName();if(!a)return edErr('Give the station a name.');$('stn').value=a;}if(spec.length&&!spec.some(e=>!e.startsWith('-')))return edErr('Add a genre, style or mood to include, a range of years or a rating, for the exclusions to apply to.');
  edBusy(true);$('stinfo').className='';$('stinfo').textContent='Saving and building the station. Large stations can take a minute...';
  let j;try{j=await edPost('stsave',{old:ED.old,name:$('stn').value,spec,opts:ED.opts});}catch(e){j={status:'Failed'};}
  edBusy(false);lastSt='';refresh();if(window.SCH_RELOAD)SCH_RELOAD();
@@ -3942,7 +4013,38 @@ class Srv(ThreadingHTTPServer):
         import sys
         conn_failed(client_address[0], sys.exc_info()[1])
 
+def plays_watch():
+    """Count plays in Plex: a song that has played to 5% is marked as played, which sets its play count and
+    last played (smart playlists use both). Plex's play history and Recently Played need more than a player
+    outside Plex can send, so plays don't show there. Off with "plex_plays": false in config.json."""
+    done = None
+    while True:
+        time.sleep(5)
+        try:
+            if radiocfg.fresh().get('plex_plays', True) is False:
+                continue
+            path, pos, dur = R['q']('path'), R['q']('time-pos'), R['q']('duration')
+        except Exception:
+            continue
+        if not path or not dur or pos is None:
+            continue
+        if done == path and pos < dur * 0.02:
+            done = None  # the same song again (repeat): it counts again
+        if done == path or pos < dur * 0.05:
+            continue
+        rk = R['rk_map']().get(path)
+        if not rk:
+            continue
+        try:
+            _plex_send(f'/:/scrobble?identifier=com.plexapp.plugins.library&key={rk}', 'PUT')
+            done = path
+        except Exception as e:
+            print('play count failed:', type(e).__name__, flush=True)
+            done = path  # once per song, also when Plex is away
+
+
 threading.Thread(target=count_tags, daemon=True).start()
+threading.Thread(target=plays_watch, daemon=True).start()
 threading.Thread(target=listen_watch, daemon=True).start()
 try:
     WEBRATE[0] = sink_rate()

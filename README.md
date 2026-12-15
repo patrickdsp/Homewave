@@ -1,4 +1,4 @@
-# Homewave for Plex 1.3.10
+# Homewave for Plex 1.3.11
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Website](https://patrickdsp.github.io/Homewave/)**
 
@@ -20,6 +20,7 @@ button. Anyone at home can change the station from a phone or computer.
 ### Stations
 - Built from the genres, styles and decades in your libraries.
 - Create, edit and delete stations; your changes stay when stations are updated.
+- Filter by genre, style and mood, and by year and rating rules like Plex's smart playlists.
 - Plex playlists and your Favourites as stations.
 - Turn a station into a Plex smart playlist.
 - Tap Playlist to see what's coming up and jump to any song.
@@ -31,6 +32,7 @@ button. Anyone at home can change the station from a phone or computer.
 
 ### Ratings and search
 - 0 to 5 stars, half stars included, saved in Plex.
+- Plays count in Plex: a song that has played to 5% gets its play count and last played.
 - The heart gives 5 stars in one tap.
 - One search across all your libraries.
 
@@ -86,6 +88,8 @@ button. Anyone at home can change the station from a phone or computer.
 - AirPlay speakers on another network (VLAN) need mDNS forwarded by your router.
 
 ## Changelog
+- **1.3.11** (2026-12-15): moods, and year and rating rules like Plex's, for stations and decades. Plays count
+  in Plex. Moods come from the track, its album or its artist.
 - **1.3.8 to 1.3.10** (2026-12-12): Lock screen controls on iPhone and iPad: Next, Back, Play, Pause and scrubbing,
   with the stream still lossless. Bluetooth pairings are saved on every server, and a speaker that lost its pairing
   gets a **Pair** button. Arrows set the order of the speaker buttons, and the speaker list keeps up with
@@ -250,10 +254,15 @@ systemctl --user restart homewave-gui
 | `style:Name` | include a style |
 | `-Name` | exclude a genre |
 | `-style:Name` | exclude a style |
-| `years:1970-1979` | include tracks from a decade or year range |
+| `mood:Name` | include a mood (of the track, its album or its artist) |
+| `-mood:Name` | exclude a mood |
+| `years:1970-1979` | year is between 1970 and 1979 |
+| `year:=1975`, `year:!=1975`, `year:>1975`, `year:<1975` | year is, is not, is greater than, is less than |
+| `rating:=4`, `rating:!=4`, `rating:>2`, `rating:<5` | rating is, is not, is greater than, is less than, in stars (half stars allowed) |
 | `playlist:<Plex playlist id>` | use a Plex playlist |
 
-A year range works on its own, or combined with a genre to limit that station to those years.
+Year and rating rules work on their own, or combined with genres, styles and moods. A station matches all its
+rules. Unrated tracks match no rating rule.
 
 ## Configuration and files
 
@@ -274,7 +283,8 @@ A year range works on its own, or combined with a genre to limit that station to
 | `~/Homewave/...` | generated track lists, years, playback positions and the web page certificate |
 
 `config.json` is safe to edit by hand. Schedule and night mode changes are picked up automatically. Other changes
-need a restart of the web player (`systemctl --user restart homewave-gui`).
+need a restart of the web player (`systemctl --user restart homewave-gui`). To stop counting plays in Plex, add
+`"plex_plays": false`.
 
 ## Building from source
 
