@@ -793,6 +793,10 @@ def spk_sink():
     m = R['mac']()
     if radiocfg.is_airplay(m):
         return radiocfg.airplay_sink(m[8:])
+    if radiocfg.is_aes67(m):
+        return radiocfg.aes67_sink()
+    if radiocfg.is_line(m):
+        return radiocfg.line_sink(m[5:])
     return bt_sink()
 
 WEBRATE = [None]
@@ -993,6 +997,26 @@ def bt_idle_release():
             radiocfg.bt_release(mac)
 
 
+AESC = {'t': 0, 'ptp': {}}
+
+
+def aes67_info():
+    """The AES67 stream for System details: format, PTP clock (asked every 15 s) and what it sends.
+    The stream leaves from PipeWire's AES67 sender, which Homewave's byte counters do not see, so the
+    upload is worked out from the format: packets a second times their size (RTP, UDP and IP headers)."""
+    if time.time() - AESC['t'] > 15:
+        AESC['t'], AESC['ptp'] = time.time(), radiocfg.aes67_status()
+    rate, frames = radiocfg.aes67_rate(), radiocfg.aes67_frames()
+    try:
+        out = subprocess.run(['pactl', 'list', 'short', 'sinks'], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        out = ''
+    line = next((l for l in out.splitlines() if '\t' + radiocfg.AES67_SINK + '\t' in l), '')
+    playing = 'RUNNING' in line
+    return {'rate': rate, 'frames': frames, 'up': bool(line), 'ptp': AESC['ptp'].get('state', ''),
+            'offset': AESC['ptp'].get('offset'), 'tx': rate / frames * (frames * 6 + 12 + 8 + 20) * 8 if playing else 0}
+
+
 def link_watch():
     last, n, lastb, lastp = None, 0, None, None
     hc = []
@@ -1089,6 +1113,7 @@ def link_watch():
             try:
                 # details of the speaker picked in the player, not of whatever else is connected
                 dev = R['mac']()
+                LINK['aes'] = aes67_info() if radiocfg.is_aes67(dev) else None
                 LINK['air'] = airplay_info(dev[8:]) if radiocfg.is_airplay(dev) else None
                 if LINK['air'] is not None:
                     ck = radiocfg.airplay_checked(dev[8:])
@@ -1154,8 +1179,8 @@ def state():
     try:
         _spk = json.load(open(R['CFG'] + '/speakers.json'))
         _gm = radiocfg.group_members() | radiocfg.empty_groups()  # speakers in groups, and groups without speakers
-        d['spks'] = [k for k, v in _spk.items() if v not in _gm]
-        d['spkk'] = {k: ('airplay' if radiocfg.is_airplay(v) else 'bt') for k, v in _spk.items()}
+        d['spks'] = [k for k, v in _spk.items() if v not in _gm and not radiocfg.other_mode(v)]  # AirPlay or AES67, as set in Tools
+        d['spkk'] = {k: ('airplay' if radiocfg.is_airplay(v) else 'aes67' if radiocfg.is_aes67(v) else 'line' if radiocfg.is_line(v) else 'bt') for k, v in _spk.items()}
     except (OSError, ValueError):
         d['spks'], d['spkk'] = [], {}
     d['scur'] = R['sname']()
@@ -1272,6 +1297,12 @@ def _do_spk(name):
         why = radiocfg.airplay_refusal(radiocfg.airplay_probe(sp[name][8:]))
         if why:
             return name + ' ' + why + ('. Still playing on ' + cur + '.' if cur in sp and cur != name and up else '.')
+    if radiocfg.is_aes67(sp[name]) and not radiocfg.aes67_sink():
+        return name + ': the AES67 output is not running. Check Tools > Output.'
+    if radiocfg.is_line(sp[name]) and not radiocfg.speaker_up(sp[name]):
+        return name + ' is not found on the server'
+    if radiocfg.other_mode(sp[name]):
+        return name + (' is AirPlay; switch Output to AirPlay in Tools' if radiocfg.is_airplay(sp[name]) else ' is AES67; switch Output to AES67 in Tools')
     if name == cur:
         # one job per button: a speaker button only picks the speaker (Radio turns the radio on and off);
         # the speaker in use that dropped is connected again
@@ -1285,9 +1316,13 @@ def _do_spk(name):
         os.remove(R['CFG'] + '/bt-off')
     except OSError:
         pass
+    if radiocfg.is_aes67(sp[name]) and cur in sp and not radiocfg.is_aes67(sp[cur]):
+        c = radiocfg.load()  # remembered, so switching Output back to AirPlay returns to this speaker
+        c['speaker_before_aes67'] = cur
+        radiocfg.save(c)
     open(R['CFG'] + '/speaker', 'w').write(name)
-    if radiocfg.is_airplay(sp[name]):
-        ok = radiocfg.speaker_up(sp[name])  # AirPlay needs no connecting, only to be on the network
+    if radiocfg.not_bt(sp[name]):
+        ok = radiocfg.speaker_up(sp[name])  # AirPlay and AES67 need no connecting, only to be there
     else:
         ok = radiocfg.bt_connect(sp[name])
     R['_sp'][0] = 0
@@ -1296,7 +1331,7 @@ def _do_spk(name):
         subprocess.run(['systemctl', '--user', 'stop', 'homewave'])
     if ok:
         return 'Speaker: ' + name
-    why = '' if radiocfg.is_airplay(sp[name]) else radiocfg.bt_why(sp[name])
+    why = '' if radiocfg.not_bt(sp[name]) else radiocfg.bt_why(sp[name])
     return 'Speaker: ' + name + (' ' + why if why else ' (not connected)')
 
 def do_station(n):
@@ -2133,7 +2168,22 @@ def bt_list():
         v2names |= {n.lower() for n in radiocfg.airplay2_found()}
     air = [a for a in air if a.get('v2') or a['name'].lower() not in v2names]
     out = []
+    lines = radiocfg.line_outputs()
+    aes = radiocfg.output_mode() == 'aes67'
+    if aes:  # AirPlay is switched off: no AirPlay speakers to add
+        air, here, ips = [], set(), {}
     for name, mac in sp.items():
+        if radiocfg.other_mode(mac):
+            continue
+        if radiocfg.is_aes67(mac):
+            out.append({'name': name, 'mac': mac, 'kind': 'aes67', 'paired': True, 'connected': bool(radiocfg.aes67_sink()),
+                        'rate': radiocfg.aes67_rate(), 'inuse': mac == R['mac']() and radio_on(False)})
+            continue
+        if radiocfg.is_line(mac):
+            ln = next((o for o in lines if o['key'] == mac[5:]), {})
+            out.append({'name': name, 'mac': mac, 'kind': 'line', 'paired': True, 'connected': bool(ln), 'desc': ln.get('desc', 'not found on the server'),
+                        'inuse': mac == R['mac']() and radio_on(False)})
+            continue
         if radiocfg.is_group(mac):
             gn, g = radiocfg.group_of(mac)
             out.append({'name': name, 'gname': gn, 'mac': mac, 'kind': 'airplay', 'group': True, 'paired': True,
@@ -2152,9 +2202,10 @@ def bt_list():
     airplay = [{'mac': 'airplay:' + a['key'], 'name': a['name'], 'kind': 'airplay', 'ip': a['ip'], 'v2': bool(a.get('v2')),
                 'why': radiocfg.airplay_refusal((radiocfg.airplay_checked(a['key']) or {}).get('status'))}
                for a in air if 'airplay:' + a['key'] not in sp.values()]
+    line = [{'mac': 'line:' + o['key'], 'name': o['name'], 'kind': 'line', 'desc': o['desc']} for o in lines if 'line:' + o['key'] not in sp.values()]
     a2 = radiocfg.airplay2_installed()
     if not adapter:
-        return {'adapter': False, 'speakers': out, 'found': [], 'paired': [], 'airplay': airplay, 'a2': a2}
+        return {'adapter': False, 'speakers': out, 'found': [], 'paired': [], 'airplay': airplay, 'line': line, 'a2': a2 and not aes, 'aes67': aes}
     known = set(sp.values()) | {m for m, _ in bt_devices('Paired')}
     seen = {m: n for m, n in bt_devices()}
     for m, d in list(FOUND.items()):
@@ -2169,7 +2220,7 @@ def bt_list():
     found = sorted(({'mac': m, 'name': n} for m, n in seen.items() if m not in known and m not in HIDDEN and not is_mac_name(n)),
                    key=lambda x: x['name'].lower())
     paired = [{'mac': m, 'name': n} for m, n in bt_devices('Paired') if m not in sp.values()]
-    return {'adapter': True, 'speakers': out, 'found': found, 'paired': paired, 'airplay': airplay, 'a2': a2,
+    return {'adapter': True, 'speakers': out, 'found': found, 'paired': paired, 'airplay': airplay, 'line': line, 'a2': a2 and not aes, 'aes67': aes,
             'scanning': JOB['running'] and JOB['name'] == 'Scan for speakers'}
 
 
@@ -2193,6 +2244,19 @@ def do_airplay_add(dev, name):
     st = radiocfg.airplay2_check(key, test=True) if radiocfg.is_a2(key) else radiocfg.airplay_probe(key)
     why = radiocfg.airplay_refusal(st)
     return f'Added {name}' + (f', but it {why}' if why else '')
+
+
+def do_line_add(dev, name):
+    name = spk_name(name, dev)
+    if not name:
+        return 'Give the speaker a name'
+    sp = spk_load()
+    if name in sp and sp[name] != dev:
+        return 'That name is already used'
+    d = {k: v for k, v in sp.items() if v != dev}
+    d[name] = dev
+    spk_save(d)
+    return f'Added {name}'
 
 
 def spk_name(name, mac):
@@ -2258,7 +2322,7 @@ def do_bt_disconnect(mac):
         # the speaker in use: the radio stops; tapping the speaker connects it again
         R['do_disconnect']()
         return f'{name} disconnected and the radio stopped. Tap {name} to connect it again'
-    if radiocfg.is_airplay(mac):
+    if radiocfg.not_bt(mac):
         radiocfg.airplay_leave(mac)
         return f'{name} released'
     radiocfg.bt_release(mac)
@@ -2334,7 +2398,7 @@ def do_bt_remove(mac):
     in_use = old == R['sname']()
     if in_use:
         radiocfg.airplay_leave(mac)
-        if not radiocfg.is_airplay(mac):
+        if not radiocfg.not_bt(mac):
             radiocfg.bt_release(mac)
     rest = {k: v for k, v in sp.items() if v != mac}
     spk_save(rest)
@@ -2342,6 +2406,8 @@ def do_bt_remove(mac):
         group_remove(mac)
     elif radiocfg.is_airplay(mac):
         radiocfg.airplay_forget(mac)
+    elif radiocfg.is_aes67(mac) or radiocfg.is_line(mac):
+        pass  # AES67 comes back when switched on again in Tools, a line out is offered again
     else:
         # remove and forget: unpaired from the server too (pair it again to add it back)
         btctl('remove', mac)
@@ -2958,10 +3024,19 @@ html{--tc:#171518;--tc2:#171518;transition:--tc 2s ease,--tc2 2s ease;background
 .tlr .stseg button{height:30px;padding:0 10px;margin:0;border:0;background:none;box-shadow:none;color:#6f6c76}
 .tlr .stseg button.on{background:rgba(255,255,255,.09);color:var(--key)}
 .tlr .stseg{margin-right:4px}
+.tlr .stseg button:disabled{opacity:.35;cursor:default}
+.tlr.hid,.tlr .hid{display:none}
 .tlr .hau{font-size:13px;user-select:all}
 .tlg button:disabled,#btsc:disabled{opacity:.5;cursor:default}
 #jobo{margin-top:8px;border-radius:10px;background:rgba(0,0,0,.25);padding:8px 10px}
 #jobo.hid{display:none}
+#porto{margin-top:8px;border-radius:10px;background:rgba(0,0,0,.25);padding:8px 10px;font-size:13px}
+#porto.hid,#portl.hid{display:none}
+#portl{margin-top:6px}
+#portl .pr{display:flex;align-items:center;gap:8px;padding:2px 0}
+#portl .pr .mac{min-width:92px}
+#portl .pn{color:var(--mut);font-size:12px;margin-top:4px}
+.tlg button:last-child:nth-child(odd){grid-column:1/-1}
 #jobh{font-size:12px;font-weight:600;color:var(--key);margin-bottom:4px}
 #jobl{margin:0;font:11px ui-monospace,Menlo,monospace;color:var(--fg);white-space:pre-wrap;max-height:180px;overflow-y:auto}
 #btl,#btf{display:flex;flex-direction:column;gap:6px}
@@ -3151,8 +3226,11 @@ html{--tc:#171518;--tc2:#171518;transition:--tc 2s ease,--tc2 2s ease;background
 <div class="scha"><button type="button" id="btsc">Scan for speakers</button><button type="button" id="grpo" title="Several AirPlay 2 speakers played in sync, as one speaker">+ New group</button><span class="ngn" id="btn">Put a Bluetooth speaker in pairing mode first.</span></div><div class="ngn" id="btst"></div><div id="grpf" class="grpf hid"><input type="text" id="grpn" maxlength="24" placeholder="Group name" autocomplete="off" aria-label="Group name"><div class="ngn">Then drag AirPlay 2 speakers onto the group. They play in sync.</div><div class="grpb"><button type="button" id="grpc">Cancel</button><button type="button" id="grps">Save group</button></div></div>
 <div id="btf"></div></div></details>
 <details data-k="tls"><summary><span class="an">Tools</span><span class="as" id="sum-tls"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab" id="tlp">
-<div class="tlg"><button type="button" data-a="restartradio" title="Stop and start the radio, keeping your place">Restart radio</button><button type="button" data-a="restartweb" title="Restart this web page's server">Restart web page</button><button type="button" data-a="updatestations" title="Read genres and styles from Plex and update the stations you have not edited">Update stations</button><button type="button" data-a="rebuildcaches" title="Read years, update stations and rebuild every station's track list (also runs daily at 05:00)">Rebuild caches</button></div>
+<div class="tlg"><button type="button" data-a="restartradio" title="Stop and start the radio, keeping your place">Restart radio</button><button type="button" data-a="restartweb" title="Restart this web page's server">Restart web page</button><button type="button" data-a="updatestations" title="Read genres and styles from Plex and update the stations you have not edited">Update stations</button><button type="button" data-a="rebuildcaches" title="Read years, update stations and rebuild every station's track list (also runs daily at 05:00)">Rebuild caches</button><button type="button" id="tpc" title="Whether the server's firewall lets in what Homewave needs (only reads, changes nothing)">Check ports</button></div>
+<div id="porto" class="hid"><div class="jr"><span id="porth"></span><button type="button" id="portt">Details</button></div><div id="portl" class="hid"></div></div>
 <div class="tlr"><div class="stseg" id="plon"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></div><span class="tlk">Count as played after</span><input type="text" id="plpc" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="Percent of a song"><span>%</span></div> <div class="tlr"><div class="stseg" id="rson"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></div><span class="tlk">Forget resume spots after</span><input type="text" id="rsd" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="Days"><span>days</span></div>
+<div class="tlr"><div class="stseg" id="omd"><button type="button" data-v="airplay">AirPlay</button><button type="button" data-v="aes67">AES67</button></div><span class="tlk">Output for network speakers</span></div>
+<div class="tlr hid" id="aesrow"><div class="stseg" id="aesr"><button type="button" data-v="auto" title="The rate the other streams on the network use">Auto</button><button type="button" data-v="44100">44.1</button><button type="button" data-v="48000">48</button><button type="button" data-v="88200">88.2</button><button type="button" data-v="96000">96</button><button type="button" data-v="176400">176.4</button><button type="button" data-v="192000">192</button></div><span class="tlk">kHz</span><span class="mac" id="aesst"></span></div>
 <div class="tlr"><div class="stseg" id="haon"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></div><span class="tlk">Home Assistant finds Homewave at</span><span class="mac hau" id="haurl"></span></div>
 <div id="jobo" class="hid"><div class="jr"><span id="jobh"></span><button type="button" id="jobt">Details</button></div><pre id="jobl" class="hid"></pre></div></div></details>
 <div class="ver"><a href="https://patrickdsp.github.io/Homewave/" target="_blank" rel="noopener">@@VERSION@@</a></div>
@@ -3295,19 +3373,20 @@ function show(s){
  const sta=r['Station:']||[];const nxt='';
  $('chips').innerHTML=(nxt?'<div class="chip"><span class="k">Next</span><b>'+esc(nxt)+'</b></div>':'')
   +'<div class="chip"><span class="dot'+(on?' on':'')+'"></span>'+esc(spk).replace('not connected','<span class="bad">not connected</span>').replace(': connected','')+(s.listen?' \u00b7 <svg viewBox="0 0 24 24" style="width:14px;height:14px;fill:var(--teal);vertical-align:-2px;margin-right:3px"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2zm0 5v9h16V9H4zm1.5-3a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm3 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm3 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2z" fill-rule="evenodd"/></svg>'+(other?'other':'here'):'')+(bat&&!s.listen?'<svg viewBox="0 0 24 24" style="width:16px;height:16px;fill:var(--mut);margin:0 3px 0 10px;vertical-align:-3px"><path d="M16 6V4h-3v2H9v14h10V6h-3zm1 12h-6V8h6v10z"/></svg>'+esc(bat):'')+'</div>';
- {const L=(k=>{/* up combined */k=Object.assign({},k);if(k.bttx!=null)k.stream=(k.stream||0)+k.bttx;if(k.airtx!=null)k.stream=(k.stream||0)+k.airtx;delete k.bttx;delete k.airtx;return k;})(s.link||{}),mb=v=>v==null?'-':v>=1e6?(v/1e6).toFixed(1)+' Mbps':Math.round(v/1e3)+' kbps';let x='';
- if(s.listen&&(L.codec||L.air))x+='<div class="chip btc"></div>';
+ {const L=(k=>{/* up combined */k=Object.assign({},k);if(k.bttx!=null)k.stream=(k.stream||0)+k.bttx;if(k.airtx!=null)k.stream=(k.stream||0)+k.airtx;if(k.aes&&k.aes.tx)k.stream=(k.stream||0)+k.aes.tx;delete k.bttx;delete k.airtx;return k;})(s.link||{}),mb=v=>v==null?'-':v>=1e6?(v/1e6).toFixed(1)+' Mbps':Math.round(v/1e3)+' kbps';let x='';
+ if(s.listen&&(L.codec||L.air||L.aes))x+='<div class="chip btc"></div>';
  else{if(L.codec){const q=L.rssi,b=q==null?0:q>=0?4:q>=-5?3:q>=-12?2:1,w=q==null?'':q>=0?'strong':q>=-5?'good':q>=-12?'fair':'weak';
  x+='<div class="chip btc" title="Bluetooth codec'+(q==null?'':' \u00b7 signal '+w+' ('+q+' dB from ideal range)')+'"><span class="k">BT</span><b>'+esc(L.codec)+'</b>'+(q==null?'':'<span class="sig s'+b+'"><i></i><i></i><i></i><i></i></span><span class="sw">'+w+'</span>')+(L.bttx!=null?'<span class="up">\u2191 '+mb(L.bttx)+'</span>':'')+'</div>';}
- if(L.air){const a=L.air;x+='<div class="chip btc air" title="AirPlay speaker on the network'+(a.ip?' at '+esc(a.ip):'')+'"><svg class="nic" viewBox="0 0 24 24"><path d="'+ICW+'"/></svg><span class="k">'+(a.v2?'AirPlay 2':'AirPlay')+'</span>'+(!a.found?'<span class="bad">not found on the network</span>':a.why?'<span class="bad" title="'+esc(a.why)+'">'+esc(a.short||a.why)+'</span>':'<b>'+esc(a.fmt||'connected')+'</b>')+'</div>';}}
+ if(L.aes){const a=L.aes,p=a.ptp;x+='<div class="chip btc air" title="AES67 stream \u00b7 '+a.frames+' samples a packet'+(a.offset!=null&&p==='SLAVE'?' \u00b7 PTP offset '+Math.abs(a.offset)+' ns':'')+'"><svg class="nic" viewBox="0 0 24 24"><path d="'+ICE+'"/></svg><span class="k">AES67</span>'+(!a.up?'<span class="bad">not running</span>':'<b>'+(a.rate/1000)+' kHz \u00b7 24-bit</b>'+(p==='SLAVE'?'<span class="sw">PTP synced</span>':'<span class="bad">'+(p==='LISTENING'?'no PTP master':'not synced')+'</span>'))+'</div>';}
+if(L.air){const a=L.air;x+='<div class="chip btc air" title="AirPlay speaker on the network'+(a.ip?' at '+esc(a.ip):'')+'"><svg class="nic" viewBox="0 0 24 24"><path d="'+ICW+'"/></svg><span class="k">'+(a.v2?'AirPlay 2':'AirPlay')+'</span>'+(!a.found?'<span class="bad">not found on the network</span>':a.why?'<span class="bad" title="'+esc(a.why)+'">'+esc(a.short||a.why)+'</span>':'<b>'+esc(a.fmt||'connected')+'</b>')+'</div>';}}
  if(L.player!=null)x+='<div class="chip net" title="Player network use: down = reading music from the NAS, up = streaming to the listening browser"><svg class="nic" viewBox="0 0 24 24"><path d="M7 3 3 7h3v7h2V7h3L7 3zm10 18 4-4h-3v-7h-2v7h-3l4 4z"/></svg><span class="k">Data</span><span class="dn">\u2193 '+mb(L.player)+'</span>'+'<span class="up">\u2191 '+mb(L.stream||0)+'</span>'+'</div>';
  if(x)$('chips').insertAdjacentHTML('beforeend','<div class="lrow">'+x+'</div>');}
  /* bt merge */{const c=$('chips'),bt=c.querySelector('.btc'),d=c.querySelector('.dot'),sp=d&&d.parentNode;if(bt&&sp){const k=bt.querySelector('.k');if(k)k.remove();bt.querySelectorAll('.nic').forEach(n=>n.remove());/* the speaker icon is already in the chip */const g=document.createElement('span');g.className='btg';while(bt.firstChild)g.appendChild(bt.firstChild);/* chip trim */const kids=[...sp.childNodes],bi=kids.findIndex(n=>n.nodeName.toLowerCase()==='svg'&&n.innerHTML.includes('M16 6V4'));kids.slice(0,bi<0?kids.length:bi).forEach(n=>{if(!(n.classList&&(n.classList.contains('dot')||n.classList.contains('bad'))))n.remove();});if(bi>=0)sp.insertAdjacentHTML('beforeend','<span class="bsep">\u00b7</span>');sp.appendChild(g);sp.title=bt.title;bt.remove();}}
  /* cpu in chip */{const cp=(s.link||{}).cpu,d=$('chips').querySelector('.dot'),c=d&&d.parentNode;if(cp!=null&&c)c.insertAdjacentHTML('beforeend','<span class="bsep">\u00b7</span><span class="cpuv" title="CPU use of the player (100% = one full core)"><svg class="nic" viewBox="0 0 24 24"><path d="M15 9H9v6h6V9zm-2 4h-2v-2h2v2zm8-2V9h-2V7c0-1.1-.9-2-2-2h-2V3h-2v2h-2V3H9v2H7c-1.1 0-2 .9-2 2v2H3v2h2v2H3v2h2v2c0 1.1.9 2 2 2h2v2h2v-2h2v2h2v-2h2c1.1 0 2-.9 2-2v-2h2v-2h-2v-2h2zm-4 6H7V7h10v10z"/></svg>'+cp.toFixed(1)+'%</span>');}
- /* listen in chip */{const d=$('chips').querySelector('.dot');const w=s.listen?'<svg class="nic" viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2zm0 5v9h16V9H4zm1.5-3a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm3 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm3 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2z" fill-rule="evenodd"/></svg>'+((s.lid&&s.lid!==LID)?'other':(BR||'this browser')):((on&&s.scur)?'<svg class="nic" viewBox="0 0 24 24"><path d="'+((s.spkk||{})[s.scur]==='airplay'?ICW:ICB)+'"/></svg>'+esc(s.scur):'');if(w&&d)d.insertAdjacentHTML('afterend','<span class="lsn">'+w+'</span><span class="bsep">\u00b7</span>');}
+ /* listen in chip */{const d=$('chips').querySelector('.dot');const w=s.listen?'<svg class="nic" viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2zm0 5v9h16V9H4zm1.5-3a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm3 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm3 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2z" fill-rule="evenodd"/></svg>'+((s.lid&&s.lid!==LID)?'other':(BR||'this browser')):((on&&s.scur)?'<svg class="nic" viewBox="0 0 24 24"><path d="'+(({airplay:ICW,aes67:ICE,line:ICL})[(s.spkk||{})[s.scur]]||ICB)+'"/></svg>'+esc(s.scur):'');if(w&&d)d.insertAdjacentHTML('afterend','<span class="lsn">'+w+'</span><span class="bsep">\u00b7</span>');}
  $('nx').innerHTML=[['Previous','Previous:'],['Next up','Next up:']].filter(x=>r[x[1]]||!s.radio).map(x=>'<div class="nxr" data-a="'+(x[0]==='Previous'?'prev':'next')+'"><span class="k">'+x[0]+'</span><span>'+esc((r[x[1]]||['\u00a0']).join(' '))+'</span></div>').join('');
  $('radio').querySelector('.tl').textContent='Radio';$('ngt').classList.toggle('on',!!s.night);$('radio').classList.toggle('off',!s.radio);
- $('bt').querySelector('.tl').textContent=on?'Bluetooth: on':'Bluetooth: off';$('bt').classList.toggle('off',!on);/* out switch */{window._lis=!!s.listen;const e=$("osw"),ot=!want&&!!s.listen&&!!s.lid&&s.lid!==LID,h=!!want||!!s.listen,b=!s.listen&&on,k=[h,b,ot].join();if(e._k!==k){e._k=k;const tt=ot?'Playing in another browser, tap to play here':'Play in this browser'+(BR?' ('+BR+')':'');e.innerHTML='<button data-o="here" title="'+tt+'" aria-label="'+tt+'" class="'+(h?'on':'')+'"><svg viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2zm0 5v9h16V9H4zm1.5-3a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm3 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm3 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2z" fill-rule="evenodd"/></svg></button>';}}{const e=$("spsw"),N=s.spks||[],lis=!!want||!!s.listen,k=JSON.stringify([N,s.scur,on,s.spkk,lis]);if(e._k!==k){e._k=k;e.classList.toggle('off',!on);e.innerHTML=N.map(n=>'<button data-n="'+esc(n)+'" title="Play on '+esc(n)+' (to disconnect it, use the speaker list under System details)" class="'+(on&&!lis&&n===s.scur?'on':'')+'"><svg viewBox="0 0 24 24"><path d="'+((s.spkk||{})[n]==='airplay'?ICW:ICB)+'"/></svg><span class="sn">'+esc(n)+'</span></button>').join('');}}
+ $('bt').querySelector('.tl').textContent=on?'Bluetooth: on':'Bluetooth: off';$('bt').classList.toggle('off',!on);/* out switch */{window._lis=!!s.listen;const e=$("osw"),ot=!want&&!!s.listen&&!!s.lid&&s.lid!==LID,h=!!want||!!s.listen,b=!s.listen&&on,k=[h,b,ot].join();if(e._k!==k){e._k=k;const tt=ot?'Playing in another browser, tap to play here':'Play in this browser'+(BR?' ('+BR+')':'');e.innerHTML='<button data-o="here" title="'+tt+'" aria-label="'+tt+'" class="'+(h?'on':'')+'"><svg viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2zm0 5v9h16V9H4zm1.5-3a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm3 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm3 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2z" fill-rule="evenodd"/></svg></button>';}}{const e=$("spsw"),N=s.spks||[],lis=!!want||!!s.listen,k=JSON.stringify([N,s.scur,on,s.spkk,lis]);if(e._k!==k){e._k=k;e.classList.toggle('off',!on);e.innerHTML=N.map(n=>'<button data-n="'+esc(n)+'" title="Play on '+esc(n)+' (to disconnect it, use the speaker list under System details)" class="'+(on&&!lis&&n===s.scur?'on':'')+'"><svg viewBox="0 0 24 24"><path d="'+(({airplay:ICW,aes67:ICE,line:ICL})[(s.spkk||{})[n]]||ICB)+'"/></svg><span class="sn">'+esc(n)+'</span></button>').join('');}}
  /* playlist list follows the song */{const pr=r['Playlist:']&&String(r['Playlist:'][0]).match(/^(\d+)/);if(pr&&$('qbox').style.display!=='none'&&+pr[1]-1!==Q.pos)qMark(+pr[1]-1);}
  /* of */if(r['Track:'])r['Track:']=r['Track:'].map(v=>v.replace(/(\d+)\s*\/\s*(\d+)/,'$1 of $2'));if(r['Playlist:']){const nm=s.plabel||(r['Station:']||[''])[0];r['Playlist:']=['Track '+r['Playlist:'][0]+(nm?' in \u0001'+nm:'')];}
  const tagRow=(lab,kind,arr)=>arr&&arr.length?'<span class="k">'+lab+'</span><span class="v">'+arr.map(n=>'<span class="tgl" data-kind="'+kind+'" data-n="'+encodeURIComponent(n)+'">'+esc(n)+'</span>').join(' \u00b7 ')+'</span>':'';
@@ -3459,6 +3538,8 @@ function wrapQ(id){const i=$(id),w=document.createElement('span');w.className='q
 wrapQ('q');
 /* system details */(()=>{const t=$('sysd'),i=$('chips');let o=false;try{o=localStorage.getItem('sysOpen')==='1';}catch(e){}const set=v=>{o=v;i.classList.toggle('hid',!o);$('setl').classList.toggle('hid',!o);t.classList.toggle('open',o);if(o)loadSums();try{localStorage.setItem('sysOpen',o?'1':'0');}catch(e){}};set(o);t.onclick=()=>set(!o);})();
 const ICB='M17.71 7.71 12 2h-1v7.59L6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 11 14.41V22h1l5.71-5.71-4.3-4.29 4.3-4.29zM13 5.83l1.88 1.88L13 9.59V5.83zm1.88 10.46L13 18.17v-3.76l1.88 1.88z',ICW='M1 9l2 2c4.97-4.97 13.03-4.97 18 0l2-2C16.93 2.93 7.08 2.93 1 9zm8 8 3 3 3-3c-1.65-1.66-4.34-1.66-6 0zm-4-4 2 2c2.76-2.76 7.24-2.76 10 0l2-2C15.14 9.14 8.87 9.14 5 13z';
+const ICL='M17 2H7c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-5 2c1.1 0 2 .9 2 2s-.9 2-2 2-2-.9-2-2 .9-2 2-2zm0 16c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z';
+const ICE='M13 22h8v-7h-3v-4h-5V9h3V2H8v7h3v2H6v4H3v7h8v-7H8v-2h8v2h-3z';  /* AES67: a network */
 /* station editor */let ED=null,TT=null,EDM='i';
 const tagLabel=e=>{const x=e.replace(/^-/,'');return x.startsWith('style:')?['style',x.slice(6)]:x.startsWith('mood:')?['mood',x.slice(5)]:['genre',x];};
 const tagCount=e=>{if(!TT)return null;const [k,n]=tagLabel(e);const v=(TT[k]||{})[n];return v==null?null:v;};
@@ -3591,23 +3672,30 @@ async function pollJob(){clearTimeout(jobT);let d;try{d=await (await fetch('/api
  if(d.running&&d.name==='Scan for speakers')loadBt(true);
  if(d.running||rb)jobT=setTimeout(pollJob,1500);else if((window.JOBWAS||window.BTJOB)&&!d.running){window.BTJOB=false;loadBt();}
  window.JOBWAS=d.running;}
-$('tlp').querySelector('.tlg').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
+$('tlp').querySelector('.tlg').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||!b.dataset.a)return;
  if(b.dataset.a==='restartweb'){await act('restartweb');setTimeout(()=>location.reload(),4000);return;}
  await act(b.dataset.a);setTimeout(pollJob,500);});
+/* Check ports: what the server's firewall (ufw) lets in, with a small list of every port */
+$('tpc').addEventListener('click',async()=>{$('porto').classList.remove('hid');$('porth').textContent='Checking...';let d;
+ try{d=await (await fetch('/api/ports')).json();}catch(e){$('porth').textContent='Could not check';return;}
+ const R=d.rows||[],shut=R.filter(r=>!r.open);
+ $('porth').textContent=d.firewall==='ufw'?(shut.length?'Blocked: '+shut.map(r=>r.port+'/'+r.proto).join(', ')+'. Run homewave-setup ports on the server to open them':'Nothing blocked: every port Homewave uses is open'):d.firewall==='off'?'Firewall (ufw) is off: nothing blocked here':'No ufw firewall on this server';
+ $('portl').innerHTML=R.map(r=>'<div class="pr"><span class="dot'+(r.open?' on':' bad')+'"></span><span class="mac">'+esc(r.port)+'/'+r.proto+'</span><span>'+esc(r.what)+'</span></div>').join('')+'<div class="pr pn">Firewalls elsewhere (your router, another network) are not checked.</div>';});
+$('portt').addEventListener('click',()=>$('portl').classList.toggle('hid'));
 const BTN={};  // names typed for speakers not added yet, kept while the list redraws
 const btRow=(x,kind,parent)=>'<div class="btr'+(parent?' sub':'')+'"'+(kind==='sp'?' data-k="'+esc(x.mac)+'"'+(x.group?' data-grp="1"':'')+(x.kind==='airplay'&&x.v2&&!x.group?' data-a2="1"':'')+(parent?' data-in="'+esc(parent)+'"':''):'')+'>'+(kind==='sp'?'<span class="hdl" title="Drag to move'+(x.group?'':', or onto a group')+'" aria-label="Move '+esc(x.name)+'">\u283F</span>':'')+(kind==='sp'?'<span class="dot'+(x.connected?' on':'')+'" title="'+(x.connected?'Connected':x.paired?'Paired, not connected':'Not paired')+'"></span>':'')+
- '<span class="kic"><svg viewBox="0 0 24 24"><path d="'+(x.kind==='airplay'||String(x.mac).startsWith('airplay:')?ICW:ICB)+'"/></svg></span>'+
+ '<span class="kic"><svg viewBox="0 0 24 24"><path d="'+(x.kind==='aes67'?ICE:x.kind==='line'?ICL:x.kind==='airplay'||String(x.mac).startsWith('airplay:')?ICW:ICB)+'"/></svg></span>'+
  (kind==='sp'?'<span class="nm" role="button" tabindex="0" data-r="'+esc(x.mac)+'" data-n="'+esc(x.name)+'" title="Tap to rename">'+esc(x.name)+'</span>':'<input type="text" maxlength="24" value="'+esc(BTN[x.mac]??x.name)+'" data-m="'+esc(x.mac)+'" aria-label="Short name">')+
- (x.group?'<span class="mac air grp" title="AirPlay 2 speakers played in sync">Group \u00b7 '+((x.members||[]).length?esc(x.members.join(', ')):'no speakers')+'</span>':x.kind==='airplay'||String(x.mac).startsWith('airplay:')?'<span class="mac air" title="'+(x.v2?'AirPlay 2':'AirPlay')+' speaker on the network'+(x.ip?' at '+esc(x.ip):x.v2?'':', not found right now')+'"><svg viewBox="0 0 24 24"><path d="'+ICW+'"/></svg>'+(x.v2?'AirPlay 2'+(x.ip?' \u00b7 '+esc(x.ip):''):x.ip?esc(x.ip):'not found')+'</span>'+(x.why?'<span class="why">'+esc(x.why)+'</span>':'')+(kind==='sp'&&x.v2?'<span class="apair'+(x.pair?'':' hid')+'"><input type="password" autocomplete="off" placeholder="AirPlay password or PIN" aria-label="AirPlay password or PIN for '+esc(x.name)+'"><button type="button" class="eye" data-eye="1" aria-label="Show the password" title="Show the password">Show</button><button type="button" data-pair="'+esc(x.mac)+'">Pair</button></span>':''):'<span class="mac bt" title="Bluetooth speaker"><svg viewBox="0 0 24 24"><path d="'+ICB+'"/></svg>'+esc(x.mac)+'</span>')+(kind==='sp'?(x.kind==='bt'&&!x.paired?'<button type="button" data-bp="'+esc(x.mac)+'" data-n="'+esc(x.name)+'" title="Not paired with the server. Put the speaker in pairing mode, then press Pair">Pair</button>':'')+(x.v2&&!x.pair?'<button type="button" data-pw="'+esc(x.mac)+'" title="See or change the AirPlay password or PIN">Password</button>':'')+(x.connected?'<button type="button" class="schx disc" data-d="'+esc(x.mac)+'" title="Disconnect" aria-label="Disconnect '+esc(x.name)+'"><svg viewBox="0 0 24 24"><path d="M8 7H6a5 5 0 0 0 0 10h2v-2H6a3 3 0 0 1 0-6h2V7zm8 0h-2v2h2a3 3 0 0 1 0 6h-2v2h2a5 5 0 0 0 0-10zM4.4 3 3 4.4 19.6 21l1.4-1.4z"/></svg></button>':'')+'<button type="button" class="schx" data-x="'+esc(x.mac)+'" title="Remove and forget" aria-label="Remove and forget '+esc(x.name)+'">&times;</button>':'<button type="button" data-add="'+esc(x.mac)+'">'+(kind==='new'?'Pair and add':'Add')+'</button>'+(kind==='new'?'<button type="button" class="schx" data-h="'+esc(x.mac)+'" title="Hide until the next scan" aria-label="Hide">&times;</button>':''))+'</div>';
+ (x.group?'<span class="mac air grp" title="AirPlay 2 speakers played in sync">Group \u00b7 '+((x.members||[]).length?esc(x.members.join(', ')):'no speakers')+'</span>':x.kind==='line'?'<span class="mac air" title="'+esc(x.desc||'')+'">Line out on the server</span>':x.kind==='aes67'?'<span class="mac air" title="One 2-channel AES67 stream on the network">AES67 \u00b7 '+(x.rate/1000)+' kHz'+(x.connected?'':' \u00b7 not running')+'</span>':x.kind==='airplay'||String(x.mac).startsWith('airplay:')?'<span class="mac air" title="'+(x.v2?'AirPlay 2':'AirPlay')+' speaker on the network'+(x.ip?' at '+esc(x.ip):x.v2?'':', not found right now')+'"><svg viewBox="0 0 24 24"><path d="'+ICW+'"/></svg>'+(x.v2?'AirPlay 2'+(x.ip?' \u00b7 '+esc(x.ip):''):x.ip?esc(x.ip):'not found')+'</span>'+(x.why?'<span class="why">'+esc(x.why)+'</span>':'')+(kind==='sp'&&x.v2?'<span class="apair'+(x.pair?'':' hid')+'"><input type="password" autocomplete="off" placeholder="AirPlay password or PIN" aria-label="AirPlay password or PIN for '+esc(x.name)+'"><button type="button" class="eye" data-eye="1" aria-label="Show the password" title="Show the password">Show</button><button type="button" data-pair="'+esc(x.mac)+'">Pair</button></span>':''):'<span class="mac bt" title="Bluetooth speaker"><svg viewBox="0 0 24 24"><path d="'+ICB+'"/></svg>'+esc(x.mac)+'</span>')+(kind==='sp'?(x.kind==='bt'&&!x.paired?'<button type="button" data-bp="'+esc(x.mac)+'" data-n="'+esc(x.name)+'" title="Not paired with the server. Put the speaker in pairing mode, then press Pair">Pair</button>':'')+(x.v2&&!x.pair?'<button type="button" data-pw="'+esc(x.mac)+'" title="See or change the AirPlay password or PIN">Password</button>':'')+(x.connected&&x.kind!=='line'?'<button type="button" class="schx disc" data-d="'+esc(x.mac)+'" title="Disconnect" aria-label="Disconnect '+esc(x.name)+'"><svg viewBox="0 0 24 24"><path d="M8 7H6a5 5 0 0 0 0 10h2v-2H6a3 3 0 0 1 0-6h2V7zm8 0h-2v2h2a3 3 0 0 1 0 6h-2v2h2a5 5 0 0 0 0-10zM4.4 3 3 4.4 19.6 21l1.4-1.4z"/></svg></button>':'')+'<button type="button" class="schx" data-x="'+esc(x.mac)+'" title="Remove and forget" aria-label="Remove and forget '+esc(x.name)+'">&times;</button>':'<button type="button" data-add="'+esc(x.mac)+'">'+(kind==='new'?'Pair and add':'Add')+'</button>'+(kind==='new'?'<button type="button" class="schx" data-h="'+esc(x.mac)+'" title="Hide until the next scan" aria-label="Hide">&times;</button>':''))+'</div>';
 async function loadBt(foundOnly,force){let d;try{d=await (await fetch('/api/bt')).json();}catch(e){return;}window.BTD=d;
  // never redraw over something being typed: a new name, a rename in progress, a password
  const typing=id=>{const a=document.activeElement;return !!(a&&a.tagName==='INPUT'&&$(id).contains(a));},renaming=()=>!!$('btl').querySelector('.btr > input');
  if(!d.adapter){$('btsc').style.display='none';$('btn').textContent='No Bluetooth adapter on this server; AirPlay speakers on your network show up by themselves.';}
- $('sum-spk').textContent=d.speakers.map(x=>x.name+(x.connected&&!String(x.mac).startsWith('airplay:')?' (connected)':'')).join(', ')||'None';
+ $('sum-spk').textContent=d.speakers.map(x=>x.name+(x.connected&&x.kind==='bt'?' (connected)':'')).join(', ')||'None';
  const inUse=()=>!!DR||typing('btl')||renaming()||!!$('btl').querySelector('.apair.open')||[...$('btl').querySelectorAll('.apair input')].some(i=>i.value);
  if(!foundOnly&&(force||!inUse()))$('btl').innerHTML=drawSpk(d.speakers)||'<div class="sche">No speakers yet. Scan for one below.</div>';
  if(!force&&typing('btf'))return;
- $('btf').innerHTML=((d.airplay||[]).length?'<div class="btf-h">AirPlay speakers on your network</div><div class="btf-n">'+(d.a2?'AirPlay 2 speakers are listed as AirPlay 2. One that asks to be paired gets a password field once added: a Mac takes its AirPlay Receiver password, other speakers the PIN they show. Accept on the speaker if it asks.':'Apple devices (Mac, Apple TV, HomePod) and most AirPlay 2 speakers need AirPlay 2, which comes with the Homewave package built for your system (Ubuntu 26.04 or Debian 13). The radio tests each speaker when you add or pick it.')+'</div>'+d.airplay.map(x=>btRow(x,'pd')).join(''):'')+(d.found.length?'<div class="btf-h">Found nearby (not paired)</div>'+d.found.map(x=>btRow(x,'new')).join(''):'')+(d.paired&&d.paired.length?'<div class="btf-h">Paired with the server, not in the radio</div>'+d.paired.map(x=>btRow(x,'pd')).join(''):'');}
+ $('btf').innerHTML=((d.line||[]).length?'<div class="btf-h">Audio outputs on this server</div>'+d.line.map(x=>btRow(x,'pd')).join(''):'')+((d.airplay||[]).length?'<div class="btf-h">AirPlay speakers on your network</div><div class="btf-n">'+(d.a2?'AirPlay 2 speakers are listed as AirPlay 2. One that asks to be paired gets a password field once added: a Mac takes its AirPlay Receiver password, other speakers the PIN they show. Accept on the speaker if it asks.':'Apple devices (Mac, Apple TV, HomePod) and most AirPlay 2 speakers need AirPlay 2, which comes with the Homewave package built for your system (Ubuntu 26.04 or Debian 13). The radio tests each speaker when you add or pick it.')+'</div>'+d.airplay.map(x=>btRow(x,'pd')).join(''):'')+(d.found.length?'<div class="btf-h">Found nearby (not paired)</div>'+d.found.map(x=>btRow(x,'new')).join(''):'')+(d.paired&&d.paired.length?'<div class="btf-h">Paired with the server, not in the radio</div>'+d.paired.map(x=>btRow(x,'pd')).join(''):'');}
 $('btf').addEventListener('input',e=>{const m=e.target.dataset&&e.target.dataset.m;if(m)BTN[m]=e.target.value;});
 /* groups: several AirPlay 2 speakers played in sync, as one speaker (multiroom). A group is made with a
    name; speakers join and leave it by dragging. Its speakers show indented underneath it. */
@@ -3670,10 +3758,21 @@ $('btl').addEventListener('keydown',e=>{const nm=e.target.closest('.nm[data-r]')
 window.SCH_RELOAD=()=>{if(!$('setl').classList.contains('hid'))loadSched();};
 $('jobt').addEventListener('click',()=>{$('jobl').classList.toggle('hid');$('jobt').textContent=$('jobl').classList.contains('hid')?'Details':'Hide';});
 /* sections: one open at a time; refresh a section when it opens */
-const LOAD={sch:()=>loadSched(),ngt:()=>loadNight(),pls:()=>loadPl(),spk:()=>loadBt(),tls:()=>pollJob()};
+const LOAD={sch:()=>loadSched(),ngt:()=>loadNight(),pls:()=>loadPl(),spk:()=>loadBt(),tls:()=>{pollJob();loadSpots();loadOut();}};
 document.querySelectorAll('#setl details').forEach(dt=>dt.addEventListener('toggle',()=>{if(!dt.open)return;
  document.querySelectorAll('#setl details').forEach(o=>{if(o!==dt)o.open=false;});(LOAD[dt.dataset.k]||(()=>{}))();}));
-function loadSums(){loadSched();loadNight();loadBt();loadPl();loadSpots();pollJob();}
+function loadSums(){loadSched();loadNight();loadBt();loadPl();loadSpots();loadOut();pollJob();}
+/* Output: AirPlay or AES67 (they share the PTP clock ports, so one at a time) */
+const segVal=(id,v)=>[...$(id).children].forEach(b=>b.classList.toggle('on',b.dataset.v===String(v)));
+async function loadOut(){let d;try{d=await (await fetch('/api/out')).json();}catch(e){return;}
+ segVal('omd',d.mode);segVal('aesr',d.set==='auto'?'auto':d.rate);$('aesrow').classList.toggle('hid',d.mode!=='aes67');
+ [...$('aesr').children].forEach(b=>b.title=+b.dataset.v>96000?'Plays at '+(b.dataset.v/1000)+' kHz. Songs above 48 kHz are first converted down to '+(b.dataset.v%44100?'48':'44.1')+' kHz (PipeWire limit)':b.dataset.v==='auto'?(d.found.from?'Now '+(d.found.rate/1000)+' kHz, from '+d.found.from:'No other streams found: 48 kHz'):d.standard.includes(+b.dataset.v)?'In the AES67 standard':'RAVENNA rate: not all AES67 gear takes it');
+ const st=d.status||{};
+ $('aesst').textContent=d.mode!=='aes67'?'':(d.set==='auto'?(d.rate/1000)+' kHz \u00b7 ':'')+(st.state==='SLAVE'?'Following the PTP master'+(st.offset!=null?' \u00b7 '+Math.abs(st.offset)+' ns':''):st.state==='LISTENING'?'No PTP master found':'Not following the PTP master yet');
+ $('aesst').title=d.mode==='aes67'?d.name+' \u00b7 '+d.address+':5004 on '+d.iface+(st.gm?' \u00b7 master '+st.gm:''):'';}
+$('omd').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||b.classList.contains('on'))return;segVal('omd',b.dataset.v);
+ $('msg').textContent=b.dataset.v==='aes67'?'Switching to AES67: starting the PTP clock...':'Switching to AirPlay...';await act('outmode?m='+b.dataset.v);loadOut();loadBt(false,true);refresh();});
+$('aesr').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||b.classList.contains('on'))return;segVal('aesr',b.dataset.v);await act('outmode?m=aes67&rate='+b.dataset.v);loadOut();loadBt(false,true);});
 async function loadSpots(){let d;try{d=await (await fetch('/api/spots')).json();}catch(e){return;}
  if(document.activeElement!==$('rsd'))$('rsd').value=d.days;
  if(document.activeElement!==$('plpc'))$('plpc').value=d.pct;
@@ -3948,6 +4047,22 @@ class H(BaseHTTPRequestHandler):
             except Exception:
                 d = {'pos': None, 'count': 0, 'items': []}
             self.out(json.dumps(d), 'application/json')
+        elif self.path == '/api/ports':
+            rc, out = radiocfg.aes67_helper('ports', str(radiocfg.C['web']['port']), timeout=20)
+            try:
+                d = json.loads(out)
+            except ValueError:
+                d = {'firewall': 'unknown', 'rows': [], 'error': out}
+            self.out(json.dumps(d), 'application/json')
+        elif self.path == '/api/out':
+            mode = radiocfg.output_mode()
+            c = radiocfg.fresh()
+            d = {'mode': mode, 'rate': radiocfg.aes67_rate(), 'set': c.get('aes67_rate', 'auto'), 'found': c.get('aes67_found') or {}, 'max': radiocfg.AES67_MAX,
+                 'standard': list(radiocfg.AES67_STANDARD)}
+            if mode == 'aes67':
+                d.update(iface=radiocfg.aes67_iface(), address=radiocfg.aes67_address(), name=radiocfg.aes67_name(),
+                         status=radiocfg.aes67_status())
+            self.out(json.dumps(d), 'application/json')
         elif self.path == '/api/spots':
             sp = radiocfg.spots_load()
             c = radiocfg.fresh()
@@ -4105,15 +4220,23 @@ class H(BaseHTTPRequestHandler):
             elif a.startswith(('btadd?', 'btrename?', 'btremove?')):
                 qs = urllib.parse.parse_qs(a.split('?', 1)[1])
                 mac, nm = qs.get('mac', [''])[0], qs.get('name', [''])[0]
-                if not radiocfg.is_airplay(mac):
+                if not radiocfg.is_airplay(mac) and not radiocfg.is_line(mac):
                     mac = mac.upper()
-                msg = (do_airplay_add(mac, nm) if radiocfg.is_airplay(mac) else do_bt_add(mac, nm)) if a.startswith('btadd?') else do_bt_rename(mac, nm) if a.startswith('btrename?') else do_bt_remove(mac)
+                msg = (do_airplay_add(mac, nm) if radiocfg.is_airplay(mac) else do_line_add(mac, nm) if radiocfg.is_line(mac) else do_bt_add(mac, nm)) if a.startswith('btadd?') else do_bt_rename(mac, nm) if a.startswith('btrename?') else do_bt_remove(mac)
             elif a.startswith('plset?'):
                 qs = urllib.parse.parse_qs(a.split('?', 1)[1])
                 msg = do_plset(qs.get('fav', [''])[0], qs.get('st', [''])[0])
             elif a.startswith('playsset?'):
                 qs = urllib.parse.parse_qs(a.split('?', 1)[1])
                 msg = plays_set(qs.get('on', ['1'])[0], qs.get('pct', ['5'])[0])
+            elif a.startswith('outmode?'):
+                qs = urllib.parse.parse_qs(a.split('?', 1)[1])
+                m, rate = qs.get('m', [''])[0], qs.get('rate', [None])[0]
+                if m not in ('aes67', 'airplay') or (rate and rate != 'auto' and (not rate.isdigit() or int(rate) not in radiocfg.AES67_RATES or int(rate) > radiocfg.AES67_MAX)):
+                    msg = 'Unknown output'
+                else:
+                    msg = radiocfg.set_output_mode(m, rate if rate == 'auto' else int(rate) if rate else None)
+                    R['_sp'][0] = 0
             elif a.startswith('haset?'):
                 msg = ha_set(urllib.parse.parse_qs(a.split('?', 1)[1]).get('on', ['1'])[0])
             elif a.startswith('spotdays?'):
@@ -4241,6 +4364,122 @@ def a2_start():
 
 threading.Thread(target=a2_start, daemon=True).start()
 ha_publish()
+
+
+AESW = {'watch': {}, 'lock': threading.Lock()}
+
+
+def aes67_apply(name, rate, frames):
+    """A rate seen on the network: the stream follows at once if what Homewave sends changes."""
+    with AESW['lock']:
+        if radiocfg.output_mode() != 'aes67' or radiocfg.fresh().get('aes67_rate', 'auto') != 'auto':
+            return
+        before = (radiocfg.aes67_rate(), radiocfg.aes67_frames())
+        radiocfg.aes67_event(name, rate, frames)
+        if (radiocfg.aes67_rate(), radiocfg.aes67_frames()) != before:
+            radiocfg.aes67_write()
+            subprocess.run(['systemctl', '--user', 'restart', 'homewave-aes67'], capture_output=True, timeout=60)
+            print('aes67: the network changed to', radiocfg.aes67_rate(), 'Hz (', name, '); the stream follows', flush=True)
+
+
+def rtsp_watch(name, ip, port, path):
+    """One RAVENNA stream, one RTSP connection kept open: the device sends ANNOUNCE with the new description
+    when its stream changes, so Homewave never has to ask again (no load on the device)."""
+    so = None
+    try:
+        so = socket.create_connection((ip, port), 3)
+        so.sendall(f'DESCRIBE rtsp://{ip}:{port}{path} RTSP/1.0\r\nCSeq: 1\r\nAccept: application/sdp\r\n\r\n'.encode())
+        so.settimeout(5)
+        buf = b''
+        while AESW['watch'].get(name) == (ip, port, path) and radiocfg.output_mode() == 'aes67':
+            try:
+                d = so.recv(8192)
+            except socket.timeout:
+                continue
+            if not d:
+                break
+            buf += d
+            while True:
+                i = buf.find(b'\r\n\r\n')
+                if i < 0:
+                    break
+                head = buf[:i].decode(errors='replace')
+                m = re.search(r'Content-Length:\s*(\d+)', head, re.I)
+                n = int(m.group(1)) if m else 0
+                if len(buf) < i + 4 + n:
+                    break
+                body, buf = buf[i + 4:i + 4 + n].decode(errors='replace'), buf[i + 4 + n:]
+                if head.startswith('ANNOUNCE'):
+                    cs = re.search(r'CSeq:\s*(\d+)', head, re.I)
+                    so.sendall(f'RTSP/1.0 200 OK\r\nCSeq: {cs.group(1) if cs else 0}\r\n\r\n'.encode())
+                r = re.search(r'rtpmap:\d+ L\d+/(\d+)', body)
+                if r:
+                    aes67_apply(name, int(r.group(1)), radiocfg._frames(body, int(r.group(1))))
+    except OSError:
+        pass
+    finally:
+        if so:
+            so.close()
+        if AESW['watch'].get(name) == (ip, port, path):
+            AESW['watch'].pop(name, None)
+
+
+def sap_watch():
+    """AES67 streams announced over SAP (Dante and others): only listened to, never asked."""
+    import struct
+    so = None
+    while True:
+        if radiocfg.output_mode() != 'aes67':
+            if so:
+                so.close()
+                so = None
+            time.sleep(5)
+            continue
+        try:
+            if not so:
+                so = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                so.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                so.bind(('', 9875))
+                so.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, struct.pack('4s4s', socket.inet_aton('239.255.255.255'), socket.inet_aton('0.0.0.0')))
+                so.settimeout(5)
+            try:
+                d = so.recv(4096)
+            except socket.timeout:
+                continue
+            t = d[d.find(b'v=0'):].decode(errors='replace')
+            n, m = re.search(r'^s=(.*?)\r?$', t, re.M), re.search(r'rtpmap:\d+ L\d+/(\d+)', t)
+            if n and m:
+                aes67_apply(n.group(1), int(m.group(1)), radiocfg._frames(t, int(m.group(1))))
+        except OSError as e:
+            print('sap_watch:', e, flush=True)
+            so = None
+            time.sleep(30)
+
+
+def aes67_follow():
+    """AES67 with Auto rate: one open connection per RAVENNA stream (the list of streams is read every
+    minute; a stream that could not be reached is tried again after 30 s), plus SAP listening."""
+    eps, listed, tried = {}, 0, {}
+    while True:
+        time.sleep(5)
+        if radiocfg.output_mode() != 'aes67':
+            AESW['watch'].clear()  # the connections close within 5 s
+            eps, listed = {}, 0
+            continue
+        try:
+            if time.time() - listed > 60:
+                eps, listed = radiocfg.ravenna_endpoints(), time.time()
+            for name, ep in eps.items():
+                if name not in AESW['watch'] and time.time() - tried.get(name, 0) > 30:
+                    tried[name] = time.time()
+                    AESW['watch'][name] = ep
+                    threading.Thread(target=rtsp_watch, args=(name, *ep), daemon=True).start()
+        except Exception as e:
+            print('aes67_follow:', e, flush=True)
+
+
+threading.Thread(target=sap_watch, daemon=True).start()
+threading.Thread(target=aes67_follow, daemon=True).start()
 threading.Thread(target=link_watch, daemon=True).start()
 _host, _port = str(radiocfg.C['web'].get('host') or '0.0.0.0').strip(), int(radiocfg.C['web']['port'])
 try:

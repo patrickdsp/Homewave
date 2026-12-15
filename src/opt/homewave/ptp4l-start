@@ -1,0 +1,9 @@
+#!/bin/sh
+# Homewave: starts ptp4l for AES67 mode on the network card in /etc/homewave/ptp.env.
+# Homewave's own ptp4l (built with the packages) follows any master, also one that announces clock
+# class 255 as Merging networks do; the system's ptp4l ignores those. Without it, the system's is used.
+for p in /opt/homewave/ptp/ptp4l /usr/sbin/ptp4l; do
+  [ -x "$p" ] && exec "$p" -f /etc/linuxptp/homewave-ptp4l.conf -i "$IFACE"
+done
+echo "ptp4l not found: install linuxptp" >&2
+exit 1

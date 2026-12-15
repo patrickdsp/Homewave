@@ -5,10 +5,10 @@ SOCK = '/tmp/radio-mpv.sock'
 MAC = subprocess.run(['/opt/homewave/radio-speaker'], capture_output=True, text=True).stdout.strip()
 
 def sink_for(mac):
-    if mac.startswith('airplay:'):
+    if mac.startswith(('airplay:', 'line:')) or mac == 'aes67':
         sys.path.insert(0, '/opt/homewave')
         import radiocfg
-        return radiocfg.airplay_sink(mac[8:])
+        return radiocfg.aes67_sink() if mac == 'aes67' else radiocfg.line_sink(mac[5:]) if mac.startswith('line:') else radiocfg.airplay_sink(mac[8:])
     a, b = mac.replace(':', '_').lower(), mac.lower()
     out = subprocess.run(['pactl', 'list', 'short', 'sinks'], capture_output=True, text=True).stdout
     for line in out.splitlines():

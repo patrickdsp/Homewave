@@ -1,0 +1,15 @@
+[Unit]
+Description=Homewave: AES67 output (PipeWire RTP sender)
+Documentation=https://github.com/patrickdsp/Homewave/wiki/Speakers
+ConditionPathExists=%h/Homewave/aes67.conf
+After=pipewire.service pipewire-pulse.service wireplumber.service
+Wants=pipewire.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/pipewire -c %h/Homewave/aes67.conf
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

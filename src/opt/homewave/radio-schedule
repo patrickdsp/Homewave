@@ -10,7 +10,7 @@ if [ "$s" = off ]; then
 fi
 for _ in 1 2 3 4 5 6; do
   "/opt/homewave/radio-speaker" --up && break
-  case "$SPK" in airplay:*) ;; *) bluetoothctl connect "$SPK" >/dev/null 2>&1 ;; esac
+  case "$SPK" in airplay:*|line:*|aes67|web) ;; *) bluetoothctl connect "$SPK" >/dev/null 2>&1 ;; esac
   sleep 5
 done
 echo "$s" > ~/Homewave/station

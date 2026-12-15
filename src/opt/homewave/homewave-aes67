@@ -1,0 +1,117 @@
+#!/usr/bin/python3
+"""Homewave: the root part of AES67 mode, run through a sudo rule.
+  mode aes67 IFACE   ptp4l on IFACE takes the PTP ports; AirPlay 2's clock (homewave-airptpd) stops
+  mode airplay       ptp4l stops; AirPlay 2's clock starts again
+  status             the PTP clock as ptp4l sees it, as JSON
+  ports              whether the firewall lets AES67 in, as JSON (the installer's note)"""
+import json, os, re, subprocess, sys
+
+ENV = '/etc/homewave/ptp.env'
+PTP, AIRPTP = 'homewave-ptp.service', 'homewave-airptpd.service'
+PORTS = ('319/udp', '320/udp', '9875/udp')   # incoming: PTP event, PTP general, SAP (the stream itself only goes out)
+# every incoming port Homewave uses, for Check ports in Tools (the web player's port is added from the call)
+ALL_PORTS = [('5353', 'udp', 'Finding AirPlay speakers, AES67 streams; Home Assistant (mDNS)'),
+             ('6001-6002', 'udp', 'AirPlay control and timing'),
+             ('319-320', 'udp', 'AirPlay 2 or AES67 clock (PTP)'),
+             ('9875', 'udp', 'AES67 stream announcements (SAP)')]
+A2_PORTS = [('6011-6012', 'udp', 'AirPlay 2 control and timing')]
+
+
+def run(*cmd, timeout=30):
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    return r.returncode, r.stdout + r.stderr
+
+
+def unit_exists(u):
+    return 'not-found' not in run('systemctl', 'show', '-p', 'LoadState', '--value', u)[1]
+
+
+def mode(m, iface=None):
+    if m == 'aes67':
+        if not iface or not re.fullmatch(r'[A-Za-z0-9_.:-]{1,15}', iface) or not os.path.isdir('/sys/class/net/' + iface):
+            sys.exit('unknown network card')
+        os.makedirs('/etc/homewave', exist_ok=True)
+        open(ENV, 'w').write(f'IFACE={iface}\n')
+        if unit_exists(AIRPTP):
+            run('systemctl', 'disable', '--now', AIRPTP)
+        run('systemctl', 'enable', PTP)
+        rc, out = run('systemctl', 'restart', PTP)
+        if rc:
+            sys.exit('ptp4l did not start: ' + out.strip()[:200])
+        print('ptp4l on ' + iface)
+    elif m == 'airplay':
+        # AES67 fully off: ptp4l stopped and not started again at boot or by package updates
+        run('systemctl', 'disable', '--now', PTP)
+        try:
+            os.remove(ENV)
+        except FileNotFoundError:
+            pass
+        if unit_exists(AIRPTP):
+            run('systemctl', 'enable', '--now', AIRPTP)
+        print('AirPlay 2 clock on')
+    else:
+        sys.exit('unknown mode')
+
+
+def status():
+    if run('systemctl', 'is-active', '--quiet', PTP)[0]:
+        print(json.dumps({'state': ''}))
+        return
+    _, out = run('pmc', '-u', '-b', '0', '-d', '0', '-s', '/run/ptp4l',
+                 'GET PORT_DATA_SET', 'GET CURRENT_DATA_SET', 'GET PARENT_DATA_SET', timeout=10)
+    def val(k):
+        m = re.search(r'\b' + k + r'\s+(\S+)', out)
+        return m.group(1) if m else ''
+    try:
+        off = int(float(val('offsetFromMaster')))
+    except ValueError:
+        off = None
+    print(json.dumps({'state': val('portState') or 'STARTING', 'gm': val('grandmasterIdentity'), 'offset': off}))
+
+
+def ufw_active():
+    rc, out = run('ufw', 'status')
+    return rc == 0 and 'Status: active' in out, out
+
+
+def ports(web=None):
+    rows = ([(str(web), 'tcp', 'Web player and Home Assistant')] if web else []) + ALL_PORTS \
+        + (A2_PORTS if os.path.exists('/opt/homewave/airplay2/bin/pw-airplayd') else [])
+    try:
+        active, out = ufw_active()
+    except OSError:
+        active, out = None, ''
+    if not active:
+        print(json.dumps({'firewall': 'none' if active is None else 'off',
+                          'rows': [{'port': p, 'proto': pr, 'what': w, 'open': True} for p, pr, w in rows]}))
+        return
+    def allowed(p):
+        port, proto = p.split('/')
+        for line in out.splitlines():
+            m = re.match(r'^(\S+)\s+(?:\(v6\)\s+)?ALLOW', line)
+            if not m or m.group(1).endswith('/' + ('udp' if proto == 'tcp' else 'tcp')):
+                continue
+            ports = m.group(1).split('/')[0]
+            for part in ports.split(','):
+                lo, _, hi = part.partition(':')
+                if lo.isdigit() and int(lo) <= int(port) <= int(hi or lo):
+                    return True
+        return False
+    closed = [p for p in PORTS if not allowed(p)]
+    def range_open(port, proto):
+        lo, _, hi = port.partition('-')
+        return all(allowed(f'{n}/{proto}') for n in range(int(lo), int(hi or lo) + 1))
+    print(json.dumps({'firewall': 'ufw', 'closed': closed,
+                      'rows': [{'port': p, 'proto': pr, 'what': w, 'open': range_open(p, pr)} for p, pr, w in rows]}))
+
+
+if __name__ == '__main__':
+    a = sys.argv[1:]
+    if a[:1] == ['mode'] and len(a) in (2, 3):
+        mode(a[1], a[2] if len(a) == 3 else None)
+    elif a == ['status']:
+        status()
+    elif a[:1] == ['ports'] and len(a) <= 2 and all(x.isdigit() for x in a[1:]):
+        ports(int(a[1]) if len(a) == 2 else None)
+    else:
+        sys.exit(__doc__)

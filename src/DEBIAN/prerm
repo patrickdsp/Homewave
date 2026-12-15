@@ -7,8 +7,8 @@ if [ "$1" = remove ]; then
   for u in $(loginctl list-users --no-legend 2>/dev/null | awk '{print $2}'); do
     systemctl --user -M "$u@" disable --now homewave homewave-gui homewave-web homewave-bt-watch \
       homewave-bt-reconnect homewave-refresh.timer homewave-schedule.timer homewave-airplay2 \
-      homewave-airplay2-engine >/dev/null 2>&1 || true
+      homewave-airplay2-engine homewave-aes67 >/dev/null 2>&1 || true
   done
-  systemctl disable --now homewave-airptpd.service >/dev/null 2>&1 || true
+  systemctl disable --now homewave-airptpd.service homewave-ptp.service >/dev/null 2>&1 || true
 fi
 exit 0

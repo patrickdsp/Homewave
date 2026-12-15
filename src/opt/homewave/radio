@@ -113,7 +113,8 @@ def _do_speaker():
     except (OSError, ValueError):
         return "No speakers configured"
     _gm = radiocfg.group_members() | radiocfg.empty_groups()
-    ns = [k for k, v in sp.items() if v not in _gm]  # group members play through their group; empty groups can't play
+    # group members play through their group; empty groups can't play; the output switched off (AirPlay or AES67) is left out
+    ns = [k for k, v in sp.items() if v not in _gm and not radiocfg.other_mode(v)]
     if not ns:
         return "No speakers configured"
     cur = sname()
@@ -126,6 +127,10 @@ def _do_speaker():
         why = radiocfg.airplay_refusal(radiocfg.airplay_probe(sp[nxt][8:]))
         if why:
             return nxt + " " + why
+    if radiocfg.is_aes67(sp[nxt]) and not radiocfg.aes67_sink():
+        return nxt + ": the AES67 output is not running"
+    if radiocfg.is_line(sp[nxt]) and not radiocfg.line_sink(sp[nxt][5:]):
+        return nxt + ": not found on the server"
     # no restart: a running radio follows the new speaker by itself; 'start' only starts a stopped one
     if cur in sp:
         radiocfg.airplay_leave(sp[cur])
@@ -137,7 +142,7 @@ def _do_speaker():
         pass
     open(CFG + '/speaker', 'w').write(nxt)
     _sp[0] = 0
-    if sp[nxt] == 'web' or radiocfg.is_airplay(sp[nxt]):
+    if sp[nxt] == 'web' or radiocfg.not_bt(sp[nxt]):
         subprocess.run(['systemctl', '--user', 'start', 'homewave'])
         return "Speaker: " + nxt
     ok = radiocfg.bt_connect(sp[nxt])
@@ -155,6 +160,10 @@ def sink_name():
         return 'radio_web' if '\tradio_web\t' in out else None
     if radiocfg.is_airplay(m):
         return radiocfg.airplay_sink(m[8:])
+    if radiocfg.is_aes67(m):
+        return radiocfg.aes67_sink()
+    if radiocfg.is_line(m):
+        return radiocfg.line_sink(m[5:])
     for line in out.splitlines():
         parts = line.split('\t')
         n = parts[1] if len(parts) > 1 else ''
@@ -186,6 +195,10 @@ def do_connect():
             return sname() + ': not found on the network'
         why = radiocfg.airplay_refusal(radiocfg.airplay_probe(mac()[8:]))
         return sname() + (': ' + why if why else ': on')
+    if radiocfg.is_aes67(mac()):
+        return sname() + (': on' if radiocfg.aes67_sink() else ': the AES67 output is not running')
+    if radiocfg.is_line(mac()):
+        return sname() + (': on' if radiocfg.speaker_up(mac()) else ': not found on the server')
     return bt('connect')
 
 def do_disconnect():
@@ -195,7 +208,7 @@ def do_disconnect():
     if not os.path.exists(CFG + '/listen'):
         subprocess.run(['systemctl', '--user', 'stop', 'homewave'])
     radiocfg.airplay_leave(mac())
-    if radiocfg.is_airplay(mac()):
+    if radiocfg.not_bt(mac()):
         return sname() + ': off'
     return bt('disconnect')
 
@@ -229,6 +242,10 @@ def speaker():
     if time.time() - _sp[0] > 5 and radiocfg.is_airplay(mac()):
         why = radiocfg.airplay_refusal((radiocfg.airplay_checked(mac()[8:]) or {}).get('status'))
         _sp[1], _sp[0] = sname() + ': ' + (why or ('connected' if radiocfg.speaker_up(mac()) else 'not connected')) + ('   AirPlay 2' if radiocfg.is_a2(mac()[8:]) else '   AirPlay'), time.time()
+    if time.time() - _sp[0] > 5 and radiocfg.is_aes67(mac()):
+        _sp[1], _sp[0] = sname() + ': ' + ('connected' if radiocfg.aes67_sink() else 'not connected') + '   AES67 ' + f"{radiocfg.aes67_rate() / 1000:g} kHz", time.time()
+    if time.time() - _sp[0] > 5 and radiocfg.is_line(mac()):
+        _sp[1], _sp[0] = sname() + ': ' + ('connected' if radiocfg.speaker_up(mac()) else 'not found') + '   Line out', time.time()
     if time.time() - _sp[0] > 5:
         try:
             r = subprocess.run(['bluetoothctl', 'info', mac()], capture_output=True, text=True, timeout=3)
@@ -900,7 +917,7 @@ def build(width, running, rows, status_auto):
     # as on the web page: one button per speaker picks it (disconnecting is in the speaker list), Radio is on/off
     try:
         _gm = radiocfg.group_members() | radiocfg.empty_groups()
-        spk = [k for k, v in json.load(open(CFG + '/speakers.json')).items() if v not in _gm]
+        spk = [k for k, v in json.load(open(CFG + '/speakers.json')).items() if v not in _gm and not radiocfg.other_mode(v)]
     except (OSError, ValueError):
         spk = []
     cur_spk = sname()
@@ -1008,7 +1025,7 @@ def act(a):
         # C: the next speaker, through the web page's service like the speaker buttons
         try:
             _gm = radiocfg.group_members() | radiocfg.empty_groups()
-            ns = [k for k, v in json.load(open(CFG + '/speakers.json')).items() if v not in _gm]
+            ns = [k for k, v in json.load(open(CFG + '/speakers.json')).items() if v not in _gm and not radiocfg.other_mode(v)]
         except (OSError, ValueError):
             ns = []
         if len(ns) < 2:

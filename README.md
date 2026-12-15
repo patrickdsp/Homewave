@@ -1,6 +1,6 @@
-# Homewave for Plex 1.3.13
+# Homewave for Plex 1.4.0
 
-**[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Website](https://patrickdsp.github.io/Homewave/)** · **[Home-Assistant HACS](https://github.com/patrickdsp/homewave-ha)**
+**[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Website](https://patrickdsp.github.io/Homewave/)** · **[Home Assistant](https://github.com/patrickdsp/homewave-ha)**
 
 Homewave turns your Plex server into a radio for the whole house. Turn on a Bluetooth or AirPlay speaker and
 the music starts: stations built from your own genres, styles and decades, with no app to open and no Play
@@ -53,6 +53,9 @@ button. Anyone at home can change the station from a phone or computer.
 - A Bluetooth speaker the server lost its pairing with shows **Pair** in the speaker list.
 - Drag the handles in the speaker list to set the order of the speaker buttons.
 - Groups: drag AirPlay 2 speakers into a group and they play in sync, as one speaker.
+- AES67: one 2-channel stream to AES67 and RAVENNA gear, at 44.1 to 192 kHz. It follows your network's rate
+  and PTP clock by itself, and never becomes the clock master. See [AES67](#aes67).
+- Line out: the server's own audio outputs (line out, HDMI, a USB interface) as speakers.
 
 ### Steady sound
 - Real-time priority, so a busy Plex scan does not break up the music.
@@ -97,8 +100,12 @@ button. Anyone at home can change the station from a phone or computer.
 - AirPlay 2 comes with the packages for Ubuntu 26.04 and Debian 13. It is tested with a Mac's AirPlay Receiver;
   other AirPlay 2 speakers are expected to work.
 - AirPlay speakers on another network (VLAN) need mDNS forwarded by your router.
+- AirPlay 2 and AES67 both use the PTP ports, so one of them runs at a time. AirPlay is the default; switch in
+  **Tools**. AES67 is tested on a RAVENNA network; other AES67 gear is expected to work.
 
 ## Changelog
+- **1.4.0** (2026-12-15): AES67 output for AES67 and RAVENNA gear, 44.1 to 192 kHz, following the network's rate
+  and clock. The server's own line out as a speaker. Check ports in Tools.
 - **1.3.11 to 1.3.13** (2026-12-15): Groups of AirPlay 2 speakers that play in sync; drag speakers to order
   them or into a group. Moods, and year and rating rules like Plex's, for stations and decades. Plays count in
   Plex. Home Assistant finds Homewave by itself. Terminal keys match the buttons.
@@ -164,20 +171,24 @@ Incoming ports on the radio server:
 | port | used for |
 |---|---|
 | 7682/tcp | web player page (can be changed in setup) |
-| 5353/udp | finding AirPlay speakers (mDNS) |
+| 5353/udp | finding AirPlay speakers, AES67 (RAVENNA) streams and Home Assistant (mDNS) |
 | 6001-6002/udp | AirPlay control and timing, sent back by the speaker |
-| 319-320/udp | AirPlay 2 clock (PTP), in the packages with AirPlay 2 |
+| 319-320/udp | AirPlay 2 or AES67 clock (PTP) |
 | 6011-6012/udp | AirPlay 2 control and timing, sent back by speakers that use NTP timing (a Mac) |
+| 9875/udp | AES67: other streams' announcements (SAP), for the Auto rate |
+
+The AES67 stream itself only goes out (multicast, UDP 5004), so it needs no open port.
 
 Bluetooth needs no network ports. PipeWire uses ports 6001 and 6002 first, and moves up one port only if one is
 already in use.
 
-If UFW is enabled, setup works out your local network from the server's address and prints the commands to open
-the ports for it. They look like this, with `<local-network>` replaced by your own network:
+If UFW is enabled, setup offers to open them for your local network; `homewave-setup ports` does it again at any
+time, and **Tools > Check ports** shows which are open. By hand, with `<local-network>` replaced by your own
+network:
 
 ```bash
 sudo ufw allow from <local-network> to any port 7682 proto tcp
-sudo ufw allow from <local-network> to any port 5353,6001:6002,319,320,6011,6012 proto udp
+sudo ufw allow from <local-network> to any port 5353,6001:6002,319,320,9875,6011,6012 proto udp
 ```
 
 ### AirPlay 2 speakers
@@ -200,6 +211,29 @@ The settings, including saved speaker passwords, are in `~/Homewave/airplay2.con
 
 ```bash
 systemctl --user status homewave-airplay2 homewave-airplay2-engine
+```
+
+### AES67
+For AES67 and RAVENNA gear (Dante gear with AES67 turned on too). In **Tools**, set **Output for network
+speakers** to **AES67**. AirPlay is switched off completely, and **AES67** is added to the speakers. Switching
+back to AirPlay unloads AES67 the same way.
+
+- **The stream:** 2 channels (Left and Right), 24-bit, multicast, announced on the network (SAP) as
+  "Homewave on" and the server's name. Subscribe to it on your receiver or in your network manager.
+- **Rate:** **Auto** follows the rest of the network. When another stream changes rate, Homewave follows at once,
+  so it never holds the network back. A fixed rate from 44.1 to 192 kHz can be picked in **Tools** instead. At
+  176.4 and 192 kHz, songs above 48 kHz are converted down to 48 kHz first (a PipeWire limit).
+- **Clock:** follows your network's PTP master (domain 0) and never becomes the master. **Tools** shows whether
+  it is following. The packages for Ubuntu 26.04 and Debian 13 include a ptp4l that also follows masters that
+  announce the lowest rank (class 255), as some RAVENNA gear does; the `_all` package uses the system's ptp4l,
+  which ignores those masters.
+- **Network card:** the one multicast goes out of. To pick another, add `"aes67_iface": "<card>"` to
+  `config.json`.
+
+To check on it:
+
+```bash
+systemctl --user status homewave-aes67; systemctl status homewave-ptp
 ```
 
 ### Updating
@@ -238,7 +272,7 @@ If you install the program again, it can use the existing settings.
 | command | what it does |
 |---|---|
 | `homewave` | show the radio in the current terminal, for example over SSH |
-| `homewave-setup` | run setup again, or one part of it: `libraries`, `stations`, `speakers` or `network` |
+| `homewave-setup` | run setup again, or one part of it: `libraries`, `stations`, `speakers`, `network` or `ports` |
 | `homewave-setup signin` | sign in to Plex again (shows the QR code) |
 | `homewave-recache` | rebuild years, stations and all station track lists |
 | `homewave-stations` | list the stations |
@@ -287,9 +321,11 @@ rules. Unrated tracks match no rating rule.
 | `~/Homewave/stations.json` | station definitions |
 | `~/Homewave/station-opts.json` | each station's libraries, order and resume |
 | `~/Homewave/spots.json` | saved spots in albums, for In order stations with Resume on |
-| `~/Homewave/speakers.json` | Bluetooth speaker settings |
+| `~/Homewave/speakers.json` | the speakers, in the order of the speaker buttons |
 | `~/Homewave/token` | Plex sign-in token: keep this file private |
 | `~/Homewave/airplay2.conf` | AirPlay 2 settings, including saved speaker passwords: keep it private |
+| `~/Homewave/aes67.conf` | the AES67 stream, written by Homewave while AES67 is on |
+| `/etc/linuxptp/homewave-ptp4l.conf` | the AES67 clock (PTP), follower only |
 | `~/Homewave/README.md` | this guide, copied here by setup and updates |
 | `~/Homewave/...` | generated track lists, years, playback positions and the web page certificate |
 
@@ -324,9 +360,11 @@ On GitHub, publishing a release builds all packages and attaches them to the rel
 - `src/etc/pipewire/`, `src/etc/wireplumber/` - audio and Bluetooth settings
 - `src/usr/bin/` - the commands (links to the program)
 - `src/opt/homewave/airplay2/` - Homewave's changes to pw-airplay and the default AirPlay 2 settings
+- `src/opt/homewave/ptp/` - Homewave's change to linuxptp's ptp4l, for AES67
+- `src/etc/linuxptp/` - the AES67 clock settings
 - `packaging/build-airplay2.sh` - builds a package with AirPlay 2 for one system
-- `vendor/` - the source of pw-airplay and OwnTone that the AirPlay 2 programs are built from, so builds do not
-  depend on those projects being online
+- `vendor/` - the source of pw-airplay, OwnTone and linuxptp that the AirPlay 2 and AES67 programs are built
+  from, so builds do not depend on those projects being online
 - `.github/workflows/release.yml` - builds all packages and attaches them when a release is published
 - `src/DEBIAN/` - package information and the install and remove scripts
 - `docs/images/` - the screenshots in this guide
@@ -335,7 +373,8 @@ On GitHub, publishing a release builds all packages and attaches them to the rel
 [`LICENSE`](LICENSE) - GNU General Public License v3.
 
 The packages with AirPlay 2 include pw-airplay and OwnTone (in `/opt/homewave/airplay2`), both under the GNU
-General Public License v2 or later; their licences are included there, and their source is in `vendor/`.
+General Public License v2 or later; their licences are included there, and their source is in `vendor/`. They also include ptp4l from linuxptp (in
+`/opt/homewave/ptp`), under the GNU General Public License v2 or later, with its licence and source likewise.
 
 Homewave works with Plex. Plex is a trademark of Plex, Inc. This program is not made by or affiliated with
 Plex, Inc.

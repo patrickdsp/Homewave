@@ -1,0 +1,16 @@
+[Unit]
+Description=Homewave: PTP clock for AES67 (ptp4l)
+Documentation=https://github.com/patrickdsp/Homewave/wiki/Speakers
+ConditionPathExists=/etc/homewave/ptp.env
+Conflicts=homewave-airptpd.service
+Wants=network-online.target
+After=network.target network-online.target homewave-airptpd.service
+
+[Service]
+EnvironmentFile=/etc/homewave/ptp.env
+ExecStart=/opt/homewave/ptp4l-start
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
