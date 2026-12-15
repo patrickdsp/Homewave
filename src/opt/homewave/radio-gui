@@ -3918,6 +3918,7 @@ function libExtra(inp,box,mode){const q=$(inp).value.toLowerCase().trim();if(q.l
    box.appendChild(e);});});}
 refresh();setInterval(refresh,1000);
 setInterval(()=>{const dt=document.querySelector('details[data-k="spk"]');if(dt&&dt.open&&!document.hidden)loadBt();},3000);
+setInterval(()=>{const dt=document.querySelector('details[data-k="tls"]');if(dt&&dt.open&&!document.hidden&&!$('aesrow').classList.contains('hid'))loadOut();},5000);
 /* out switch */$("osw").addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.o==='here'){if(!want)toggleL();}else if(want){toggleL();}else if(window._lis){act('listenoff');}});
 /* spk toggle */$("spsw").addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(want){want=false;stopL();updL();}act('spk/'+encodeURIComponent(b.dataset.n));});
 </script></body></html>'''
