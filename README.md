@@ -1,4 +1,4 @@
-# Homewave for Plex 1.3.12
+# Homewave for Plex 1.3.13
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Website](https://patrickdsp.github.io/Homewave/)**
 
@@ -65,6 +65,12 @@ button. Anyone at home can change the station from a phone or computer.
   bottom.
 - `homewave-report` gathers what is needed when asking for help, with passwords left out.
 
+### Home Assistant
+- Homewave as a media player in Home Assistant, with the [Homewave integration](https://github.com/patrickdsp/homewave-ha):
+  what plays, the controls, volume, stations, the speaker or group, night mode and the More like this buttons.
+- Home Assistant finds Homewave on the network by itself. Turn that off in **Tools**.
+- Through Home Assistant's HomeKit Bridge it can show in Apple Home too.
+
 <table>
   <tr>
     <td><img src="docs/images/player-full.png" alt="The full player with Track details, speakers and System details"></td>
@@ -93,15 +99,12 @@ button. Anyone at home can change the station from a phone or computer.
 - AirPlay speakers on another network (VLAN) need mDNS forwarded by your router.
 
 ## Changelog
-- **1.3.12** (2026-12-15): Groups of AirPlay 2 speakers that play in sync. Drag speakers to reorder them or
-  move them into a group. Play counting and forgetting resume spots turn on or off in Tools. Terminal keys match
-  the buttons, listed at the bottom.
-- **1.3.11** (2026-12-15): moods, and year and rating rules like Plex's, for stations and decades. Plays count
-  in Plex. Moods come from the track, its album or its artist.
+- **1.3.11 to 1.3.13** (2026-12-15): Groups of AirPlay 2 speakers that play in sync; drag speakers to order
+  them or into a group. Moods, and year and rating rules like Plex's, for stations and decades. Plays count in
+  Plex. Home Assistant finds Homewave by itself. Terminal keys match the buttons.
 - **1.3.8 to 1.3.10** (2026-12-12): Lock screen controls on iPhone and iPad: Next, Back, Play, Pause and scrubbing,
   with the stream still lossless. Bluetooth pairings are saved on every server, and a speaker that lost its pairing
-  gets a **Pair** button. Arrows set the order of the speaker buttons, and the speaker list keeps up with
-  connections.
+  gets a **Pair** button. The speaker list keeps up with connections.
 - **1.3.0 to 1.3.7** (2026-12-11): Stations pick their libraries, play shuffled or in order, and resume in every
   album you started. Separate libraries became stations. Tap Playlist to see what's coming up and jump to any song.
 - **1.2.33 to 1.2.35** (2026-12-10): The browser terminal page is removed; the `homewave` command stays.

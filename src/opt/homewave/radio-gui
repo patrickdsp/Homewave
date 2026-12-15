@@ -1767,6 +1767,35 @@ def plays_set(on, pct):
     return ('Plays count in Plex after ' + str(p) + '%') if on == '1' else 'Plays are not counted in Plex'
 
 
+HA_PUB = [None]
+
+
+def ha_publish():
+    """Announce the web player on the network (mDNS), so Home Assistant finds Homewave by itself. Off in Tools."""
+    p = HA_PUB[0]
+    if p and p.poll() is None:
+        p.terminate()
+    HA_PUB[0] = None
+    if radiocfg.fresh().get('ha_announce', True) is False or not shutil.which('avahi-publish'):
+        return
+    name = 'Homewave on ' + socket.gethostname().split('.')[0]
+    try:
+        HA_PUB[0] = subprocess.Popen(['avahi-publish', '-s', name, '_homewave._tcp', str(radiocfg.C['web']['port']), 'path=/api/'],
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError as e:
+        print('home assistant announce:', e, flush=True)
+
+
+def ha_set(on):
+    """Tools: let Home Assistant find Homewave on the network, or not."""
+    c = radiocfg.load()
+    c['ha_announce'] = on == '1'
+    radiocfg.save(c)
+    radiocfg.fresh()
+    ha_publish()
+    return 'Home Assistant can find Homewave' if on == '1' else 'Homewave is no longer announced to Home Assistant'
+
+
 def spot_days(on, v):
     """Tools: forget saved spots in albums on or off, and after how many days."""
     try:
@@ -2929,6 +2958,7 @@ html{--tc:#171518;--tc2:#171518;transition:--tc 2s ease,--tc2 2s ease;background
 .tlr .stseg button{height:30px;padding:0 10px;margin:0;border:0;background:none;box-shadow:none;color:#6f6c76}
 .tlr .stseg button.on{background:rgba(255,255,255,.09);color:var(--key)}
 .tlr .stseg{margin-right:4px}
+.tlr .hau{font-size:13px;user-select:all}
 .tlg button:disabled,#btsc:disabled{opacity:.5;cursor:default}
 #jobo{margin-top:8px;border-radius:10px;background:rgba(0,0,0,.25);padding:8px 10px}
 #jobo.hid{display:none}
@@ -3123,6 +3153,7 @@ html{--tc:#171518;--tc2:#171518;transition:--tc 2s ease,--tc2 2s ease;background
 <details data-k="tls"><summary><span class="an">Tools</span><span class="as" id="sum-tls"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab" id="tlp">
 <div class="tlg"><button type="button" data-a="restartradio" title="Stop and start the radio, keeping your place">Restart radio</button><button type="button" data-a="restartweb" title="Restart this web page's server">Restart web page</button><button type="button" data-a="updatestations" title="Read genres and styles from Plex and update the stations you have not edited">Update stations</button><button type="button" data-a="rebuildcaches" title="Read years, update stations and rebuild every station's track list (also runs daily at 05:00)">Rebuild caches</button></div>
 <div class="tlr"><div class="stseg" id="plon"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></div><span class="tlk">Count as played after</span><input type="text" id="plpc" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="Percent of a song"><span>%</span></div> <div class="tlr"><div class="stseg" id="rson"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></div><span class="tlk">Forget resume spots after</span><input type="text" id="rsd" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="Days"><span>days</span></div>
+<div class="tlr"><div class="stseg" id="haon"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></div><span class="tlk">Home Assistant finds Homewave at</span><span class="mac hau" id="haurl"></span></div>
 <div id="jobo" class="hid"><div class="jr"><span id="jobh"></span><button type="button" id="jobt">Details</button></div><pre id="jobl" class="hid"></pre></div></div></details>
 <div class="ver"><a href="https://patrickdsp.github.io/Homewave/" target="_blank" rel="noopener">@@VERSION@@</a></div>
 </div>
@@ -3646,7 +3677,7 @@ function loadSums(){loadSched();loadNight();loadBt();loadPl();loadSpots();pollJo
 async function loadSpots(){let d;try{d=await (await fetch('/api/spots')).json();}catch(e){return;}
  if(document.activeElement!==$('rsd'))$('rsd').value=d.days;
  if(document.activeElement!==$('plpc'))$('plpc').value=d.pct;
- segSet('plon',d.plays);segSet('rson',d.forget);}
+ segSet('plon',d.plays);segSet('rson',d.forget);segSet('haon',d.ha);$('haurl').textContent=location.hostname+'  port '+(location.port||(location.protocol==='https:'?'443':'80'));}
 /* Off / On in Tools, like the station editor's */
 const segSet=(id,on)=>[...$(id).children].forEach(b=>b.classList.toggle('on',(b.dataset.v==='1')===!!on));
 const segOn=id=>!!$(id).querySelector('button.on[data-v="1"]');
@@ -3655,6 +3686,7 @@ $('plpc').addEventListener('input',()=>$('plpc').classList.remove('bad'));
 const plSaveT=async()=>{const v=$('plpc').value.trim();if(!/^\d+$/.test(v)||+v<1||+v>100){$('plpc').classList.add('bad');return;}await act('playsset?on='+(segOn('plon')?1:0)+'&pct='+v);loadSpots();};
 const rsSaveT=async()=>{const v=$('rsd').value.trim();if(!/^\d+$/.test(v)||+v<1||+v>3650){$('rsd').classList.add('bad');return;}await act('spotdays?on='+(segOn('rson')?1:0)+'&d='+v);loadSpots();};
 [['plpc',plSaveT],['rsd',rsSaveT]].forEach(([id,f])=>{$(id).addEventListener('change',f);$(id).addEventListener('keydown',e=>{if(e.key==='Enter')e.target.blur();});$(id).addEventListener('input',e=>e.target.classList.remove('bad'));});
+$('haon').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;segSet('haon',b.dataset.v==='1');await act('haset?on='+b.dataset.v);loadSpots();});
 [['plon',plSaveT],['rson',rsSaveT]].forEach(([id,f])=>$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;segSet(id,b.dataset.v==='1');f();}));
 /* playlists */
 async function loadPl(){let d;try{d=await (await fetch('/api/playlists')).json();}catch(e){return;}
@@ -3921,7 +3953,8 @@ class H(BaseHTTPRequestHandler):
             c = radiocfg.fresh()
             self.out(json.dumps({'days': c.get('spot_days', 60), 'forget': c.get('spot_forget', True) is not False,
                                  'count': len([k for k in sp if k != '_last']),
-                                 'plays': c.get('plex_plays', True) is not False, 'pct': c.get('plex_plays_pct', 5)}), 'application/json')
+                                 'plays': c.get('plex_plays', True) is not False, 'pct': c.get('plex_plays_pct', 5),
+                                 'ha': c.get('ha_announce', True) is not False}), 'application/json')
         elif self.path == '/api/night':
             self.out(json.dumps(night_get()), 'application/json')
         elif self.path == '/api/schedule':
@@ -4081,6 +4114,8 @@ class H(BaseHTTPRequestHandler):
             elif a.startswith('playsset?'):
                 qs = urllib.parse.parse_qs(a.split('?', 1)[1])
                 msg = plays_set(qs.get('on', ['1'])[0], qs.get('pct', ['5'])[0])
+            elif a.startswith('haset?'):
+                msg = ha_set(urllib.parse.parse_qs(a.split('?', 1)[1]).get('on', ['1'])[0])
             elif a.startswith('spotdays?'):
                 qs = urllib.parse.parse_qs(a.split('?', 1)[1])
                 msg = spot_days(qs.get('on', ['1'])[0], qs.get('d', [''])[0])
@@ -4097,6 +4132,10 @@ class H(BaseHTTPRequestHandler):
             elif a.startswith('listenon?') or a.startswith('listenoff?'):
                 lid = urllib.parse.parse_qs(a.split('?', 1)[1]).get('id', [''])[0] or None
                 msg = listen_on(lid) if a.startswith('listenon?') else listen_off(lid)
+            elif re.fullmatch(r'volset/\d+', a):
+                # an exact volume (Home Assistant's slider); the radio module only steps it
+                cur = re.search(r'(\d+)%', R['volume'](0) or '')
+                msg = R['volume'](min(100, int(a.split('/')[1])) - int(cur.group(1))) if cur else 'Volume unavailable'
             elif re.fullmatch(r'rate/\d+', a):
                 msg = R['do_rate'](int(a.split('/')[1]))
             elif a in ACTIONS:
@@ -4201,6 +4240,7 @@ def a2_start():
 
 
 threading.Thread(target=a2_start, daemon=True).start()
+ha_publish()
 threading.Thread(target=link_watch, daemon=True).start()
 _host, _port = str(radiocfg.C['web'].get('host') or '0.0.0.0').strip(), int(radiocfg.C['web']['port'])
 try:
