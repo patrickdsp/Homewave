@@ -112,7 +112,10 @@ def _do_speaker():
         sp = json.load(open(CFG + '/speakers.json'))
     except (OSError, ValueError):
         return "No speakers configured"
-    ns = list(sp)
+    _gm = radiocfg.group_members() | radiocfg.empty_groups()
+    ns = [k for k, v in sp.items() if v not in _gm]  # group members play through their group; empty groups can't play
+    if not ns:
+        return "No speakers configured"
     cur = sname()
     nxt = ns[(ns.index(cur) + 1) % len(ns)] if cur in ns else ns[0]
     if nxt == cur:
@@ -565,9 +568,6 @@ def arrow(key):
         return k[:1] == b'\x1b' and k[2:] == key
     seek_hold(key == b'C', again)
 
-def letter(c):
-    seek_hold(c == b'd', lambda: readkey().lower() == c)
-
 LABELS = {'Artist:', 'Title:', 'Album:', 'Album by:', 'Track:', 'Year:', 'Genre:', 'Rating:', 'Label:', 'Comment:', 'Position:', 'Left:', 'Previous:', 'Next up:', 'Playlist:', 'Station:', 'Speaker:', 'Format:', 'Gain:', 'File:'}
 
 def plabel():
@@ -600,19 +600,33 @@ TOOLS = [
     ('Update stations', ['radio-stations']),
     ('Rebuild caches (also runs daily at 05:00)', ['radio-years', 'radio-stations', 'radio-refresh']),
     ('Full setup (Plex sign-in, libraries, stations, speakers, web page)', ['radio-setup']),
+    ('Count as played', 'plays'),
+    ('Forget resume spots', 'spots'),
 ]
+
+
+def _switch(what):
+    """The two on/off tools: (label with the current setting, web action that turns it the other way)."""
+    c = radiocfg.fresh()
+    if what == 'plays':
+        on, n = c.get('plex_plays', True) is not False, int(c.get('plex_plays_pct', 5))
+        return f"Count as played after {n} %: {'On' if on else 'Off'}", f"playsset?on={0 if on else 1}&pct={n}"
+    on, n = c.get('spot_forget', True) is not False, int(c.get('spot_days', 60))
+    return f"Forget resume spots after {n} days: {'On' if on else 'Off'}", f"spotdays?on={0 if on else 1}&d={n}"
 
 
 def tools_menu():
     """System details for the terminal screen: the setup sections and the tools, as on the web page."""
     sys.stdout.write("\033[H\033[2J\n  \033[1mSystem details\033[0m\n\n")
-    for i, (label, _) in enumerate(TOOLS, 1):
+    for i, (label, what) in enumerate(TOOLS, 1):
+        if what in ('plays', 'spots'):
+            label = _switch(what)[0]
         sys.stdout.write(f"   \033[38;2;85;128;168m{i}\033[0m  {label}\n")
     try:
         ver = subprocess.run(['dpkg-query', '-W', '-f=${Version}', 'homewave'], capture_output=True, text=True, timeout=5).stdout.strip()
     except (OSError, subprocess.TimeoutExpired):
         ver = ''
-    sys.stdout.write("\n  \033[2mPlex playlists are set on the web page.\033[0m"
+    sys.stdout.write("\n  \033[2mPlex playlists and the numbers above are set on the web page.\033[0m"
                      "\n  Press a number or click an item. Any other key or click goes back.\n"
                      "\n")
     tag = f"Homewave{' v' + ver if ver else ''} by Patrick DSP"
@@ -629,6 +643,8 @@ def tools_menu():
     if not 1 <= n <= len(TOOLS):
         return ''
     label, what = TOOLS[n - 1]
+    if what in ('plays', 'spots'):
+        return web(_switch(what)[1])
     if isinstance(what, str):
         return web(what)
     # run it here, in the normal terminal mode, so its questions and output show
@@ -700,7 +716,7 @@ if len(sys.argv) > 1:
 # ---- terminal screen: laid out like the web player, every button and row clickable ----
 
 SGR = {'': '', 'b': '\033[1m', 'dim': '\033[2m', 'lab': '\033[38;2;85;128;168m', 'key': '\033[1;36m',
-       'on': '\033[1;32m', 'bad': '\033[31m', 'yel': '\033[33m', 'head': '\033[1;38;2;85;128;168m'}
+       'on': '\033[1;32m', 'bad': '\033[31m', 'yel': '\033[33m', 'grey': '\033[38;2;150;148;158m', 'head': '\033[1;38;2;85;128;168m'}
 INFO_W = 14            # width of the row names ("Album artist" plus a gap)
 ST = {}                # flags from the web page's /api/state (shuffle, repeat, favourite)
 
@@ -883,7 +899,8 @@ def build(width, running, rows, status_auto):
         s.add([('    ' + rows['Data'], 'dim')])
     # as on the web page: one button per speaker picks it (disconnecting is in the speaker list), Radio is on/off
     try:
-        spk = list(json.load(open(CFG + '/speakers.json')))
+        _gm = radiocfg.group_members() | radiocfg.empty_groups()
+        spk = [k for k, v in json.load(open(CFG + '/speakers.json')).items() if v not in _gm]
     except (OSError, ValueError):
         spk = []
     cur_spk = sname()
@@ -908,20 +925,29 @@ def build(width, running, rows, status_auto):
     return s
 
 
-HELP = ['P pause', 'A/D back/next (hold to seek)', 'W/S volume', 'F favourite', '+/- rating (half stars)', 'Z shuffle', 'T repeat',
-        'M/N/O similar songs/albums/same genre', 'L lyrics', 'H night', 'R radio', 'C next speaker',
-        'E system details', 'number: station', 'wheel or Page Up/Down: scroll', 'X exit']
+HELP = [('Space', 'play/pause'), ('\u2190/\u2192', 'back/next (hold to seek)'), ('\u2191/\u2193 +/-', 'volume'), (',/.', 'rating (half stars)'),
+        ('S', 'shuffle'), ('R', 'repeat'), ('F', 'favourite'), ('M', 'similar songs'), ('B', 'similar albums'), ('G', 'same genre'),
+        ('L', 'lyrics'), ('N', 'night'), ('O', 'radio on/off'), ('C', 'next speaker'), ('I', 'system details'), ('1-99', 'station'),
+        ('Wheel PgUp/PgDn', 'scroll'), ('X', 'exit')]
+# the shortcut letter of each button
+BKEYS = {'pause': 'p', 'shuffle': 's', 'repeat': 'r', 'fav': 'f', 'trackradio': 'm', 'albumradio': 'b', 'randomalbums': 'g',
+         'lyrics': 'l', 'night': 'n', 'radio': 'o', 'tools': 'i'}
 
 
 def help_lines(width):
-    """The key list, wrapped between items so none is cut."""
-    lines, cur = [], 'Keys: '
-    for item in HELP:
-        add = item if cur.endswith(': ') else ' \u00b7 ' + item
-        if len(cur) + len(add) > width - 2 and not cur.endswith(': '):
+    """The key list as painted lines, keys in blue and descriptions in grey, wrapped between items so none is cut."""
+    lines, cur, n = [], [('  ', '')], 2
+    for key, desc in HELP:
+        sep = [] if n == 2 else [('  \u00b7  ', 'dim')]
+        add = sep + [(key, 'head'), (' ' + desc, 'grey')]
+        w = sum(len(t) for t, _ in add)
+        if n + w > width and n > 2:
             lines.append(cur)
-            cur, add = '      ', item
+            cur, n = [('  ', '')], 2
+            add = add[len(sep):]
+            w = sum(len(t) for t, _ in add)
         cur += add
+        n += w
     return lines + [cur]
 
 WEBACTS = {'shuffle', 'repeat', 'trackradio', 'albumradio', 'randomalbums', 'night', 'reshuffle', 'back10', 'fwd10'}
@@ -981,7 +1007,8 @@ def act(a):
     elif a == 'speaker':
         # C: the next speaker, through the web page's service like the speaker buttons
         try:
-            ns = list(json.load(open(CFG + '/speakers.json')))
+            _gm = radiocfg.group_members() | radiocfg.empty_groups()
+            ns = [k for k, v in json.load(open(CFG + '/speakers.json')).items() if v not in _gm]
         except (OSError, ValueError):
             ns = []
         if len(ns) < 2:
@@ -998,9 +1025,9 @@ def act(a):
     return True
 
 
-KEYS = {b'p': 'pause', b'f': 'fav', b'+': 'rateup', b'-': 'ratedown', b'z': 'shuffle', b't': 'repeat', b'm': 'trackradio', b'n': 'albumradio',
-        b'o': 'randomalbums', b'l': 'lyrics', b'h': 'night', b'r': 'radio',
-        b'c': 'speaker', b'e': 'tools', b'x': 'exit'}
+KEYS = {k.encode(): a for a, k in BKEYS.items()}
+KEYS.update({b' ': 'pause', b'.': 'rateup', b',': 'ratedown', b'+': 'volup', b'=': 'volup', b'-': 'voldown',
+             b'c': 'speaker', b'x': 'exit'})
 
 TTY = open('/dev/tty')
 OLD = termios.tcgetattr(TTY)
@@ -1046,7 +1073,7 @@ try:
         out = "\033[H" + ''.join(paint(l, width) + "\033[K\n" for l in shown)
         out += "\033[J\033[%d;1H" % (ts.lines - len(keys))
         out += paint([('  ' + (MSG[0] if time.time() < MSG[1] else ('\u2193 more below' if more else '')), 'yel' if time.time() < MSG[1] else 'dim')], width) + "\033[K\n"
-        out += '\n'.join(paint([('  ' + k, 'dim')], width) + "\033[K" for k in keys)
+        out += '\n'.join(paint(k, width) + "\033[K" for k in keys)
         sys.stdout.write(out)
         sys.stdout.flush()
         if not select.select([TTY], [], [], 1)[0]:
@@ -1078,13 +1105,7 @@ try:
                 top = max(0, top + (body - 2 if seq == b'[6' else 2 - body))
             continue
         k = ch.lower()
-        if k in (b'a', b'd'):
-            letter(k)
-        elif k in (b'w', b's'):
-            if time.time() - lastvol >= 0.12:
-                say(volume(5 if k == b'w' else -5), 3)
-                lastvol = time.time()
-        elif k in KEYS:
+        if k in KEYS:
             if not act(KEYS[k]):
                 break
         elif ch.isdigit() and ch != b'0':

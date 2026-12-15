@@ -1,4 +1,4 @@
-# Homewave for Plex 1.3.11
+# Homewave for Plex 1.3.12
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Website](https://patrickdsp.github.io/Homewave/)**
 
@@ -32,7 +32,8 @@ button. Anyone at home can change the station from a phone or computer.
 
 ### Ratings and search
 - 0 to 5 stars, half stars included, saved in Plex.
-- Plays count in Plex: a song that has played to 5% gets its play count and last played.
+- Plays count in Plex: a song that has played to 5% gets its play count and last played. Change the % or turn
+  it off in Tools.
 - The heart gives 5 stars in one tap.
 - One search across all your libraries.
 
@@ -50,7 +51,8 @@ button. Anyone at home can change the station from a phone or computer.
 - Only the speakers you add are ever played to.
 - Rename, disconnect, or remove and forget a speaker in the speaker list.
 - A Bluetooth speaker the server lost its pairing with shows **Pair** in the speaker list.
-- Arrows in the speaker list set the order of the speaker buttons.
+- Drag the handles in the speaker list to set the order of the speaker buttons.
+- Groups: drag AirPlay 2 speakers into a group and they play in sync, as one speaker.
 
 ### Steady sound
 - Real-time priority, so a busy Plex scan does not break up the music.
@@ -59,7 +61,8 @@ button. Anyone at home can change the station from a phone or computer.
 
 ### Web player and terminal
 - The web player works in any browser at home, phones included.
-- The `homewave` command shows the same layout in a terminal, for example over SSH.
+- The `homewave` command shows the same layout in a terminal, for example over SSH, with every key listed at the
+  bottom.
 - `homewave-report` gathers what is needed when asking for help, with passwords left out.
 
 <table>
@@ -70,6 +73,7 @@ button. Anyone at home can change the station from a phone or computer.
     <td><img src="docs/images/edit-stations.png" alt="Editing a station"></td>
     <td><img src="docs/images/terminal.png" alt="Terminal screen"></td>
     <td><img src="docs/images/phone.png" alt="Phone display"></td>
+    <td><img src="docs/images/lock.png" alt="Lock screen controls"></td>
   </tr>
   <tr>
     <td align="center">Full player</td>
@@ -78,16 +82,20 @@ button. Anyone at home can change the station from a phone or computer.
     <td align="center">Editing a station</td>
     <td align="center">Terminal screen</td>
     <td align="center">Phone display</td>
+    <td align="center">Lock screen</td>
   </tr>
 </table>
 
 ## Good to know
-- Homewave plays to one speaker at a time.
+- Homewave plays to one speaker, or one group of AirPlay 2 speakers in sync, at a time.
 - AirPlay 2 comes with the packages for Ubuntu 26.04 and Debian 13. It is tested with a Mac's AirPlay Receiver;
   other AirPlay 2 speakers are expected to work.
 - AirPlay speakers on another network (VLAN) need mDNS forwarded by your router.
 
 ## Changelog
+- **1.3.12** (2026-12-15): Groups of AirPlay 2 speakers that play in sync. Drag speakers to reorder them or
+  move them into a group. Play counting and forgetting resume spots turn on or off in Tools. Terminal keys match
+  the buttons, listed at the bottom.
 - **1.3.11** (2026-12-15): moods, and year and rating rules like Plex's, for stations and decades. Plays count
   in Plex. Moods come from the track, its album or its artist.
 - **1.3.8 to 1.3.10** (2026-12-12): Lock screen controls on iPhone and iPad: Next, Back, Play, Pause and scrubbing,
