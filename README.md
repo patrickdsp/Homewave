@@ -86,6 +86,7 @@ button. Anyone at home can change the station from a phone or computer.
 
 <table>
   <tr>
+    <td><img src="docs/images/player-light.png" alt="The web player in the light look"></td>
     <td><img src="docs/images/player-full.png" alt="The full player with Track details, speakers and System details"></td>
     <td><img src="docs/images/stations.png" alt="Radio stations"></td>
     <td><img src="docs/images/system.png" alt="Speaker management"></td>
@@ -97,6 +98,7 @@ button. Anyone at home can change the station from a phone or computer.
     <td><img src="docs/images/lock.png" alt="Lock screen controls"></td>
   </tr>
   <tr>
+    <td align="center">Light look</td>
     <td align="center">Full player</td>
     <td align="center">Radio stations</td>
     <td align="center">Speaker management</td>
