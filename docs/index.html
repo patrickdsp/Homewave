@@ -89,14 +89,17 @@ h2{font-size:clamp(28px,3.2vw,38px);line-height:1.15;letter-spacing:-.025em;font
 .tile:hover{background:var(--card2)}
 .tile.on{background:var(--card2)}
 .tile.on b{color:var(--acc)}
-.show{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:40px;align-items:center;margin-top:16px;background:var(--card);border-radius:22px;padding:28px}
+.show{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:44px;align-items:center;margin-top:16px;background:var(--card);border-radius:22px;padding:32px 36px}
 .show figure{margin:0;display:flex;flex-direction:column;align-items:center}
 .show .pics{display:flex;gap:16px;align-items:center;justify-content:center;max-width:100%}
-.show img{max-width:100%;max-height:440px;width:auto;height:auto;display:block;border-radius:var(--r);box-shadow:0 0 0 1px var(--line);transition:opacity .22s;min-width:0}
+.show img{max-width:100%;max-height:360px;width:auto;height:auto;display:block;border-radius:var(--r);box-shadow:0 0 0 1px var(--line);transition:opacity .22s;min-width:0}
 .show .pics img+img{max-width:48%}
 .show img.hid{display:none}
-.show ul{margin:0;padding:0 0 0 20px;font-size:17px;line-height:1.5;transition:opacity .22s}
-.show li{margin:0 0 12px}
+.show .txt{transition:opacity .22s}
+.show h3{font-size:26px;letter-spacing:-.02em;font-weight:600;margin:0 0 6px}
+.show .sub{color:var(--mut);font-size:17px;margin:0 0 20px}
+.show ul{margin:0;padding:0 0 0 20px;font-size:18px;line-height:1.5}
+.show li{margin:0 0 14px;padding-left:4px}
 .show li::marker{color:var(--acc)}
 .show .out{opacity:0}
 @media (max-width:860px){.tiles{grid-template-columns:1fr 1fr}.show{grid-template-columns:1fr;gap:22px;padding:20px}}
@@ -211,7 +214,7 @@ footer{margin:120px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
   </div>
   <div class="show">
     <figure><div class="pics"><img id="showi" src="images/player-light.png" alt="The light look"><img id="showj" class="hid" src="" alt=""></div><figcaption id="showc">The light look</figcaption></figure>
-    <ul id="showl"><li>Turn a speaker on and the music starts</li><li>Turn it off and it pauses; the same song carries on next time</li><li>A schedule changes stations, or switches off, at set times</li><li>Night mode lowers the bass at the times you set</li></ul>
+    <div class="txt" id="showt"><h3 id="showh">Plays by itself</h3><p class="sub" id="shows">Starts with the speaker, follows a schedule</p><ul id="showl"><li>Turn a speaker on and the music starts</li><li>Turn it off and it pauses; the same song carries on next time</li><li>A schedule changes stations, or switches off, at set times</li><li>Night mode lowers the bass at the times you set</li></ul></div>
   </div>
 </section>
 
@@ -288,17 +291,18 @@ footer{margin:120px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
       {i:"images/phone.png",j:"images/lock.png",c:"On a phone and the lock screen",l:["Every phone and computer at home can change the station","Light, dark or automatic look","Controls on the iPhone lock screen","Crossfade and gapless albums on every speaker"]},
       {i:"images/terminal.png",c:"The terminal screen",l:["The same screen as a terminal over SSH, with the mouse","Home Assistant finds Homewave by itself","Buttons, speaker and night mode in Home Assistant","Apple Home through HomeKit Bridge"]}
   ];
-  var tiles=[].slice.call(document.querySelectorAll('.tile')),si=document.getElementById('showi'),sj=document.getElementById('showj'),sc=document.getElementById('showc'),sl=document.getElementById('showl'),cur=0,swapT=null;
+  var tiles=[].slice.call(document.querySelectorAll('.tile')),si=document.getElementById('showi'),sj=document.getElementById('showj'),st=document.getElementById('showt'),sh=document.getElementById('showh'),ss=document.getElementById('shows'),sc=document.getElementById('showc'),sl=document.getElementById('showl'),cur=0,swapT=null;
   function showTile(n){
     if(n===cur)return;cur=n;
     tiles.forEach(function(t,k){t.classList.toggle('on',k===n)});
-    clearTimeout(swapT);si.classList.add('out');sj.classList.add('out');sl.classList.add('out');
+    clearTimeout(swapT);si.classList.add('out');sj.classList.add('out');st.classList.add('out');
     swapT=setTimeout(function(){
       var d=SHOW[n];si.src=d.i;si.alt=d.c;sc.textContent=d.c;
       if(d.j){sj.src=d.j;sj.alt=d.c;sj.classList.remove('hid');}else{sj.classList.add('hid');sj.removeAttribute('src');}
       sj.classList.remove('out');
       sl.innerHTML=d.l.map(function(x){return '<li>'+x+'</li>'}).join('');
-      sl.classList.remove('out');
+      sh.textContent=tiles[n].querySelector('b').textContent;ss.textContent=tiles[n].querySelector('span').textContent;
+      st.classList.remove('out');
       if(si.complete)si.classList.remove('out');else si.onload=function(){si.classList.remove('out')};
     },170);
   }
