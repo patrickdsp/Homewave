@@ -27,9 +27,15 @@ def names():
     return sorted((k for k in json.load(open(CFG + '/stations.json')) if not k.startswith('_')), key=lambda k: (group(k), k))
 
 def group(k):
+    """The station group a station is shown in: the one picked in the station editor, else decades in the
+    second group and the rest in the third. Stations Homewave always keeps first stay in the first."""
     c = radiocfg.fresh()
-    pinned = k in c.get('pinned', []) or k in c.get('pins', [])  # the listener's pins too
-    return 0 if pinned else 1 if re.fullmatch(r'\d{4}s|\d{4}(-\d{4})?', k) else 2
+    if k in c.get('pinned', []):
+        return 0
+    g = (c.get('st_groups') or {}).get(k)
+    if g in (0, 1, 2):
+        return g
+    return 1 if re.fullmatch(r'\d{4}s|\d{4}(-\d{4})?', k) else 2
 
 def current():
     try:
@@ -930,7 +936,7 @@ def build(width, running, rows, status_auto):
     s.buttons([('−', 'voldown', False), ('Volume ' + vol, None, False), ('+', 'volup', False), ('', None, False),
                ('♥ Favourite', 'fav', ST.get('fav'))])
     dj = ST.get('dj') or 'off'
-    s.buttons([('Similar albums', 'albumradio', False),
+    s.buttons([('Similar albums', 'albumradio', False), ('Similar artists', 'artistradio', False),
                ('Guest DJ: ' + DJNAMES.get(dj, 'Off'), 'dj', dj != 'off'),
                ('Lyrics', 'lyrics', LY[0]),
                ('Night', 'night', os.path.exists(CFG + '/night'))])
@@ -972,11 +978,11 @@ def build(width, running, rows, status_auto):
 
 
 HELP = [('Space', 'play/pause'), ('\u2190/\u2192', 'back/next (hold to seek)'), ('\u2191/\u2193 +/-', 'volume'), (',/.', 'rating (half stars)'),
-        ('S', 'shuffle'), ('R', 'repeat'), ('F', 'favourite'), ('B', 'similar albums'), ('G', 'guest DJ'),
+        ('S', 'shuffle'), ('R', 'repeat'), ('F', 'favourite'), ('B', 'similar albums'), ('A', 'similar artists'), ('G', 'guest DJ'),
         ('L', 'lyrics'), ('N', 'night'), ('O', 'radio on/off'), ('C', 'next speaker'), ('I', 'system details'), ('1-99', 'station'),
         ('Wheel PgUp/PgDn', 'scroll'), ('X', 'exit')]
 # the shortcut letter of each button
-BKEYS = {'pause': 'p', 'shuffle': 's', 'repeat': 'r', 'fav': 'f', 'albumradio': 'b', 'dj': 'g',
+BKEYS = {'pause': 'p', 'shuffle': 's', 'repeat': 'r', 'fav': 'f', 'albumradio': 'b', 'artistradio': 'a', 'dj': 'g',
          'lyrics': 'l', 'night': 'n', 'radio': 'o', 'tools': 'i'}
 
 
@@ -996,8 +1002,8 @@ def help_lines(width):
         n += w
     return lines + [cur]
 
-WEBACTS = {'shuffle', 'repeat', 'albumradio', 'night', 'reshuffle', 'back10', 'fwd10'}
-BUSY = {'spk': 'Switching speakers…', 'albumradio': 'Finding similar albums…'}
+WEBACTS = {'shuffle', 'repeat', 'albumradio', 'artistradio', 'night', 'reshuffle', 'back10', 'fwd10'}
+BUSY = {'spk': 'Switching speakers…', 'albumradio': 'Finding similar albums…', 'artistradio': 'Finding similar artists…'}
 MSG = ['', 0]
 
 
