@@ -663,11 +663,10 @@ def main():
         os.replace(CFG + '/tag-totals.json.tmp', CFG + '/tag-totals.json')
     gen, unmatched = build(genres, styles, minimum)
     gen.update(decades(minimum))
-    if radiocfg.music():
-        gen['all music'] = ['*']
-    fav = radiocfg.C.get('favourites')
-    if fav:
-        gen['favourites'] = ['playlist:' + str(fav)]
+    # All Music is no longer made here: a station with every library and no genre does the same, made
+    # in the station editor and pinned to the top if wanted. An All Music made before is kept as it is.
+    # Favourites is no longer made here either: a station with Track rating is 5 stars does it. One made
+    # before (from a Plex playlist) is kept as it is.
     for l in radiocfg.listen():
         gen[radiocfg.listen_station(l)] = ['book']
     gen.update(SPECIAL)
@@ -690,7 +689,7 @@ def main():
                 new[name] = spec
                 if spec != gen[name]:
                     kept.append(name)
-        elif name in prev and prev[name] == spec and not name.startswith('_') or (rebuild and name in prev):
+        elif name not in ('all music', 'favourites') and (name in prev and prev[name] == spec and not name.startswith('_') or (rebuild and name in prev)):
             dropped.append(name)
         else:
             new[name] = spec

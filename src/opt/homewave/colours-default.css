@@ -1,0 +1,92 @@
+/* Homewave colours
+   ================
+   This file sets every colour on the Homewave web page, for the dark look and the light look.
+
+   To make your own colours:
+     1. In the web page, open System details > Maintenance and pick User under Colours.
+        Homewave copies this file to Homewave/colours-user.css in your home folder (only the first time).
+     2. Edit that copy. Change any value below; keep the names (the words starting with --).
+     3. Reload the page (Cmd+Shift+R or Ctrl+Shift+R) to see the change.
+   To go back, pick Default again. Your copy is kept, and updates never change it.
+   If a colour stops working, compare your copy with this file, which updates keep current.
+
+   Colours can be written as #rrggbb, rgb(r,g,b) or rgba(r,g,b,see-through).
+   The see-through part goes from 0 (invisible) to 1 (solid): rgba(255,255,255,.05) is a faint white tint.
+   Most surfaces below are faint tints like that, so they work over the album art colours behind the page. */
+
+
+/* ---------- Dark look ---------- */
+:root{
+  /* page and cards */
+  --bg:    #0e1014;   /* the page behind everything; the album art colours fade into it */
+  --card:  #16191f;   /* the large cards (now playing, system details, search, stations) */
+  --card2: #1d2129;   /* boxes on a card: the editor, mix and adventure boxes, messages */
+  --line:  #272c36;   /* thin lines and outlines */
+
+  /* text, from brightest to faintest */
+  --hi:    #cdd2da;   /* titles, names, button text */
+  --fg:    #b4bac4;   /* ordinary text */
+  --lab:   #8b94a5;   /* labels, and buttons that are off (Lyrics, Night, Guest DJ, Similar albums) */
+  --mut:   #727b8b;   /* help text, section names, small details */
+  --off:   #5f6675;   /* faint text: hints in empty fields, songs already played */
+
+  /* signal colours */
+  --acc:   #5a9be2;   /* the accent: what is on or picked, links, the played part of the waveform */
+  --red:   #df6f68;   /* warnings, Delete, a speaker that is not connected */
+  --yel:   #e6b955;   /* star ratings */
+  --ok:    #5fd39a;   /* a speaker that is connected */
+
+  /* surfaces of buttons, rows and fields */
+  --ctl:   rgba(255,255,255,.055);  /* buttons and rows */
+  --ctlh:  rgba(255,255,255,.10);   /* a button or row under the pointer */
+  --btn:   rgba(255,255,255,.075);  /* buttons sitting on a row (Add, Save, Off/On) */
+  --sub:   rgba(255,255,255,.028);  /* the sections in System details */
+  --well:  rgba(0,0,0,.2);          /* list panels (playlist, lyrics, genres, styles, moods, libraries): deeper than the buttons */
+  --inp:   rgba(0,0,0,.28);         /* fields you type into */
+  --keyhi: rgba(255,255,255,.06);  /* the light top edge that makes buttons look raised */
+  --keylo: rgba(0,0,0,.35);        /* the soft shadow under buttons */
+  --scroll:  rgba(255,255,255,.24); /* scroll bars */
+  --scrollh: rgba(255,255,255,.38); /* a scroll bar under the pointer */
+  --trk:   rgba(255,255,255,.05);   /* the track behind a few joined buttons */
+  --trk2:  rgba(0,0,0,.22);         /* the same, on a row */
+
+  /* tints, as three numbers (red, green, blue) without rgba(); used for many faint lines and shadows */
+  --ink:   255,255,255;   /* the light tint (for the dark look: white) */
+  --shade: 0,0,0;         /* the dark tint, used for shadows */
+}
+
+
+/* ---------- Light look ---------- */
+html[data-look=light]{
+  --bg:    #dcdfe4;
+  --card:  #eef0f3;
+  --card2: #e6e9ed;
+  --line:  #d3d7de;
+
+  --hi:    #323843;
+  --fg:    #4b5260;
+  --lab:   #5b6475;
+  --mut:   #6c7484;
+  --off:   #9aa1ad;
+
+  --acc:   #2668c4;
+  --red:   #cf5249;
+  --yel:   #cf960f;
+  --ok:    #2fa36b;
+
+  --ctl:   rgba(20,30,50,.065);
+  --ctlh:  rgba(20,30,50,.11);
+  --btn:   rgba(20,30,50,.075);
+  --sub:   rgba(20,30,50,.045);
+  --well:  rgba(255,255,255,.5);   /* lighter than the buttons in the light look */
+  --inp:   #f8f9fb;
+  --keyhi: rgba(255,255,255,.75);
+  --keylo: rgba(20,30,50,.16);
+  --scroll:  rgba(20,30,50,.32);
+  --scrollh: rgba(20,30,50,.48);
+  --trk:   rgba(20,30,50,.06);
+  --trk2:  rgba(20,30,50,.07);
+
+  --ink:   20,30,50;   /* for the light look, a dark blue-grey */
+  --shade: 20,30,50;
+}

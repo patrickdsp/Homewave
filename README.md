@@ -1,4 +1,4 @@
-# Homewave for Plex 1.4.0
+# Homewave for Plex 2.0.0
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Website](https://patrickdsp.github.io/Homewave/)** · **[Home Assistant](https://github.com/patrickdsp/homewave-ha)**
 
@@ -21,27 +21,31 @@ button. Anyone at home can change the station from a phone or computer.
 - Built from the genres, styles and decades in your libraries.
 - Create, edit and delete stations; your changes stay when stations are updated.
 - Filter by genre, style and mood, and by year and rating rules like Plex's smart playlists.
-- Plex playlists and your Favourites as stations.
-- Turn a station into a Plex smart playlist.
+- Plex playlists as stations, and any station as a Plex smart playlist.
+- Pin stations to the top, and rename the three station groups.
+- Save anything that plays as a station: a mix, a Sonic Adventure, an album, an artist, a genre.
 - Tap Playlist to see what's coming up and jump to any song.
 
-### More like this
-- Similar songs, Similar albums and Same genre start a new radio from the song playing.
-- Tap the album to carry on with the whole album from the song playing.
+### Discover
+- **Guest DJ:** six DJs, as in Plexamp, that slip songs between the station's songs: the closest sounding song,
+  more from the artist, songs from the same years, or a short path to the next song.
+- **Mix builder:** pick artists and albums and play them together, alone or with similar artists.
+- **Sonic Adventure:** pick a start and an end song, and hear a path of songs from one to the other.
+- **Similar albums** starts a new radio from the album playing. Tap the album to carry on with the whole album.
 - Lyrics for the song playing.
 
-### Ratings and search
-- 0 to 5 stars, half stars included, saved in Plex.
-- Plays count in Plex: a song that has played to 5% gets its play count and last played. Change the % or turn
-  it off in Tools.
-- The heart gives 5 stars in one tap.
-- One search across all your libraries.
+### Ratings, search and browse
+- 0 to 5 stars, half stars included, saved in Plex. The heart gives 5 stars in one tap.
+- Plays count in Plex: a song that has played to 5% gets its play count and last played. Change the % or turn it
+  off in **System details > Connections**.
+- One search across all your libraries, by artist, album or song, grouped by library.
+- Browse genres, styles, moods, and each library by artist, album and song.
 
 ### Libraries and resume
 - Each station picks its libraries: All, or only the ones you choose.
 - Play shuffled, or in order: album by album, track by track.
 - Resume carries on where you left off, in every album you started.
-- Saved spots are forgotten when an album ends, or after 60 days (set in Tools).
+- Saved spots are forgotten when an album ends, or after 60 days (set in **System details > Playback**).
 - Ideal for audiobooks and DJ sets: one station per library, in order, with Resume on.
 
 ### Speakers
@@ -58,20 +62,25 @@ button. Anyone at home can change the station from a phone or computer.
 - Line out: the server's own audio outputs (line out, HDMI, a USB interface) as speakers.
 
 ### Steady sound
+- Crossfade between albums: songs of one album stay gapless, songs of different albums overlap. Two players take
+  turns, so the change is smooth. Set the length, or turn it off.
 - Real-time priority, so a busy Plex scan does not break up the music.
 - The best Bluetooth codec, a lighter one on a weak signal, and back once the signal is strong.
 - Signal strength for every Bluetooth speaker.
 
 ### Web player and terminal
-- The web player works in any browser at home, phones included.
+- The web player works in any browser at home, phones included, in a light, dark or automatic look. Every
+  button explains itself when you hover over it.
+- Your own colours: every colour of the web player is in one file you can copy and edit.
 - The `homewave` command shows the same layout in a terminal, for example over SSH, with every key listed at the
   bottom.
 - `homewave-report` gathers what is needed when asking for help, with passwords left out.
 
 ### Home Assistant
 - Homewave as a media player in Home Assistant, with the [Homewave integration](https://github.com/patrickdsp/homewave-ha):
-  what plays, the controls, volume, stations, the speaker or group, night mode and the More like this buttons.
-- Home Assistant finds Homewave on the network by itself. Turn that off in **Tools**.
+  what plays, the controls, volume, stations, the speaker or group, night mode, and the Favourite and Similar
+  albums buttons.
+- Home Assistant finds Homewave on the network by itself. Turn that off in **System details > Connections**.
 - Through Home Assistant's HomeKit Bridge it can show in Apple Home too.
 
 <table>
@@ -80,6 +89,8 @@ button. Anyone at home can change the station from a phone or computer.
     <td><img src="docs/images/stations.png" alt="Radio stations"></td>
     <td><img src="docs/images/system.png" alt="Speaker management"></td>
     <td><img src="docs/images/edit-stations.png" alt="Editing a station"></td>
+    <td><img src="docs/images/mix.png" alt="Search and the mix builder"></td>
+    <td><img src="docs/images/browse.png" alt="Browsing a library"></td>
     <td><img src="docs/images/terminal.png" alt="Terminal screen"></td>
     <td><img src="docs/images/phone.png" alt="Phone display"></td>
     <td><img src="docs/images/lock.png" alt="Lock screen controls"></td>
@@ -89,6 +100,8 @@ button. Anyone at home can change the station from a phone or computer.
     <td align="center">Radio stations</td>
     <td align="center">Speaker management</td>
     <td align="center">Editing a station</td>
+    <td align="center">Search and mix</td>
+    <td align="center">Browsing a library</td>
     <td align="center">Terminal screen</td>
     <td align="center">Phone display</td>
     <td align="center">Lock screen</td>
@@ -101,25 +114,25 @@ button. Anyone at home can change the station from a phone or computer.
   other AirPlay 2 speakers are expected to work.
 - AirPlay speakers on another network (VLAN) need mDNS forwarded by your router.
 - AirPlay 2 and AES67 both use the PTP ports, so one of them runs at a time. AirPlay is the default; switch in
-  **Tools**. AES67 is tested on a RAVENNA network; other AES67 gear is expected to work.
+  **System details > Speakers**. AES67 is tested on a RAVENNA network; other AES67 gear is expected to work.
 
 ## Changelog
-- **1.4.0** (2026-12-15): AES67 output for AES67 and RAVENNA gear, 44.1 to 192 kHz, following the network's rate
-  and clock. The server's own line out as a speaker. Check ports in Tools.
-- **1.3.11 to 1.3.13** (2026-12-15): Groups of AirPlay 2 speakers that play in sync; drag speakers to order
-  them or into a group. Moods, and year and rating rules like Plex's, for stations and decades. Plays count in
-  Plex. Home Assistant finds Homewave by itself. Terminal keys match the buttons.
-- **1.3.8 to 1.3.10** (2026-12-12): Lock screen controls on iPhone and iPad: Next, Back, Play, Pause and scrubbing,
-  with the stream still lossless. Bluetooth pairings are saved on every server, and a speaker that lost its pairing
-  gets a **Pair** button. The speaker list keeps up with connections.
-- **1.3.0 to 1.3.7** (2026-12-11): Stations pick their libraries, play shuffled or in order, and resume in every
-  album you started. Separate libraries became stations. Tap Playlist to see what's coming up and jump to any song.
-- **1.2.33 to 1.2.35** (2026-12-10): The browser terminal page is removed; the `homewave` command stays.
-- **1.2.1 to 1.2.32** (2026-12-10): AirPlay 2 built in, with pairing. One tap to switch speakers, steadier
+- **2.0.0** (2026-12-17): A redesigned web player: light, dark and automatic looks, one set of colours you can
+  edit, joined buttons and tooltips everywhere. Crossfade between albums with two players. Guest DJ, the mix
+  builder and Sonic Adventure. Save anything that plays as a station, pin stations and rename the groups.
+  Browse each library down to the songs. System details is now Schedule, Playback, Speakers, Connections and
+  Maintenance. Similar songs and Same genre are replaced by Guest DJ and the mix builder; All Music and
+  Favourites are no longer made by Homewave.
+- **1.4.0** (2026-12-15): AES67 output for AES67 and RAVENNA gear, following the network's rate and clock. The
+  server's own line out as a speaker. Check ports.
+- **1.3.0 to 1.3.13** (2026-12-11 to 2026-12-15): Groups of AirPlay 2 speakers that play in sync, speakers in
+  any order. Moods, and year and rating rules for stations. Plays count in Plex. Home Assistant finds Homewave by
+  itself. Lock screen controls on iPhone and iPad. Stations pick their libraries, play shuffled or in order, and
+  resume.
+- **1.2.0 to 1.2.35** (2026-12-10): AirPlay 2 built in, with pairing. One tap to switch speakers, steadier
   Bluetooth sound and `homewave-report`.
-- **1.2.0** (2026-12-10): AirPlay 2 speakers, as an add-on.
-- **1.1.0 to 1.1.6** (2026-12-08 to 2026-12-10): Renamed from Plex Radio Player to Homewave. Star ratings and Plex
-  smart playlists from stations.
+- **1.1.0 to 1.1.6** (2026-12-08 to 2026-12-10): Renamed from Plex Radio Player to Homewave. Star ratings and
+  Plex smart playlists from stations.
 - **1.0.11 to 1.0.14** (2026-12-08): First release on GitHub.
 
 ## Download & installation
@@ -183,7 +196,7 @@ Bluetooth needs no network ports. PipeWire uses ports 6001 and 6002 first, and m
 already in use.
 
 If UFW is enabled, setup offers to open them for your local network; `homewave-setup ports` does it again at any
-time, and **Tools > Check ports** shows which are open. By hand, with `<local-network>` replaced by your own
+time, and **System details > Maintenance > Check ports** shows which are open. By hand, with `<local-network>` replaced by your own
 network:
 
 ```bash
@@ -214,16 +227,16 @@ systemctl --user status homewave-airplay2 homewave-airplay2-engine
 ```
 
 ### AES67
-For AES67 and RAVENNA gear (Dante gear with AES67 turned on too). In **Tools**, set **Output for network
-speakers** to **AES67**. AirPlay is switched off completely, and **AES67** is added to the speakers. Switching
+For AES67 and RAVENNA gear (Dante gear with AES67 turned on too). In **System details > Speakers**, set
+**Network speakers play through** to **AES67**. AirPlay is switched off completely, and **AES67** is added to the speakers. Switching
 back to AirPlay unloads AES67 the same way.
 
 - **The stream:** 2 channels (Left and Right), 24-bit, multicast, announced on the network (SAP) as
   "Homewave on" and the server's name. Subscribe to it on your receiver or in your network manager.
 - **Rate:** **Auto** follows the rest of the network. When another stream changes rate, Homewave follows at once,
-  so it never holds the network back. A fixed rate from 44.1 to 192 kHz can be picked in **Tools** instead. At
+  so it never holds the network back. A fixed rate from 44.1 to 192 kHz can be picked in **System details > Speakers** instead. At
   176.4 and 192 kHz, songs above 48 kHz are converted down to 48 kHz first (a PipeWire limit).
-- **Clock:** follows your network's PTP master (domain 0) and never becomes the master. **Tools** shows whether
+- **Clock:** follows your network's PTP master (domain 0) and never becomes the master. **System details > Speakers** shows whether
   it is following. The packages for Ubuntu 26.04 and Debian 13 include a ptp4l that also follows masters that
   announce the lowest rank (class 255), as some RAVENNA gear does; the `_all` package uses the system's ptp4l,
   which ignores those masters.

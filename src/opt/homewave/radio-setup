@@ -174,7 +174,7 @@ def setup_libraries():
             print(f"    {D}player page with Play: In order and Resume: On.{X}")
         name = ask('    Name in the player', (o or {}).get('title', title))
         libs.append({'type': 'section', 'id': key, 'title': name, 'role': 'grouped', 'paths': paths})
-    # playlists (separate lists and the Favourites station) are picked on the web page;
+    # playlists (separate lists and playlist stations) are picked on the web page;
     # keep the ones already chosen
     libs += [l for l in C['libraries'] if l.get('type') == 'playlist']
     C['libraries'] = libs
