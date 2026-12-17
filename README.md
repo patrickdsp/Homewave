@@ -333,10 +333,11 @@ rules. Unrated tracks match no rating rule.
 | location | contents |
 |---|---|
 | `/opt/homewave/` | the program |
+| `/opt/homewave/colours-default.css` | the web player's colours, each one explained |
 | `/usr/lib/systemd/user/homewave-*` | user services (one set per user who runs setup) |
 | `/etc/pipewire/` | audio settings |
 | `/etc/wireplumber/` | audio settings and AirPlay discovery |
-| `~/Homewave/config.json` | settings for Plex, libraries, web page, schedule, night mode and playlists |
+| `~/Homewave/config.json` | settings for Plex, libraries, web player, schedule, night mode, playlists, crossfade, Guest DJ, station groups, line out rates and colours |
 | `~/Homewave/stations.json` | station definitions |
 | `~/Homewave/station-opts.json` | each station's libraries, order and resume |
 | `~/Homewave/spots.json` | saved spots in albums, for In order stations with Resume on |
@@ -345,12 +346,20 @@ rules. Unrated tracks match no rating rule.
 | `~/Homewave/airplay2.conf` | AirPlay 2 settings, including saved speaker passwords: keep it private |
 | `~/Homewave/aes67.conf` | the AES67 stream, written by Homewave while AES67 is on |
 | `/etc/linuxptp/homewave-ptp4l.conf` | the AES67 clock (PTP), follower only |
+| `~/Homewave/colours-user.css` | your own colours, made when you pick **User** colours in **System details > Maintenance** |
+| `~/Homewave/tls/` | the web player's certificate, for `https` |
+| `~/Homewave/cache/library.json` | every song in your music libraries, for song search, rebuilt every six hours |
+| `~/Homewave/cache/line-rates.json` | the rates each line out supports |
 | `~/Homewave/README.md` | this guide, copied here by setup and updates |
-| `~/Homewave/...` | generated track lists, years, playback positions and the web page certificate |
+| `~/Homewave/...` | generated track lists, years and playback positions |
 
 `config.json` is safe to edit by hand. Schedule and night mode changes are picked up automatically. Other changes
-need a restart of the web player (`systemctl --user restart homewave-gui`). To stop counting plays in Plex, add
-`"plex_plays": false`.
+need a restart of the web player (`systemctl --user restart homewave-gui`). Counting plays in Plex is set in
+**System details > Connections**.
+
+To use your own colours, pick **User** under Colours in **System details > Maintenance**. Homewave copies its
+colour file to `~/Homewave/colours-user.css`; edit that copy and reload the page. **Default** goes back to the
+built-in colours, and your file is kept.
 
 ## Building from source
 
