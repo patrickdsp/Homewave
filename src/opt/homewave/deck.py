@@ -281,7 +281,7 @@ class Decks:
                 for deck in self.d:
                     deck.call(cmd)
                 return {'error': 'success'}
-            if name == 'set_property' and len(cmd) > 1 and cmd[1] == 'audio-device':
+            if name == 'set_property' and len(cmd) > 1 and cmd[1] in ('audio-device', 'audio-samplerate'):
                 self.d[1 - self.live].call(cmd)
             r = self.d[self.live].call(cmd) or {'error': 'error running command'}
             if name in MUTATE:

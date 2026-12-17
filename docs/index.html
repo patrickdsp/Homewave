@@ -177,7 +177,7 @@ footer{margin:110px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
     <li><b>Night mode</b>Gently cuts the bass at the times you set.</li>
     <li><b>Search, browse and ratings</b>One search across all your libraries, and every library to browse down to the songs. Star ratings, half stars included, are saved in Plex.</li>
     <li><b>AirPlay 2 speakers</b>HomePods, a Mac's AirPlay Receiver and other AirPlay 2 speakers, built in for Ubuntu 26.04 and Debian 13, with pairing from the speaker list. Group them to play in sync, as one speaker. Only the speakers you add are ever played to.</li>
-    <li><b>AES67 and line out</b>One 2-channel AES67 stream for AES67 and RAVENNA gear, at 44.1 to 192 kHz. It follows your network's rate and PTP clock by itself, and never takes over as the clock master. The server's own line out plays as a speaker too.</li>
+    <li><b>AES67 and line out</b>One 2-channel AES67 stream for AES67 and RAVENNA gear, at 44.1 to 192 kHz. It follows your network's rate and PTP clock by itself, and never takes over as the clock master. The server's own line out plays as a speaker too, at each song's rate or one rate you pick.</li>
     <li><b>One tap to switch</b>Tap a speaker to move the music there, or the browser icon to hear it on your phone or computer. The button in blue shows where it plays, on every open player. Bluetooth speakers stay connected, so switching back is instant.</li>
     <li><b>A simple speaker list</b>Tap a name to rename a speaker, drag it to change the order or into a group, disconnect it with one tap, or remove it and the server forgets it, pairing included.</li>
     <li><b>Smooth and steady sound</b>Songs of one album stay gapless; between albums they crossfade, with two players taking turns. The music gets priority on the server, so a busy Plex scan does not break it up. On a weak Bluetooth signal it moves to a lighter codec, and back once the signal is strong.</li>
@@ -211,6 +211,7 @@ footer{margin:110px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
 <section>
   <h2>Changelog</h2>
   <ul class="does">
+    <li><b>2.0.1</b>17 December 2026. A sample rate menu for line outs: each song at its own rate, or one rate the output supports.</li>
     <li><b>2.0.0</b>17 December 2026. A redesigned web player: light, dark and automatic looks, colours you can edit, joined buttons and tooltips everywhere. Crossfade between albums with two players. Guest DJ, the mix builder and Sonic Adventure. Save anything that plays as a station, and sort stations into three groups you can rename and fold away. Browse each library down to the songs. System details is now Schedule, Playback, Speakers, Connections and Maintenance.</li>
     <li><b>1.4.0</b>15 December 2026. AES67 output for AES67 and RAVENNA gear, following the network's rate and clock. The server's own line out as a speaker. Check ports.</li>
     <li><b>1.3.0 to 1.3.13</b>11 to 15 December 2026. Groups of AirPlay 2 speakers that play in sync. Moods, and year and rating rules for stations. Plays count in Plex. Home Assistant finds Homewave by itself. Lock screen controls on iPhone and iPad. Stations pick their libraries, play shuffled or in order, and resume.</li>

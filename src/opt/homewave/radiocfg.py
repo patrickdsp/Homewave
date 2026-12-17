@@ -1277,6 +1277,97 @@ def line_outputs():
     return res
 
 
+# Each line out plays every song at the song's own rate (Auto), as far as the hardware and PipeWire's
+# allowed rates (/etc/pipewire/pipewire.conf.d/10-homewave-rates.conf) let it, or at one rate set for it.
+# Which rates an output takes is asked of its hardware (ALSA) once, while the output is idle, and kept.
+STD_RATES = (32000, 44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000, 705600, 768000)
+LINE_RATES = CFG + '/cache/line-rates.json'
+
+
+def _alsa_hw(key):
+    """The ALSA device behind a PipeWire output, as 'hw:card,device', or None."""
+    try:
+        dump = json.loads(subprocess.run(['pw-dump'], capture_output=True, text=True, timeout=8).stdout or '[]')
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+    for o in dump:
+        p = (o.get('info') or {}).get('props') or {}
+        if p.get('node.name') == key:
+            card = p.get('alsa.card', p.get('api.alsa.pcm.card'))
+            dev = p.get('alsa.device', p.get('api.alsa.pcm.device'))
+            if card is not None and dev is not None:
+                return f'hw:{card},{dev}'
+    return None
+
+
+def _probe_rates(hw):
+    """The rates the hardware takes, from ALSA itself; None while the output is in use."""
+    import ctypes
+    try:
+        a = ctypes.CDLL('libasound.so.2')
+    except OSError:
+        return None
+    pcm, hp = ctypes.c_void_p(), ctypes.c_void_p()
+    if a.snd_pcm_open(ctypes.byref(pcm), hw.encode(), 0, 1) < 0:  # playback, non-blocking: busy means in use
+        return None
+    try:
+        if a.snd_pcm_hw_params_malloc(ctypes.byref(hp)) < 0:
+            return None
+        try:
+            if a.snd_pcm_hw_params_any(pcm, hp) < 0:
+                return None
+            return [r for r in STD_RATES if a.snd_pcm_hw_params_test_rate(pcm, hp, ctypes.c_uint(r), 0) == 0]
+        finally:
+            a.snd_pcm_hw_params_free(hp)
+    finally:
+        a.snd_pcm_close(pcm)
+
+
+def line_rates(key):
+    """The rates a line out takes, or None until they are known (the output was busy every time it was asked)."""
+    try:
+        known = json.load(open(LINE_RATES))
+    except (OSError, ValueError):
+        known = {}
+    if known.get(key):
+        return known[key]
+    try:
+        st = subprocess.run(['pactl', 'list', 'short', 'sinks'], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if not any(l.split('\t')[1:2] == [key] and l.rstrip().endswith('SUSPENDED') for l in st.splitlines()):
+        return None  # playing or about to: never take the output away from PipeWire
+    hw = _alsa_hw(key)
+    rates = _probe_rates(hw) if hw else None
+    if rates:
+        known[key] = rates
+        os.makedirs(os.path.dirname(LINE_RATES), exist_ok=True)
+        json.dump(known, open(LINE_RATES + '.tmp', 'w'))
+        os.replace(LINE_RATES + '.tmp', LINE_RATES)
+    return rates
+
+
+def line_rate(dev):
+    """The rate set for a line out: 0 is Auto (each song at its own rate)."""
+    if not is_line(dev):
+        return 0
+    try:
+        return int(fresh().get('line_rate', {}).get(dev[5:]) or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def set_line_rate(dev, rate):
+    c = load()
+    lr = dict(c.get('line_rate') or {})
+    if rate:
+        lr[dev[5:]] = int(rate)
+    else:
+        lr.pop(dev[5:], None)
+    c['line_rate'] = lr
+    save(c)
+
+
 def line_sink(key):
     try:
         out = subprocess.run(['pactl', 'list', 'short', 'sinks'], capture_output=True, text=True, timeout=5).stdout
