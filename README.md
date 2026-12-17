@@ -1,4 +1,4 @@
-# Homewave for Plex 2.0.0
+# Homewave for Plex 2.0.1
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Website](https://patrickdsp.github.io/Homewave/)** · **[Home Assistant](https://github.com/patrickdsp/homewave-ha)**
 
@@ -60,7 +60,8 @@ button. Anyone at home can change the station from a phone or computer.
 - Groups: drag AirPlay 2 speakers into a group and they play in sync, as one speaker.
 - AES67: one 2-channel stream to AES67 and RAVENNA gear, at 44.1 to 192 kHz. It follows your network's rate
   and PTP clock by itself, and never becomes the clock master. See [AES67](#aes67).
-- Line out: the server's own audio outputs (line out, HDMI, a USB interface) as speakers.
+- Line out: the server's own audio outputs (line out, HDMI, a USB interface) as speakers. Each song plays at
+  its own rate, or pick one rate the output supports.
 
 ### Steady sound
 - Crossfade between albums: songs of one album stay gapless, songs of different albums overlap. Two players take
@@ -120,6 +121,8 @@ button. Anyone at home can change the station from a phone or computer.
   **System details > Speakers**. AES67 is tested on a RAVENNA network; other AES67 gear is expected to work.
 
 ## Changelog
+- **2.0.1** (2026-12-17): A sample rate menu for line outs: Auto plays each song at its own rate, or pick one
+  rate from those the output supports.
 - **2.0.0** (2026-12-17): A redesigned web player: light, dark and automatic looks, one set of colours you can
   edit, joined buttons and tooltips everywhere. Crossfade between albums with two players. Guest DJ, the mix
   builder and Sonic Adventure. Save anything that plays as a station, and sort stations into three groups you

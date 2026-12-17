@@ -671,6 +671,13 @@ def keep_sink():
             if sinks.get(p[1]) != want:
                 subprocess.run(['pactl', 'move-sink-input', p[0], want], timeout=5)
                 print("moved audio to", want, "from", sinks.get(p[1]), flush=True)
+        rate = 0 if gone or want == 'radio_web' else radiocfg.line_rate(MAC)
+        try:
+            now = (ask(['get_property', 'audio-samplerate']) or {}).get('data')
+        except OSError:
+            now = rate
+        if now is not None and now != rate:
+            send(['set_property', 'audio-samplerate', rate])
         if not gone and HELD[0]:
             HELD[0] = False
             send(['set_property', 'pause', False])
@@ -705,6 +712,8 @@ def keep_sink():
             print("keep_sink:", e, flush=True)
         time.sleep(2)
 
+# a line out set to one rate gets every song at that rate; 0 is each song at its own rate
+RATE0 = 0 if SINK == 'pulse/radio_web' else radiocfg.line_rate(MAC)
 threading.Thread(target=keep_sink, daemon=True).start()
 threading.Thread(target=listen, daemon=True).start()  # Bluetooth speaker buttons; idle for other speakers
 # stations: two decks that crossfade; audiobooks and albums: one player, as before
@@ -737,7 +746,7 @@ if SPOTSEEK:
 if DECKS:
     # stations play on two decks, so songs of different albums can crossfade (deck.py)
     import deck
-    sys.exit(deck.run(SOCK, ['--no-video', '--really-quiet', '--audio-device=' + SINK], '/tmp/radio.m3u', files,
+    sys.exit(deck.run(SOCK, ['--no-video', '--really-quiet', '--audio-device=' + SINK, '--audio-samplerate=%d' % RATE0], '/tmp/radio.m3u', files,
                       first, gain_cached, radiocfg.crossfade, skip=lambda p: p in SPOTSEEK,
                       log=lambda m: print(m, flush=True)))
-subprocess.run(['mpv', '--no-video', '--really-quiet', '--audio-device=' + SINK, '--input-ipc-server=' + SOCK, '--playlist=/tmp/radio.m3u', '--loop-playlist=inf', '--playlist-start=' + str(first), '--volume-gain=' + str(round(gain_cached(files[first]), 2))])
+subprocess.run(['mpv', '--no-video', '--really-quiet', '--audio-device=' + SINK, '--audio-samplerate=%d' % RATE0, '--input-ipc-server=' + SOCK, '--playlist=/tmp/radio.m3u', '--loop-playlist=inf', '--playlist-start=' + str(first), '--volume-gain=' + str(round(gain_cached(files[first]), 2))])
