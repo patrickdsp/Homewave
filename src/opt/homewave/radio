@@ -936,7 +936,7 @@ def build(width, running, rows, status_auto):
     s.buttons([('−', 'voldown', False), ('Volume ' + vol, None, False), ('+', 'volup', False), ('', None, False),
                ('♥ Favourite', 'fav', ST.get('fav'))])
     dj = ST.get('dj') or 'off'
-    s.buttons([('Similar albums', 'albumradio', False), ('Similar artists', 'artistradio', False),
+    s.buttons([('Similar albums', 'albumradio', False), ('Similar songs', 'trackradio', False),
                ('Guest DJ: ' + DJNAMES.get(dj, 'Off'), 'dj', dj != 'off'),
                ('Lyrics', 'lyrics', LY[0]),
                ('Night', 'night', os.path.exists(CFG + '/night'))])
@@ -978,11 +978,11 @@ def build(width, running, rows, status_auto):
 
 
 HELP = [('Space', 'play/pause'), ('\u2190/\u2192', 'back/next (hold to seek)'), ('\u2191/\u2193 +/-', 'volume'), (',/.', 'rating (half stars)'),
-        ('S', 'shuffle'), ('R', 'repeat'), ('F', 'favourite'), ('B', 'similar albums'), ('A', 'similar artists'), ('G', 'guest DJ'),
+        ('S', 'shuffle'), ('R', 'repeat'), ('F', 'favourite'), ('B', 'similar albums'), ('M', 'similar songs'), ('G', 'guest DJ'),
         ('L', 'lyrics'), ('N', 'night'), ('O', 'radio on/off'), ('C', 'next speaker'), ('I', 'system details'), ('1-99', 'station'),
         ('Wheel PgUp/PgDn', 'scroll'), ('X', 'exit')]
 # the shortcut letter of each button
-BKEYS = {'pause': 'p', 'shuffle': 's', 'repeat': 'r', 'fav': 'f', 'albumradio': 'b', 'artistradio': 'a', 'dj': 'g',
+BKEYS = {'pause': 'p', 'shuffle': 's', 'repeat': 'r', 'fav': 'f', 'albumradio': 'b', 'trackradio': 'm', 'dj': 'g',
          'lyrics': 'l', 'night': 'n', 'radio': 'o', 'tools': 'i'}
 
 
@@ -1002,8 +1002,8 @@ def help_lines(width):
         n += w
     return lines + [cur]
 
-WEBACTS = {'shuffle', 'repeat', 'albumradio', 'artistradio', 'night', 'reshuffle', 'back10', 'fwd10'}
-BUSY = {'spk': 'Switching speakers…', 'albumradio': 'Finding similar albums…', 'artistradio': 'Finding similar artists…'}
+WEBACTS = {'shuffle', 'repeat', 'albumradio', 'trackradio', 'night', 'reshuffle', 'back10', 'fwd10'}
+BUSY = {'spk': 'Switching speakers…', 'albumradio': 'Finding similar albums…', 'trackradio': 'Finding similar songs…'}
 MSG = ['', 0]
 
 

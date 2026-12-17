@@ -31,7 +31,7 @@ button. Anyone at home can change the station from a phone or computer.
   more from the artist, songs from the same years, or a short path to the next song.
 - **Mix builder:** pick artists and albums and play them together, alone or with similar artists.
 - **Sonic Adventure:** pick a start and an end song, and hear a path of songs from one to the other.
-- **Similar albums** and **Similar artists** start a new radio from what's playing. Tap the album to carry on with
+- **Similar albums** and **Similar songs** start a new radio from what's playing. Tap the album to carry on with
   the whole album.
 - Lyrics for the song playing.
 
@@ -81,7 +81,7 @@ button. Anyone at home can change the station from a phone or computer.
 ### Home Assistant
 - Homewave as a media player in Home Assistant, with the [Homewave integration](https://github.com/patrickdsp/homewave-ha):
   what plays, the controls, volume, stations, the speaker or group, night mode, and the Favourite, Similar
-  albums and Similar artists buttons.
+  albums and Similar songs buttons.
 - Home Assistant finds Homewave on the network by itself. Turn that off in **System details > Connections**.
 - Through Home Assistant's HomeKit Bridge it can show in Apple Home too.
 
@@ -122,12 +122,12 @@ button. Anyone at home can change the station from a phone or computer.
 
 ## Changelog
 - **2.0.1** (2026-12-17): A sample rate menu for line outs: Auto plays each song at its own rate, or pick one
-  rate from those the output supports.
+  rate from those the output supports. Similar songs is back in place of Similar artists, with up to 300 songs.
 - **2.0.0** (2026-12-17): A redesigned web player: light, dark and automatic looks, one set of colours you can
   edit, joined buttons and tooltips everywhere. Crossfade between albums with two players. Guest DJ, the mix
   builder and Sonic Adventure. Save anything that plays as a station, and sort stations into three groups you
   can rename and fold away. Browse each library down to the songs. System details is now Schedule, Playback,
-  Speakers, Connections and Maintenance. Similar songs and Same genre are replaced by Similar artists, Guest DJ
+  Speakers, Connections and Maintenance. Same genre is replaced by Guest DJ
   and the mix builder; All Music and Favourites are no longer made by Homewave.
 - **1.4.0** (2026-12-15): AES67 output for AES67 and RAVENNA gear, following the network's rate and clock. The
   server's own line out as a speaker. Check ports.
