@@ -100,11 +100,12 @@ h2{font-size:clamp(28px,3.2vw,38px);line-height:1.15;letter-spacing:-.025em;font
 @media (prefers-reduced-motion:reduce){.show img,.show ul,.tile{transition:none}}
 
 /* gallery: every shot the same width */
-.gallery{columns:3 280px;column-gap:20px}
+.gallery{columns:2 280px;column-gap:20px}
 .gallery figure{break-inside:avoid;margin:0 0 26px}
 .gallery .wide{column-span:all;margin-top:6px}
 .gallery .ph img{max-width:260px}
-.gallery img{width:100%;height:auto;display:block;border-radius:var(--r);box-shadow:0 0 0 1px var(--line);cursor:zoom-in}
+.gallery img{width:100%;height:auto;display:block;border-radius:var(--r);box-shadow:0 0 0 1px var(--line)}
+.shot img,#showi,.gallery img{cursor:zoom-in}
 figcaption{font-size:14px;color:var(--mut);margin-top:9px}
 
 /* getting started */
@@ -213,25 +214,17 @@ footer{margin:120px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
     <button type="button" class="tile" data-n="7"><b>Terminal and Home Assistant</b><span>Over SSH, and in your smart home</span></button>
   </div>
   <div class="show">
-    <figure><img id="showi" src="images/player.png" alt="The player"><figcaption id="showc">The player</figcaption></figure>
+    <figure><img id="showi" src="images/player-full.png" alt="The full player"><figcaption id="showc">The full player</figcaption></figure>
     <ul id="showl"><li>Turn a speaker on and the music starts</li><li>Turn it off and it pauses; the same song carries on next time</li><li>A schedule changes stations, or switches off, at set times</li><li>Night mode lowers the bass at the times you set</li></ul>
   </div>
 </section>
 
 <section id="screens">
   <h2>A look around</h2>
-  <p class="intro">Tap a picture to see it full size.</p>
+  <p class="intro">Tap any picture on this page to see it full size.</p>
   <div class="gallery">
     <figure><img src="images/player-light.png" alt="The web player in the light look" loading="lazy"><figcaption>The light look</figcaption></figure>
-    <figure class="ph"><img src="images/phone.png" alt="The web player on a phone" loading="lazy"><figcaption>On a phone</figcaption></figure>
-    <figure><img src="images/player-full.png" alt="The full player with track details and the playlist" loading="lazy"><figcaption>The full player</figcaption></figure>
-    <figure><img src="images/stations.png" alt="The stations: playlists, decades and genres" loading="lazy"><figcaption>Your stations</figcaption></figure>
-    <figure><img src="images/edit-stations.png" alt="Editing a station: genres, styles and moods, with year and rating rules" loading="lazy"><figcaption>Editing a station</figcaption></figure>
     <figure><img src="images/lock.png" alt="Controls on an iPhone lock screen" loading="lazy"><figcaption>On the lock screen</figcaption></figure>
-    <figure><img src="images/system.png" alt="System details: schedule, playback, speakers, connections and maintenance" loading="lazy"><figcaption>Speakers and system details</figcaption></figure>
-    <figure><img src="images/mix.png" alt="Search results grouped by library, with the mix builder" loading="lazy"><figcaption>Search and the mix builder</figcaption></figure>
-    <figure><img src="images/browse.png" alt="A library opened down to an album's songs" loading="lazy"><figcaption>Browsing a library</figcaption></figure>
-    <figure class="wide"><img src="images/terminal.png" alt="The terminal screen with the same layout as the web player" loading="lazy"><figcaption>The terminal screen</figcaption></figure>
   </div>
 </section>
 
@@ -298,7 +291,7 @@ footer{margin:120px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
 
   /* what it does: the panel shows the tile pointed at */
   var SHOW=[
-      {i:"images/player.png",c:"The player",l:["Turn a speaker on and the music starts","Turn it off and it pauses; the same song carries on next time","A schedule changes stations, or switches off, at set times","Night mode lowers the bass at the times you set"]},
+      {i:"images/player-full.png",c:"The full player",l:["Turn a speaker on and the music starts","Turn it off and it pauses; the same song carries on next time","A schedule changes stations, or switches off, at set times","Night mode lowers the bass at the times you set"]},
       {i:"images/stations.png",c:"Your stations",l:["Built from your own genres, styles, moods, decades and ratings","Your Plex playlists play as stations too","Sort them into three groups you can rename and fold away","Save anything that plays, a mix or an album, as a station"]},
       {i:"images/edit-stations.png",c:"Editing a station",l:["Pick genres, styles and moods to include or leave out","Year and star rating rules","Choose which libraries it plays from","Shuffled, or in order with resume"]},
       {i:"images/mix.png",c:"Search and the mix builder",l:["Six Guest DJs slip songs between the station&#x27;s songs","Build a mix from artists and albums","Sonic Adventure: a path of songs from one to another","Similar albums and Similar songs from what is playing"]},
@@ -331,13 +324,13 @@ footer{margin:120px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
   }
 
   /* image viewer */
-  var imgs=[].slice.call(document.querySelectorAll('.gallery img')),
+  var imgs=[].slice.call(document.querySelectorAll('.shot img, #showi, .gallery img')),
       lb=document.getElementById('lb'),big=lb.querySelector('img'),cap=lb.querySelector('.cap'),
       i=0,last=null;
   function show(n){
     i=(n+imgs.length)%imgs.length;
     var im=imgs[i],fc=im.parentNode.querySelector('figcaption');
-    big.src=im.currentSrc||im.src;big.alt=im.alt;cap.textContent=fc?fc.textContent:'';
+    big.src=im.currentSrc||im.src;big.alt=im.alt;cap.textContent=fc?fc.textContent:(im.alt||'');
   }
   function open(n){last=document.activeElement;show(n);lb.classList.add('open');document.body.style.overflow='hidden';lb.querySelector('.x').focus()}
   function close(){lb.classList.remove('open');document.body.style.overflow='';if(last)last.focus()}
