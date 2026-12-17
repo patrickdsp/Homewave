@@ -52,6 +52,10 @@ h1{font-size:clamp(42px,6vw,72px);line-height:1.02;letter-spacing:-.035em;font-w
 .note{font-size:14px;color:var(--mut);margin-top:14px}
 .shot{margin:0;position:relative}
 .shot img{width:100%;height:auto;display:block;border-radius:22px;box-shadow:0 30px 80px rgba(0,0,0,.55),0 0 0 1px var(--line)}
+/* the player shows its dark look, then its light look */
+.shot .lt{position:absolute;inset:0;opacity:0;box-shadow:none}
+@media (prefers-reduced-motion:no-preference){.shot .lt{animation:looks 10s ease-in-out 2s infinite}}
+@keyframes looks{0%,40%{opacity:0}50%,90%{opacity:1}100%{opacity:0}}
 
 /* the dial: tap a station and the needle tunes to it */
 .dial{margin:72px 0 0;padding:22px 26px 18px;background:var(--card);border-radius:22px;box-shadow:inset 0 1px 0 var(--keyhi),0 1px 2px var(--keylo)}
@@ -178,7 +182,7 @@ footer{margin:120px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
     </div>
     <p class="note">Free and open source, for Ubuntu 26.04, Debian 13 and other Debian-based systems.</p>
   </div>
-  <figure class="shot"><img src="images/player.png" alt="The Homewave web player: the song playing, the waveform and the controls"></figure>
+  <figure class="shot"><img src="images/player.png" alt="The Homewave web player in the dark look"><img class="lt" src="images/player-light.png" alt="The Homewave web player in the light look"></figure>
 </header>
 
 <div class="dial" style="--at:51%" aria-label="Stations, laid out like an FM dial">
@@ -213,7 +217,7 @@ footer{margin:120px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
     <button type="button" class="tile" data-n="7"><b>Terminal and Home Assistant</b><span>Over SSH, and in your smart home</span></button>
   </div>
   <div class="show">
-    <figure><div class="pics"><img id="showi" src="images/player-light.png" alt="The light look"><img id="showj" class="hid" src="" alt=""></div><figcaption id="showc">The light look</figcaption></figure>
+    <figure><div class="pics"><img id="showi" src="images/player-full.png" alt="The full player"><img id="showj" class="hid" src="" alt=""></div><figcaption id="showc">The full player</figcaption></figure>
     <div class="txt" id="showt"><h3 id="showh">Plays by itself</h3><p class="sub" id="shows">Starts with the speaker, follows a schedule</p><ul id="showl"><li>Turn a speaker on and the music starts</li><li>Turn it off and it pauses; the same song carries on next time</li><li>A schedule changes stations, or switches off, at set times</li><li>Night mode lowers the bass at the times you set</li></ul></div>
   </div>
 </section>
@@ -282,7 +286,7 @@ footer{margin:120px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
 
   /* what it does: the panel shows the tile pointed at */
   var SHOW=[
-      {i:"images/player-light.png",c:"The light look",l:["Turn a speaker on and the music starts","Turn it off and it pauses; the same song carries on next time","A schedule changes stations, or switches off, at set times","Night mode lowers the bass at the times you set"]},
+      {i:"images/player-full.png",c:"The full player",l:["Turn a speaker on and the music starts","Turn it off and it pauses; the same song carries on next time","A schedule changes stations, or switches off, at set times","Night mode lowers the bass at the times you set"]},
       {i:"images/stations.png",c:"Your stations",l:["Built from your own genres, styles, moods, decades and ratings","Your Plex playlists play as stations too","Sort them into three groups you can rename and fold away","Save anything that plays, a mix or an album, as a station"]},
       {i:"images/edit-stations.png",c:"Editing a station",l:["Pick genres, styles and moods to include or leave out","Year and star rating rules","Choose which libraries it plays from","Shuffled, or in order with resume"]},
       {i:"images/mix.png",c:"Search and the mix builder",l:["Six Guest DJs slip songs between the station&#x27;s songs","Build a mix from artists and albums","Sonic Adventure: a path of songs from one to another","Similar albums and Similar songs from what is playing"]},
@@ -318,15 +322,18 @@ footer{margin:120px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
   }
 
   /* image viewer */
-  var imgs=[].slice.call(document.querySelectorAll('.shot img, #showi, #showj')),
+  var imgs=[].slice.call(document.querySelectorAll('.shot img:not(.lt), #showi, #showj')),
       lb=document.getElementById('lb'),big=lb.querySelector('img'),cap=lb.querySelector('.cap'),
       i=0,last=null;
   function vis(){return imgs.filter(function(x){return !x.classList.contains('hid')&&x.getAttribute('src')})}
   function show(n){
     var v=vis();i=(n+v.length)%v.length;
     var im=v[i],fc=im.parentNode.querySelector('figcaption');
+    if(im===dk&&+getComputedStyle(lt).opacity>.5)im=lt;
     big.src=im.currentSrc||im.src;big.alt=im.alt;cap.textContent=fc?fc.textContent:(im.alt||'');
   }
+  var lt=document.querySelector('.shot .lt'),dk=document.querySelector('.shot img:not(.lt)');
+  lt.addEventListener('click',function(){open(0)});
   function open(n){last=document.activeElement;show(n);lb.classList.add('open');document.body.style.overflow='hidden';lb.querySelector('.x').focus()}
   function close(){lb.classList.remove('open');document.body.style.overflow='';if(last)last.focus()}
   imgs.forEach(function(im,n){
