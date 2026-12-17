@@ -91,7 +91,10 @@ h2{font-size:clamp(28px,3.2vw,38px);line-height:1.15;letter-spacing:-.025em;font
 .tile.on b{color:var(--acc)}
 .show{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:40px;align-items:center;margin-top:16px;background:var(--card);border-radius:22px;padding:28px}
 .show figure{margin:0;display:flex;flex-direction:column;align-items:center}
-.show img{max-width:100%;max-height:440px;width:auto;height:auto;display:block;border-radius:var(--r);box-shadow:0 0 0 1px var(--line);transition:opacity .22s}
+.show .pics{display:flex;gap:16px;align-items:center;justify-content:center;max-width:100%}
+.show img{max-width:100%;max-height:440px;width:auto;height:auto;display:block;border-radius:var(--r);box-shadow:0 0 0 1px var(--line);transition:opacity .22s;min-width:0}
+.show .pics img+img{max-width:48%}
+.show img.hid{display:none}
 .show ul{margin:0;padding:0 0 0 20px;font-size:17px;line-height:1.5;transition:opacity .22s}
 .show li{margin:0 0 12px}
 .show li::marker{color:var(--acc)}
@@ -99,13 +102,7 @@ h2{font-size:clamp(28px,3.2vw,38px);line-height:1.15;letter-spacing:-.025em;font
 @media (max-width:860px){.tiles{grid-template-columns:1fr 1fr}.show{grid-template-columns:1fr;gap:22px;padding:20px}}
 @media (prefers-reduced-motion:reduce){.show img,.show ul,.tile{transition:none}}
 
-/* gallery: every shot the same width */
-.gallery{columns:2 280px;column-gap:20px}
-.gallery figure{break-inside:avoid;margin:0 0 26px}
-.gallery .wide{column-span:all;margin-top:6px}
-.gallery .ph img{max-width:260px}
-.gallery img{width:100%;height:auto;display:block;border-radius:var(--r);box-shadow:0 0 0 1px var(--line)}
-.shot img,#showi,.gallery img{cursor:zoom-in}
+.shot img,#showi,#showj{cursor:zoom-in}
 figcaption{font-size:14px;color:var(--mut);margin-top:9px}
 
 /* getting started */
@@ -162,7 +159,6 @@ footer{margin:120px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
   </a>
   <nav aria-label="Pages">
     <a href="#features">Features</a>
-    <a href="#screens">Screens</a>
     <a href="#start">Get started</a>
     <a href="https://github.com/patrickdsp/Homewave/wiki">Wiki</a>
   </nav>
@@ -214,19 +210,11 @@ footer{margin:120px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
     <button type="button" class="tile" data-n="7"><b>Terminal and Home Assistant</b><span>Over SSH, and in your smart home</span></button>
   </div>
   <div class="show">
-    <figure><img id="showi" src="images/player-full.png" alt="The full player"><figcaption id="showc">The full player</figcaption></figure>
+    <figure><div class="pics"><img id="showi" src="images/player-light.png" alt="The light look"><img id="showj" class="hid" src="" alt=""></div><figcaption id="showc">The light look</figcaption></figure>
     <ul id="showl"><li>Turn a speaker on and the music starts</li><li>Turn it off and it pauses; the same song carries on next time</li><li>A schedule changes stations, or switches off, at set times</li><li>Night mode lowers the bass at the times you set</li></ul>
   </div>
 </section>
 
-<section id="screens">
-  <h2>A look around</h2>
-  <p class="intro">Tap any picture on this page to see it full size.</p>
-  <div class="gallery">
-    <figure><img src="images/player-light.png" alt="The web player in the light look" loading="lazy"><figcaption>The light look</figcaption></figure>
-    <figure><img src="images/lock.png" alt="Controls on an iPhone lock screen" loading="lazy"><figcaption>On the lock screen</figcaption></figure>
-  </div>
-</section>
 
 <section id="start">
   <h2>Get started</h2>
@@ -291,29 +279,31 @@ footer{margin:120px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
 
   /* what it does: the panel shows the tile pointed at */
   var SHOW=[
-      {i:"images/player-full.png",c:"The full player",l:["Turn a speaker on and the music starts","Turn it off and it pauses; the same song carries on next time","A schedule changes stations, or switches off, at set times","Night mode lowers the bass at the times you set"]},
+      {i:"images/player-light.png",c:"The light look",l:["Turn a speaker on and the music starts","Turn it off and it pauses; the same song carries on next time","A schedule changes stations, or switches off, at set times","Night mode lowers the bass at the times you set"]},
       {i:"images/stations.png",c:"Your stations",l:["Built from your own genres, styles, moods, decades and ratings","Your Plex playlists play as stations too","Sort them into three groups you can rename and fold away","Save anything that plays, a mix or an album, as a station"]},
       {i:"images/edit-stations.png",c:"Editing a station",l:["Pick genres, styles and moods to include or leave out","Year and star rating rules","Choose which libraries it plays from","Shuffled, or in order with resume"]},
       {i:"images/mix.png",c:"Search and the mix builder",l:["Six Guest DJs slip songs between the station&#x27;s songs","Build a mix from artists and albums","Sonic Adventure: a path of songs from one to another","Similar albums and Similar songs from what is playing"]},
       {i:"images/browse.png",c:"Browsing a library",l:["Search artists, albums and songs","Browse each library by genre, style and mood","Star ratings saved back to Plex","Audiobooks and DJ sets play in order and resume"]},
       {i:"images/system.png",c:"Speakers in System details",l:["Bluetooth, with a lighter codec on a weak signal","AirPlay 2, with pairing and groups that play in sync","AES67 and RAVENNA gear at 44.1 to 192 kHz","The server&#x27;s line out, at each song&#x27;s rate or one you pick"]},
-      {i:"images/phone.png",c:"On a phone",l:["Every phone and computer at home can change the station","Light, dark or automatic look","Controls on the iPhone lock screen","Crossfade and gapless albums on every speaker"]},
+      {i:"images/phone.png",j:"images/lock.png",c:"On a phone and the lock screen",l:["Every phone and computer at home can change the station","Light, dark or automatic look","Controls on the iPhone lock screen","Crossfade and gapless albums on every speaker"]},
       {i:"images/terminal.png",c:"The terminal screen",l:["The same screen as a terminal over SSH, with the mouse","Home Assistant finds Homewave by itself","Buttons, speaker and night mode in Home Assistant","Apple Home through HomeKit Bridge"]}
   ];
-  var tiles=[].slice.call(document.querySelectorAll('.tile')),si=document.getElementById('showi'),sc=document.getElementById('showc'),sl=document.getElementById('showl'),cur=0,swapT=null;
+  var tiles=[].slice.call(document.querySelectorAll('.tile')),si=document.getElementById('showi'),sj=document.getElementById('showj'),sc=document.getElementById('showc'),sl=document.getElementById('showl'),cur=0,swapT=null;
   function showTile(n){
     if(n===cur)return;cur=n;
     tiles.forEach(function(t,k){t.classList.toggle('on',k===n)});
-    clearTimeout(swapT);si.classList.add('out');sl.classList.add('out');
+    clearTimeout(swapT);si.classList.add('out');sj.classList.add('out');sl.classList.add('out');
     swapT=setTimeout(function(){
       var d=SHOW[n];si.src=d.i;si.alt=d.c;sc.textContent=d.c;
+      if(d.j){sj.src=d.j;sj.alt=d.c;sj.classList.remove('hid');}else{sj.classList.add('hid');sj.removeAttribute('src');}
+      sj.classList.remove('out');
       sl.innerHTML=d.l.map(function(x){return '<li>'+x+'</li>'}).join('');
       sl.classList.remove('out');
       if(si.complete)si.classList.remove('out');else si.onload=function(){si.classList.remove('out')};
     },170);
   }
   tiles.forEach(function(t,k){t.addEventListener('mouseenter',function(){showTile(k)});t.addEventListener('focus',function(){showTile(k)});t.addEventListener('click',function(){showTile(k)});});
-  SHOW.forEach(function(d){var im=new Image();im.src=d.i;});
+  SHOW.forEach(function(d){var im=new Image();im.src=d.i;if(d.j){var jm=new Image();jm.src=d.j;}});
 
   /* the dial tunes in when the page opens, as before */
   var needle=dial.querySelector('.needle'),start=getComputedStyle(dial).getPropertyValue('--at');
@@ -324,20 +314,21 @@ footer{margin:120px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
   }
 
   /* image viewer */
-  var imgs=[].slice.call(document.querySelectorAll('.shot img, #showi, .gallery img')),
+  var imgs=[].slice.call(document.querySelectorAll('.shot img, #showi, #showj')),
       lb=document.getElementById('lb'),big=lb.querySelector('img'),cap=lb.querySelector('.cap'),
       i=0,last=null;
+  function vis(){return imgs.filter(function(x){return !x.classList.contains('hid')&&x.getAttribute('src')})}
   function show(n){
-    i=(n+imgs.length)%imgs.length;
-    var im=imgs[i],fc=im.parentNode.querySelector('figcaption');
+    var v=vis();i=(n+v.length)%v.length;
+    var im=v[i],fc=im.parentNode.querySelector('figcaption');
     big.src=im.currentSrc||im.src;big.alt=im.alt;cap.textContent=fc?fc.textContent:(im.alt||'');
   }
   function open(n){last=document.activeElement;show(n);lb.classList.add('open');document.body.style.overflow='hidden';lb.querySelector('.x').focus()}
   function close(){lb.classList.remove('open');document.body.style.overflow='';if(last)last.focus()}
   imgs.forEach(function(im,n){
     im.tabIndex=0;im.setAttribute('role','button');
-    im.addEventListener('click',function(){open(n)});
-    im.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();open(n)}});
+    im.addEventListener('click',function(){open(vis().indexOf(im))});
+    im.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();open(vis().indexOf(im))}});
   });
   lb.querySelector('.x').onclick=close;
   lb.querySelector('.pv').onclick=function(e){e.stopPropagation();show(i-1)};
