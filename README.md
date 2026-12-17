@@ -120,6 +120,20 @@ button. Anyone at home can change the station from a phone or computer.
 - AirPlay 2 and AES67 both use the PTP ports, so one of them runs at a time. AirPlay is the default; switch in
   **System details > Speakers**. AES67 is tested on a RAVENNA network; other AES67 gear is expected to work.
 
+## Plex Pass
+Homewave works with a free Plex account. Plex Pass adds Plex's sonic analysis, which a few features use.
+
+| without Plex Pass | with Plex Pass, also |
+|---|---|
+| stations from genres, styles, moods, decades and ratings | Similar songs and Similar albums |
+| your Plex playlists, the schedule and night mode | Sonic Adventure |
+| every speaker, crossfade and the line out rates | Guest DJs Stretch, Freeze and Gemini |
+| search, browse, star ratings and the mix builder | sound-based picks for **With similar artists** |
+| Guest DJs Contempo, Groupie and Twofer | |
+
+Without Plex Pass, **With similar artists** in the mix builder uses Plex's list of similar artists instead.
+Lyrics come from Plex, where they are a Plex Pass feature.
+
 ## Changelog
 - **2.0.1** (2026-12-17): A sample rate menu for line outs: Auto plays each song at its own rate, or pick one
   rate from those the output supports. Similar songs is back in place of Similar artists, with up to 300 songs.
