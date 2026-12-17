@@ -24,8 +24,11 @@ DEFAULTS = {
     'pinned': [],
     # names of the three station groups in the web player (empty: Playlists, Decades, Stations)
     'groups': ['', '', ''],
-    # stations the listener pinned to the top (Pin to the top in the station editor)
+    # stations pinned to the top before 2.0.1; moved into st_groups (group 0) on load
     'pins': [],
+    # the group each station is shown in (0, 1 or 2), set with Group in the station editor; stations not
+    # listed go by their kind: decades in group 1, the rest in group 2
+    'st_groups': {},
     # the web page's colours: 'default' (colours-default.css) or 'user' (colours-user.css in ~/Homewave)
     'colours': 'default',
     'min_tracks': 30,
@@ -65,6 +68,12 @@ def load():
         if k in out['pinned']:
             out['pinned'] = [p for p in out['pinned'] if p != k]
             out['pins'] = [k] + [p for p in out.get('pins', []) if p != k]
+    # pins (2.0.0) are the first group now
+    if out.get('pins'):
+        g = dict(out.get('st_groups') or {})
+        for k in out['pins']:
+            g.setdefault(k, 0)
+        out['st_groups'], out['pins'] = g, []
     n = out['night']
     if 'start' in n or 'end' in n:  # older configs: one window in whole hours
         if 'windows' not in c.get('night', {}):
