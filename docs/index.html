@@ -63,6 +63,11 @@ figcaption{font-size:14px;margin-top:10px}
 .shots.more{grid-template-columns:repeat(3,1fr);margin-top:28px}
 .shots .wide{grid-column:1/-1}
 .shots.pair{grid-template-columns:1.15fr 1fr;margin-top:28px}
+.shots.even{grid-template-columns:repeat(2,1fr);margin-top:28px}
+.shots.even figure:first-child{grid-column:auto}
+.shots.even figure.wide{grid-column:1/-1}
+.shots.phones{grid-template-columns:260px 370px;justify-content:start;margin-top:28px}
+.shots.phones figure:first-child{grid-column:auto}
 
 .does{columns:2 300px;column-gap:56px;padding:0;margin:8px 0 0;list-style:none}
 .does li{break-inside:avoid;padding:14px 0 16px;border-top:1px solid var(--line)}
@@ -89,6 +94,7 @@ footer{margin:110px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
   .shots.more{grid-template-columns:1fr 1fr}
   .shots.more figure:first-child{grid-column:auto}
   .shots.pair{grid-template-columns:1fr}
+  .shots.phones{grid-template-columns:1fr 1.4fr}
   .steps,.pair{grid-template-columns:1fr;gap:28px}
   section{padding-top:72px}
 }
@@ -143,25 +149,21 @@ footer{margin:110px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
 <section>
   <h2>A player for the whole house</h2>
   <p class="col">Anyone at home can open the web player on a phone or computer to change the station, skip a song or switch speakers. The server does the playing.</p>
-  <div class="shots">
+  <div class="shots even">
     <figure><img src="images/player.png" alt="The web player showing the song that is playing, track details and the controls" loading="lazy"><figcaption>The web player</figcaption></figure>
-    <figure><img src="images/phone.png" alt="The web player on a phone" loading="lazy"><figcaption>On a phone</figcaption></figure>
-    <figure><img src="images/stations.png" alt="The list of stations: playlists, decades and genres" loading="lazy"><figcaption>Your stations</figcaption></figure>
-  </div>
-  <div class="shots pair">
     <figure><img src="images/player-light.png" alt="The web player in the light look" loading="lazy"><figcaption>The light look</figcaption></figure>
     <figure><img src="images/player-full.png" alt="The full player with track details, speakers and system details" loading="lazy"><figcaption>The full player</figcaption></figure>
-  </div>
-  <div class="shots more">
+    <figure><img src="images/stations.png" alt="The list of stations: playlists, decades and genres" loading="lazy"><figcaption>Your stations</figcaption></figure>
     <figure><img src="images/system.png" alt="System details: schedule, playback, speakers, connections and maintenance" loading="lazy"><figcaption>System details and speakers</figcaption></figure>
     <figure><img src="images/edit-stations.png" alt="Editing a station: genres, styles and moods, with year and rating rules" loading="lazy"><figcaption>Editing a station</figcaption></figure>
-    <figure><img src="images/lock.png" alt="Next, Back, Play, Pause and scrubbing on an iPhone lock screen" loading="lazy"><figcaption>On the lock screen</figcaption></figure>
-  </div>
-  <div class="shots pair">
     <figure><img src="images/mix.png" alt="Search results grouped by library, with the mix builder" loading="lazy"><figcaption>Search and the mix builder</figcaption></figure>
     <figure><img src="images/browse.png" alt="A library opened down to an album's songs" loading="lazy"><figcaption>Browsing a library</figcaption></figure>
   </div>
-  <div class="shots pair">
+  <div class="shots phones">
+    <figure><img src="images/phone.png" alt="The web player on a phone" loading="lazy"><figcaption>On a phone</figcaption></figure>
+    <figure><img src="images/lock.png" alt="Next, Back, Play, Pause and scrubbing on an iPhone lock screen" loading="lazy"><figcaption>On the lock screen</figcaption></figure>
+  </div>
+  <div class="shots even">
     <figure class="wide"><img src="images/terminal.png" alt="The terminal screen with the same layout as the web player" loading="lazy"><figcaption>The terminal screen</figcaption></figure>
   </div>
 </section>
