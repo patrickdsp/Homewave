@@ -9,7 +9,7 @@ import json, os, re, subprocess, sys
 ENV = '/etc/homewave/ptp.env'
 PTP, AIRPTP = 'homewave-ptp.service', 'homewave-airptpd.service'
 PORTS = ('319/udp', '320/udp', '9875/udp')   # incoming: PTP event, PTP general, SAP (the stream itself only goes out)
-# every incoming port Homewave uses, for Check ports in Tools (the web player's port is added from the call)
+# every incoming port Homewave uses, for Check ports in Maintenance (the web player's port is added from the call)
 ALL_PORTS = [('5353', 'udp', 'Finding AirPlay speakers, AES67 streams; Home Assistant (mDNS)'),
              ('6001-6002', 'udp', 'AirPlay control and timing'),
              ('319-320', 'udp', 'AirPlay 2 or AES67 clock (PTP)'),

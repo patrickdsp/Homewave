@@ -21,8 +21,17 @@ DEFAULTS = {
     'web': {'host': '0.0.0.0', 'port': 7682},
     'iface': '',
     'schedule': [],
-    'pinned': ['all music', 'favourites'],
+    'pinned': [],
+    # names of the three station groups in the web player (empty: Playlists, Decades, Stations)
+    'groups': ['', '', ''],
+    # stations the listener pinned to the top (Pin to the top in the station editor)
+    'pins': [],
+    # the web page's colours: 'default' (colours-default.css) or 'user' (colours-user.css in ~/Homewave)
+    'colours': 'default',
     'min_tracks': 30,
+    # stations: songs of different albums overlap by this many seconds; songs on one album stay gapless
+    'crossfade': 4,
+    'crossfade_on': False,
     # saved spots in albums (In order stations with Resume on) are forgotten after this many days
     'spot_days': 60,
     # night mode: low shelf on the speakers during these windows [[from, to], ...]
@@ -50,6 +59,12 @@ def load():
     w = out['web']
     if not isinstance(w.get('host'), str) or not re.fullmatch(r'[A-Za-z0-9.:\-\[\]]*', w['host'].strip()):
         w['host'] = '0.0.0.0'  # something that cannot be an address (e.g. pasted text): listen everywhere
+    # All Music and Favourites used to be pinned by Homewave itself; they are now ordinary stations,
+    # pinned by the listener
+    for k in ('favourites', 'all music'):
+        if k in out['pinned']:
+            out['pinned'] = [p for p in out['pinned'] if p != k]
+            out['pins'] = [k] + [p for p in out.get('pins', []) if p != k]
     n = out['night']
     if 'start' in n or 'end' in n:  # older configs: one window in whole hours
         if 'windows' not in c.get('night', {}):
@@ -267,6 +282,17 @@ def schedule():
 
 
 _mt = [None]
+
+
+def crossfade():
+    """Seconds of crossfade between albums now, 0 when off (read again when config.json changes)."""
+    c = fresh()
+    if c.get('crossfade_on') is not True:
+        return 0
+    try:
+        return min(max(float(c.get('crossfade') or 0), 0), 12)
+    except (TypeError, ValueError):
+        return 0
 
 
 def fresh():
@@ -1311,7 +1337,7 @@ def aes67_phc(iface):
 
 
 def aes67_rate():
-    """The stream's rate: the one set in Tools, or with Auto (the default) the rate the network uses."""
+    """The stream's rate: the one set in System details > Speakers, or with Auto (the default) the rate the network uses."""
     c = fresh()
     r = c.get('aes67_rate', 'auto')
     if r == 'auto':
@@ -1776,7 +1802,7 @@ def set_output_mode(mode, rate=None):
     save(c)
     fresh()
     # AES67 fully unloaded: the stream and its announcement stop (receivers drop it), its settings file
-    # goes, and the PTP clock hands its ports back to AirPlay 2; the choices in Tools are kept for next time
+    # goes, and the PTP clock hands its ports back to AirPlay 2; the choices in System details are kept for next time
     subprocess.run(['systemctl', '--user', 'disable', '--now', 'homewave-aes67'], capture_output=True, timeout=60)
     try:
         os.remove(AES67_CONF)

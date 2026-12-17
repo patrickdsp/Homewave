@@ -325,7 +325,7 @@ if artistmode:
     nm = None
     try:
         nm = open(CFG + '/artist-name').read().strip().lower()
-        _am = json.load(open(CFG + '/cache/all-music.json'))
+        _am = json.load(open(CFG + '/cache/library.json' if os.path.exists(CFG + '/cache/library.json') else CFG + '/cache/all-music.json'))
     except (OSError, ValueError):
         _am = None
     if nm and _am:
@@ -707,7 +707,10 @@ def keep_sink():
 
 threading.Thread(target=keep_sink, daemon=True).start()
 threading.Thread(target=listen, daemon=True).start()  # Bluetooth speaker buttons; idle for other speakers
-threading.Thread(target=normalize, daemon=True).start()
+# stations: two decks that crossfade; audiobooks and albums: one player, as before
+DECKS = not (bookmode or albummode) and len(files) > 1
+if not DECKS:
+    threading.Thread(target=normalize, daemon=True).start()  # the decks set the level themselves
 if resume:
     threading.Thread(target=resume_seek, daemon=True).start()
 
@@ -731,4 +734,10 @@ def spot_seek():
 
 if SPOTSEEK:
     threading.Thread(target=spot_seek, daemon=True).start()
+if DECKS:
+    # stations play on two decks, so songs of different albums can crossfade (deck.py)
+    import deck
+    sys.exit(deck.run(SOCK, ['--no-video', '--really-quiet', '--audio-device=' + SINK], '/tmp/radio.m3u', files,
+                      first, gain_cached, radiocfg.crossfade, skip=lambda p: p in SPOTSEEK,
+                      log=lambda m: print(m, flush=True)))
 subprocess.run(['mpv', '--no-video', '--really-quiet', '--audio-device=' + SINK, '--input-ipc-server=' + SOCK, '--playlist=/tmp/radio.m3u', '--loop-playlist=inf', '--playlist-start=' + str(first), '--volume-gain=' + str(round(gain_cached(files[first]), 2))])

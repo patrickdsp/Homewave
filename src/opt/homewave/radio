@@ -27,7 +27,9 @@ def names():
     return sorted((k for k in json.load(open(CFG + '/stations.json')) if not k.startswith('_')), key=lambda k: (group(k), k))
 
 def group(k):
-    return 0 if k in radiocfg.C['pinned'] else 1 if re.fullmatch(r'\d{4}s|\d{4}(-\d{4})?', k) else 2
+    c = radiocfg.fresh()
+    pinned = k in c.get('pinned', []) or k in c.get('pins', [])  # the listener's pins too
+    return 0 if pinned else 1 if re.fullmatch(r'\d{4}s|\d{4}(-\d{4})?', k) else 2
 
 def current():
     try:
@@ -329,6 +331,22 @@ def stars(v):
     half = 1 if v - full * 2 >= 1 else 0
     return '\u2605' * full + ('\u00bd' if half else '') + '\u2606' * (5 - full - half)
 
+def rebuild_rated():
+    """After a rating change: build again, in the background, the stations with a rating rule (a Favourites
+    station is Track rating is 5 stars), so the change shows in them."""
+    import shlex
+    try:
+        st = json.load(open(CFG + '/stations.json'))
+    except (OSError, ValueError):
+        return
+    names = [k for k, v in st.items() if not k.startswith('_')
+             and (k == 'favourites' or any(str(x).startswith('rating:') for x in v))]
+    if names:
+        cmd = 'sleep 10; ' + '; '.join('RADIO_STATION=' + shlex.quote(n) + ' RADIO_WARM=1 RADIO_FORCE=1 timeout 120 '
+                                       'python3 /opt/homewave/radio.py' for n in names)
+        subprocess.Popen(['bash', '-c', cmd], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
 def do_favourite():
     try:
         path = q('path')
@@ -364,7 +382,7 @@ def do_favourite():
         urllib.request.urlopen(urllib.request.Request(f"{base}:/rate?key={k}&identifier=com.plexapp.plugins.library&rating={v}&X-Plex-Token={tok}", method='PUT'), timeout=3)
         json.dump(prev, open(pf, 'w'))
         new = cur()
-        subprocess.Popen(['bash', '-c', 'sleep 10; RADIO_STATION=favourites RADIO_WARM=1 RADIO_FORCE=1 timeout 120 python3 "/opt/homewave/radio.py"'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        rebuild_rated()
     except Exception:
         return "Favourite failed"
     old = _rating.get(path, (None, None, 0))
@@ -403,8 +421,8 @@ def do_rate(v):
     except (OSError, ValueError):
         pass
     _rating[path] = (str(v) if v else None, old[1], time.time())
-    if was != (v >= 10):  # 5 stars is a favourite: the Favourites station follows
-        subprocess.Popen(['bash', '-c', 'sleep 10; RADIO_STATION=favourites RADIO_WARM=1 RADIO_FORCE=1 timeout 120 python3 "/opt/homewave/radio.py"'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    if was != (v >= 10):  # 5 stars changed: stations with a rating rule follow
+        rebuild_rated()
     return ("Rated " + stars(v) + ": " + label(path)) if v else "Cleared rating: " + label(path)
 
 def do_rate_step(d):
@@ -617,15 +635,21 @@ TOOLS = [
     ('Update stations', ['radio-stations']),
     ('Rebuild caches (also runs daily at 05:00)', ['radio-years', 'radio-stations', 'radio-refresh']),
     ('Full setup (Plex sign-in, libraries, stations, speakers, web page)', ['radio-setup']),
+    ('Crossfade between albums', 'xf'),
     ('Count as played', 'plays'),
     ('Forget resume spots', 'spots'),
 ]
+# the Guest DJs, in the web page's order
+DJNAMES = {'stretch': 'Stretch', 'freeze': 'Freeze', 'gemini': 'Gemini', 'contempo': 'Contempo',
+           'groupie': 'Groupie', 'twofer': 'Twofer'}
 
 
 def _switch(what):
-    """The two on/off tools: (label with the current setting, web action that turns it the other way)."""
+    """The on/off tools: (label with the current setting, web action that turns it the other way)."""
     c = radiocfg.fresh()
-    if what == 'plays':
+    if what == 'xf':
+        on, n = c.get('crossfade_on') is True, c.get('crossfade', 4)
+        return f"Crossfade between albums, {n:g} s: {'On' if on else 'Off'}", f"xfset?on={0 if on else 1}&s={n:g}"
         on, n = c.get('plex_plays', True) is not False, int(c.get('plex_plays_pct', 5))
         return f"Count as played after {n} %: {'On' if on else 'Off'}", f"playsset?on={0 if on else 1}&pct={n}"
     on, n = c.get('spot_forget', True) is not False, int(c.get('spot_days', 60))
@@ -636,7 +660,7 @@ def tools_menu():
     """System details for the terminal screen: the setup sections and the tools, as on the web page."""
     sys.stdout.write("\033[H\033[2J\n  \033[1mSystem details\033[0m\n\n")
     for i, (label, what) in enumerate(TOOLS, 1):
-        if what in ('plays', 'spots'):
+        if what in ('xf', 'plays', 'spots'):
             label = _switch(what)[0]
         sys.stdout.write(f"   \033[38;2;85;128;168m{i}\033[0m  {label}\n")
     try:
@@ -660,7 +684,7 @@ def tools_menu():
     if not 1 <= n <= len(TOOLS):
         return ''
     label, what = TOOLS[n - 1]
-    if what in ('plays', 'spots'):
+    if what in ('xf', 'plays', 'spots'):
         return web(_switch(what)[1])
     if isinstance(what, str):
         return web(what)
@@ -732,8 +756,10 @@ if len(sys.argv) > 1:
 
 # ---- terminal screen: laid out like the web player, every button and row clickable ----
 
-SGR = {'': '', 'b': '\033[1m', 'dim': '\033[2m', 'lab': '\033[38;2;85;128;168m', 'key': '\033[1;36m',
-       'on': '\033[1;32m', 'bad': '\033[31m', 'yel': '\033[33m', 'grey': '\033[38;2;150;148;158m', 'head': '\033[1;38;2;85;128;168m'}
+# the web page's dark colours: accent blue, text greys, red, star yellow, connected green
+SGR = {'': '', 'b': '\033[1m', 'dim': '\033[38;2;114;123;139m', 'lab': '\033[38;2;90;155;226m', 'key': '\033[1;38;2;90;155;226m',
+       'on': '\033[1;38;2;90;155;226m', 'ok': '\033[38;2;95;211;154m', 'bad': '\033[38;2;223;111;104m', 'yel': '\033[38;2;230;185;85m',
+       'grey': '\033[38;2;139;148;165m', 'head': '\033[1;38;2;114;123;139m'}
 INFO_W = 14            # width of the row names ("Album artist" plus a gap)
 ST = {}                # flags from the web page's /api/state (shuffle, repeat, favourite)
 
@@ -903,14 +929,16 @@ def build(width, running, rows, status_auto):
     vol = vol_text() or '-'
     s.buttons([('−', 'voldown', False), ('Volume ' + vol, None, False), ('+', 'volup', False), ('', None, False),
                ('♥ Favourite', 'fav', ST.get('fav'))])
-    s.buttons([('Similar songs', 'trackradio', False), ('Similar albums', 'albumradio', False),
-               ('Same genre', 'randomalbums', False), ('Lyrics', 'lyrics', LY[0]),
+    dj = ST.get('dj') or 'off'
+    s.buttons([('Similar albums', 'albumradio', False),
+               ('Guest DJ: ' + DJNAMES.get(dj, 'Off'), 'dj', dj != 'off'),
+               ('Lyrics', 'lyrics', LY[0]),
                ('Night', 'night', os.path.exists(CFG + '/night'))])
     s.gap()
     sp = speaker()
     up = ': connected' in sp or ': streaming' in sp
     chip = tidy_speaker(rows.get('Speaker') or sp)
-    s.add([('  ● ', 'on' if up else 'bad'),
+    s.add([('  ● ', 'ok' if up else 'bad'),
            (chip.replace(': not connected', ''), ''), (': not connected' if 'not connected' in chip else '', 'bad')])
     if rows.get('Data'):
         s.add([('    ' + rows['Data'], 'dim')])
@@ -933,7 +961,8 @@ def build(width, running, rows, status_auto):
                 s.add()
     else:
         ns, cur = names(), current()
-        for g, head in ((0, 'Playlists'), (1, 'Decades'), (2, 'Stations')):
+        gn = (radiocfg.fresh().get('groups') or ['', '', '']) + ['', '', '']
+        for g, head in ((0, gn[0] or 'Playlists'), (1, gn[1] or 'Decades'), (2, gn[2] or 'Stations')):
             cells = [(i + 1, pretty(k), ('station', k), k == cur) for i, k in enumerate(ns) if group(k) == g]
             if cells:
                 s.add([('  ' + head, 'head')])
@@ -943,11 +972,11 @@ def build(width, running, rows, status_auto):
 
 
 HELP = [('Space', 'play/pause'), ('\u2190/\u2192', 'back/next (hold to seek)'), ('\u2191/\u2193 +/-', 'volume'), (',/.', 'rating (half stars)'),
-        ('S', 'shuffle'), ('R', 'repeat'), ('F', 'favourite'), ('M', 'similar songs'), ('B', 'similar albums'), ('G', 'same genre'),
+        ('S', 'shuffle'), ('R', 'repeat'), ('F', 'favourite'), ('B', 'similar albums'), ('G', 'guest DJ'),
         ('L', 'lyrics'), ('N', 'night'), ('O', 'radio on/off'), ('C', 'next speaker'), ('I', 'system details'), ('1-99', 'station'),
         ('Wheel PgUp/PgDn', 'scroll'), ('X', 'exit')]
 # the shortcut letter of each button
-BKEYS = {'pause': 'p', 'shuffle': 's', 'repeat': 'r', 'fav': 'f', 'trackradio': 'm', 'albumradio': 'b', 'randomalbums': 'g',
+BKEYS = {'pause': 'p', 'shuffle': 's', 'repeat': 'r', 'fav': 'f', 'albumradio': 'b', 'dj': 'g',
          'lyrics': 'l', 'night': 'n', 'radio': 'o', 'tools': 'i'}
 
 
@@ -967,9 +996,8 @@ def help_lines(width):
         n += w
     return lines + [cur]
 
-WEBACTS = {'shuffle', 'repeat', 'trackradio', 'albumradio', 'randomalbums', 'night', 'reshuffle', 'back10', 'fwd10'}
-BUSY = {'spk': 'Switching speakers…', 'trackradio': 'Finding similar songs…', 'albumradio': 'Finding similar albums…',
-        'randomalbums': 'Finding albums in the same genre…'}
+WEBACTS = {'shuffle', 'repeat', 'albumradio', 'night', 'reshuffle', 'back10', 'fwd10'}
+BUSY = {'spk': 'Switching speakers…', 'albumradio': 'Finding similar albums…'}
 MSG = ['', 0]
 
 
@@ -1008,6 +1036,13 @@ def act(a):
     elif a in ('rateup', 'ratedown'):
         say('…', 10)
         in_background(do_rate_step, 1 if a == 'rateup' else -1)
+    elif a == 'dj':
+        # G: the next Guest DJ, as in the web page's list (Off, then each DJ)
+        order = ['off'] + list(DJNAMES)
+        cur = ST.get('dj') or 'off'
+        nxt = order[(order.index(cur) + 1) % len(order)] if cur in order else 'off'
+        ST['dj'] = nxt
+        in_background(web, 'dj/' + nxt)
     elif a == 'lyrics':
         LY[0] = not LY[0]
         say('Lyrics on' if LY[0] else 'Lyrics off', 3)
