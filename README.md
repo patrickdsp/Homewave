@@ -87,13 +87,13 @@ button. Anyone at home can change the station from a phone or computer.
 
 <table>
   <tr>
-    <td><img src="docs/images/player-light.png" alt="The web player in the light look"></td>
-    <td><img src="docs/images/player-full.png" alt="The full player with Track details, speakers and System details"></td>
-    <td><img src="docs/images/stations.png" alt="Radio stations"></td>
-    <td><img src="docs/images/system.png" alt="Speaker management"></td>
-    <td><img src="docs/images/edit-stations.png" alt="Editing a station"></td>
-    <td><img src="docs/images/mix.png" alt="Search and the mix builder"></td>
-    <td><img src="docs/images/browse.png" alt="Browsing a library"></td>
+    <td><img src="docs/images/player-light.png" alt="The web player in the light look" width="300"></td>
+    <td><img src="docs/images/player-full.png" alt="The full player with Track details, speakers and System details" width="300"></td>
+    <td><img src="docs/images/stations.png" alt="Radio stations" width="300"></td>
+    <td><img src="docs/images/system.png" alt="Speaker management" width="300"></td>
+    <td><img src="docs/images/edit-stations.png" alt="Editing a station" width="300"></td>
+    <td><img src="docs/images/mix.png" alt="Search and the mix builder" width="300"></td>
+    <td><img src="docs/images/browse.png" alt="Browsing a library" width="300"></td>
     <td><img src="docs/images/terminal.png" alt="Terminal screen"></td>
     <td><img src="docs/images/phone.png" alt="Phone display"></td>
     <td><img src="docs/images/lock.png" alt="Lock screen controls"></td>
