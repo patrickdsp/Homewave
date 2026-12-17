@@ -179,6 +179,7 @@ def sink_name():
             return n
     return None
 
+_vol = [0, '']  # the volume shown, and when it was read
 def volume(delta):
     n = sink_name()
     if not n:
@@ -189,6 +190,8 @@ def volume(delta):
         return "Volume unavailable"
     new = max(0, min(100, int(m.group(1)) + delta))
     subprocess.run(['pactl', 'set-sink-volume', n, str(new) + '%'])
+    # show the new level straight away: a Bluetooth speaker reports it back a moment later
+    _vol[1], _vol[0] = str(new) + '%', time.time()
     return "Volume: " + str(new) + "%"
 
 def do_connect():
@@ -447,7 +450,6 @@ def do_rate_step(d):
         cur = 0
     return do_rate(cur + d)
 
-_vol = [0, '']
 def vol_text():
     if time.time() - _vol[0] > 2:
         txt = ''
@@ -641,7 +643,7 @@ TOOLS = [
     ('Update stations', ['radio-stations']),
     ('Rebuild caches (also runs daily at 05:00)', ['radio-years', 'radio-stations', 'radio-refresh']),
     ('Full setup (Plex sign-in, libraries, stations, speakers, web page)', ['radio-setup']),
-    ('Crossfade between albums', 'xf'),
+    ('Crossfade between songs', 'xf'),
     ('Count as played', 'plays'),
     ('Forget resume spots', 'spots'),
 ]
@@ -655,7 +657,7 @@ def _switch(what):
     c = radiocfg.fresh()
     if what == 'xf':
         on, n = c.get('crossfade_on') is True, c.get('crossfade', 4)
-        return f"Crossfade between albums, {n:g} s: {'On' if on else 'Off'}", f"xfset?on={0 if on else 1}&s={n:g}"
+        return f"Crossfade between songs, {n:g} s: {'On' if on else 'Off'}", f"xfset?on={0 if on else 1}&s={n:g}"
         on, n = c.get('plex_plays', True) is not False, int(c.get('plex_plays_pct', 5))
         return f"Count as played after {n} %: {'On' if on else 'Off'}", f"playsset?on={0 if on else 1}&pct={n}"
     on, n = c.get('spot_forget', True) is not False, int(c.get('spot_days', 60))
