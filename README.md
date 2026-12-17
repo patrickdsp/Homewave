@@ -113,6 +113,8 @@ button. Anyone at home can change the station from a phone or computer.
 </table>
 
 ## Good to know
+- Homewave never contacts outside services on its own. Signing in to Plex at setup is the one time it talks
+  to plex.tv; after that it only talks to your Plex server and your speakers.
 - Homewave plays to one speaker, or one group of AirPlay 2 speakers in sync, at a time.
 - AirPlay 2 comes with the packages for Ubuntu 26.04 and Debian 13. It is tested with a Mac's AirPlay Receiver;
   other AirPlay 2 speakers are expected to work.
@@ -132,7 +134,7 @@ Homewave works with a free Plex account. Plex Pass adds Plex's sonic analysis, w
 | Guest DJs Contempo, Groupie and Twofer | |
 
 Without Plex Pass, **With similar artists** in the mix builder uses Plex's list of similar artists instead.
-Lyrics come from Plex, where they are a Plex Pass feature.
+Lyrics from Plex's online service need Plex Pass; lyric files (`.lrc`) next to your songs show without it.
 
 ## Changelog
 - **2.0.1** (2026-12-17): A sample rate menu for line outs: Auto plays each song at its own rate, or pick one
