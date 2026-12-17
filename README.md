@@ -64,8 +64,8 @@ button. Anyone at home can change the station from a phone or computer.
   its own rate, or pick one rate the output supports.
 
 ### Steady sound
-- Crossfade between albums: songs of one album stay gapless, songs of different albums overlap. Two players take
-  turns, so the change is smooth. Set the length, or turn it off.
+- Crossfade between songs: two players take turns, so one song flows into the next. Songs of one album stay
+  gapless. Set the length, or turn it off.
 - Real-time priority, so a busy Plex scan does not break up the music.
 - The best Bluetooth codec, a lighter one on a weak signal, and back once the signal is strong.
 - Signal strength for every Bluetooth speaker.
@@ -123,6 +123,8 @@ button. Anyone at home can change the station from a phone or computer.
 ## Changelog
 - **2.0.1** (2026-12-17): A sample rate menu for line outs: Auto plays each song at its own rate, or pick one
   rate from those the output supports. Similar songs is back in place of Similar artists, with up to 300 songs.
+  The station playing shows in blue again, Playback is tidier, the night bass cut saves by itself, and the
+  volume shows straight away on Bluetooth speakers.
 - **2.0.0** (2026-12-17): A redesigned web player: light, dark and automatic looks, one set of colours you can
   edit, joined buttons and tooltips everywhere. Crossfade between albums with two players. Guest DJ, the mix
   builder and Sonic Adventure. Save anything that plays as a station, and sort stations into three groups you

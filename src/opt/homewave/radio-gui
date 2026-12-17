@@ -3739,7 +3739,7 @@ body :is(.stseg,.seg) button.on,body .btng>button.pri{background:var(--accbg)!im
 body :is(.btng,.sbtn) .dang{color:var(--red)!important}
 body :is(.stseg,.btng) button:disabled{opacity:.45;cursor:default}
 /* a single action button looks like a track with one button */
-body :is(.sbtn>button,.scha>button,#ngp .ngg button,.btr button:not(.schx):not(.hdl),#qsb,#stpl,.srab,.tlg button){height:var(--h)!important;padding:0 14px!important;border-radius:var(--r)!important;border:0!important;box-shadow:none!important;background:var(--ctl)!important;color:var(--hi)!important}
+body :is(.sbtn>button,.scha>button,#ngp .ngg button,#ngb,.btr button:not(.schx):not(.hdl),#qsb,#stpl,.srab,.tlg button){height:var(--h)!important;padding:0 14px!important;border-radius:var(--r)!important;border:0!important;box-shadow:none!important;background:var(--ctl)!important;color:var(--hi)!important}
 body :is(#ngp .ngg button,.btr button:not(.schx):not(.hdl)){height:var(--h-in)!important;background:var(--trk2)!important}
 body #qsb{color:var(--acc)!important;background:var(--accbg)!important}
 body :is(#qsb,#_q#_q){background:var(--btn)!important;color:var(--acc)!important}
@@ -3748,7 +3748,7 @@ body :is(#qsb,#_q#_q){background:var(--btn)!important;color:var(--acc)!important
 }
 #qsn{height:var(--h)!important}
 @media (hover:hover){
-  body :is(.sbtn>button,.scha>button,#ngp .ngg button,.btr button:not(.schx):not(.hdl),#stpl,.srab,.tlg button):hover{background:var(--ctlh)!important}
+  body :is(.sbtn>button,.scha>button,#ngp .ngg button,#ngb,.btr button:not(.schx):not(.hdl),#stpl,.srab,.tlg button):hover{background:var(--ctlh)!important}
 }
 .tlg{gap:6px!important;padding:0!important;background:none!important}
 /* ---- System details ---- */
@@ -3877,7 +3877,7 @@ body :is(.stseg,.seg,#_t)>button.on,body .btng>button.pri{background:var(--accbg
 body :is(.stseg,#_s)>button{color:var(--lab)!important;font-weight:600!important}
 body :is(.stseg,#_s)>button.on{background:transparent!important;color:var(--acc)!important}
 /* every single button, and every track, has the same surface */
-body :is(.sbtn>button,.scha>button,#ngp .ngg button,.btr button:not(.schx):not(.hdl),#stpl,.srab,.tlg button,#_b){background:var(--btn)!important;color:var(--hi)!important}
+body :is(.sbtn>button,.scha>button,#ngp .ngg button,#ngb,.btr button:not(.schx):not(.hdl),#stpl,.srab,.tlg button,#_b){background:var(--btn)!important;color:var(--hi)!important}
 body :is(.stseg,.btng,.seg,#_b){background:var(--btn)!important}
 body :is(.ab .tlr .stseg,.ab .tlr .btng,#ngp .ngg .btng,#_b){background:var(--btn)!important}
 /* names: plain text, a field only when you point at it or type */
@@ -4122,6 +4122,10 @@ body .gh .ghc{display:inline-flex;align-items:center;justify-content:center;widt
 body .ctl .simw{order:3;grid-column:span 2;min-width:0}
 @media (min-width:481px){body .ctl .djw{grid-column:span 1!important}}
 @media (max-width:480px){body .ctl .simw,body .ctl .djw{grid-column:1/-1!important}}
+/* Playback: night mode rows keep their fields in reading order */
+body :is(#ngp .tlr>:not(.tlk),#_n#_n#_n){order:1}
+body :is(#ngb,#_n#_n#_n){margin-left:6px}
+body :is(#ngl,#_n#_n#_n){margin-top:6px}
 /* the station playing: its name and number in blue */
 body :is(.stb.cur,.stb.cur .stm,.stb.cur i,#_c#_c#_c#_c#_c#_c#_c){color:var(--acc)!important}
 body :is(.btr .lrate,#_r#_r#_r){margin-left:auto;flex:none;width:auto;min-width:110px;height:34px;border-radius:var(--r)!important;border:1px solid transparent!important;background-color:var(--ctl)!important;box-shadow:none!important;color:var(--hi)!important;padding:0 34px 0 10px!important;cursor:pointer}
@@ -4165,14 +4169,13 @@ body :is(.djw .dji,#_d#_d#_d){gap:8px!important}
 <details data-k="sch"><summary><span class="an">Schedule</span><span class="as" id="sum-sch"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab" id="sch">
 <div id="schl"></div><div class="scha"><input type="text" id="scht" placeholder="06:30" inputmode="numeric" maxlength="5" autocomplete="off" aria-label="Start time, 24-hour"><select id="schs"></select><button type="button" id="schb">Add</button></div></div></details>
 <details data-k="ngt"><summary><span class="an">Playback</span><span class="as" id="sum-ngt"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab">
-<div class="tlr"><div class="stseg" id="xfon"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></div><span class="tlk">Crossfade between albums</span><input type="text" id="xfs" inputmode="decimal" maxlength="4" autocomplete="off" aria-label="Crossfade in seconds"><span>s</span></div>
+<div class="tlr"><div class="stseg" id="xfon"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></div><span class="tlk">Crossfade between songs</span><input type="text" id="xfs" inputmode="decimal" maxlength="4" autocomplete="off" aria-label="Crossfade in seconds"><span>s</span></div>
 <div class="tlr"><div class="stseg" id="rson"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></div><span class="tlk">Forget resume spots after</span><input type="text" id="rsd" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="Days"><span>days</span></div>
-<div id="ngp"><div class="ngh">Night mode</div>
-<div class="ngn">Lowers the bass on the speakers, at these times or with the Night button.</div>
-<div class="ngh">Times</div><div id="ngl"></div>
-<div class="ngg"><span class="ngk">From</span><input type="text" id="ng1" placeholder="22:00" inputmode="numeric" maxlength="5" autocomplete="off" aria-label="From, 24-hour"><span class="ngu">to</span><input type="text" id="ng2" placeholder="08:00" inputmode="numeric" maxlength="5" autocomplete="off" aria-label="To, 24-hour"><span class="ngu"></span><span></span><button type="button" id="ngb">Add</button></div>
-<div class="ngh">Bass cut</div>
-<div class="ngg"><span class="ngk">Low shelf</span><input type="text" id="ngg" inputmode="decimal" maxlength="5" autocomplete="off" aria-label="Low shelf gain in dB"><span class="ngu">dB at</span><input type="text" id="ngf" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="Low shelf frequency in Hz"><span class="ngu">Hz</span><span></span><button type="button" id="ngsv">Save</button></div></div>
+<div id="ngp">
+<div class="tlr"><span class="tlk">Night mode bass cut</span><input type="text" id="ngg" inputmode="decimal" maxlength="5" autocomplete="off" aria-label="Bass cut in dB"><span>dB below</span><input type="text" id="ngf" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="Frequency in Hz"><span>Hz</span></div>
+<div id="ngl"></div>
+<div class="tlr"><span class="tlk">Night mode from</span><input type="text" id="ng1" placeholder="22:00" inputmode="numeric" maxlength="5" autocomplete="off" aria-label="From, 24-hour"><span>to</span><input type="text" id="ng2" placeholder="08:00" inputmode="numeric" maxlength="5" autocomplete="off" aria-label="To, 24-hour"><button type="button" id="ngb">Add</button></div>
+<div class="ngn">Night mode lowers the bass at these times, or when you tap Night.</div></div>
 </div></details>
 <details data-k="spk"><summary><span class="an">Speakers</span><span class="as" id="sum-spk"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab" id="spp">
 <div id="btl"></div>
@@ -4679,9 +4682,10 @@ $('ngl').addEventListener('click',async e=>{const b=e.target.closest('.schx');if
 $('ngb').addEventListener('click',async()=>{const a=hhmmIn($('ng1'));if(!a)return;const b=hhmmIn($('ng2'));if(!b)return;if(a===b){$('ng2').classList.add('bad');return;}
  $('ng1').value='';$('ng2').value='';await act('nightset?add='+a+'-'+b);loadNight();});
 $('ng2').addEventListener('keydown',e=>{if(e.key==='Enter')$('ngb').click();});
-$('ngsv').addEventListener('click',async()=>{const g=$('ngg').value.trim().replace(',','.'),f=$('ngf').value.trim();
+async function ngSave(){const g=$('ngg').value.trim().replace(',','.'),f=$('ngf').value.trim();
  if(!/^-?\d+(\.\d+)?$/.test(g)||+g>0||+g<-24){$('ngg').classList.add('bad');return;}if(!/^\d+$/.test(f)||+f<40||+f>500){$('ngf').classList.add('bad');return;}
- await act('nightset?gain='+g+'&freq='+f);loadNight();});
+ await act('nightset?gain='+g+'&freq='+f);loadNight();}
+['ngg','ngf'].forEach(i=>{$(i).addEventListener('change',ngSave);$(i).addEventListener('keydown',e=>{if(e.key==='Enter')e.target.blur();});});
 setInterval(()=>{if(!$('setl').classList.contains('hid'))loadNight();},60000);
 /* tools */
 var jobT=null;
@@ -4935,10 +4939,10 @@ const TIPS=[
 ['.acc details[data-k=tls]>summary','Show or hide restarts, updates, ports and colours'],
 ['.schr .schx','Remove this change from the schedule'],['#scht','Time of the change, 24-hour (for example 06:30)'],['#schs','Station to change to, or Radio off'],['#schb','Add this change to the schedule'],
 ['.stseg button[data-v="0"]','Turn this off'],['.stseg button[data-v="1"]','Turn this on'],
-['#xfs','Length of the crossfade between songs of different albums, in seconds (up to 12)'],
+['#xfs','Length of the crossfade, in seconds (up to 12). Songs from the same album stay gapless'],
 ['#rsd','Forget the place in an album after this many days without playing it'],
 ['#ng1','Night mode starts at this time, 24-hour'],['#ng2','Night mode ends at this time, 24-hour'],['#ngb','Add these night mode times'],
-['#ngg','How much the bass is lowered, in dB'],['#ngf','Bass below this frequency is lowered, in Hz'],['#ngsv','Save the bass cut'],
+['#ngg','How much the bass is lowered, in dB'],['#ngf','Bass below this frequency is lowered, in Hz'],
 ['.btr input[aria-label^="AirPlay password"]','Password or PIN the speaker asks for'],['.btr button[data-pair]','Pair with this speaker'],
 ['#btsc','Look for Bluetooth and AirPlay speakers nearby (put a Bluetooth speaker in pairing mode first)'],['#grpo','Make a group of AirPlay 2 speakers that play in sync'],
 ['#grpn','Name for the group'],['#grpc','Stop making the group'],['#grps','Save the group'],

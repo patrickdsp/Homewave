@@ -81,6 +81,24 @@ h2{font-size:clamp(28px,3.2vw,38px);line-height:1.15;letter-spacing:-.025em;font
 .group li{padding:9px 0;border-top:1px solid var(--line);font-size:16px;line-height:1.5}
 .group li b{color:var(--hi);font-weight:600}
 
+/* what it does: tiles, and a panel that shows the one pointed at */
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.tile{display:flex;flex-direction:column;gap:4px;text-align:left;font:inherit;color:var(--fg);background:var(--card);border:0;border-radius:var(--r);padding:16px 18px;cursor:pointer;box-shadow:inset 0 1px 0 var(--keyhi),0 1px 2px var(--keylo);transition:background-color .2s}
+.tile b{color:var(--hi);font-weight:600;font-size:16px}
+.tile span{font-size:14px;line-height:1.45;color:var(--mut)}
+.tile:hover{background:var(--card2)}
+.tile.on{background:var(--card2)}
+.tile.on b{color:var(--acc)}
+.show{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:40px;align-items:center;margin-top:16px;background:var(--card);border-radius:22px;padding:28px}
+.show figure{margin:0;display:flex;flex-direction:column;align-items:center}
+.show img{max-width:100%;max-height:440px;width:auto;height:auto;display:block;border-radius:var(--r);box-shadow:0 0 0 1px var(--line);transition:opacity .22s}
+.show ul{margin:0;padding:0 0 0 20px;font-size:17px;line-height:1.5;transition:opacity .22s}
+.show li{margin:0 0 12px}
+.show li::marker{color:var(--acc)}
+.show .out{opacity:0}
+@media (max-width:860px){.tiles{grid-template-columns:1fr 1fr}.show{grid-template-columns:1fr;gap:22px;padding:20px}}
+@media (prefers-reduced-motion:reduce){.show img,.show ul,.tile{transition:none}}
+
 /* gallery: every shot the same width */
 .gallery{columns:3 280px;column-gap:20px}
 .gallery figure{break-inside:avoid;margin:0 0 26px}
@@ -183,44 +201,20 @@ footer{margin:120px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
 
 <section id="features">
   <h2>What it does</h2>
-  <p class="intro">No app to open and nothing to press. Homewave picks up where it left off whenever a speaker comes on.</p>
-  <div class="groups">
-    <div class="group">
-      <h3>Plays by itself</h3>
-      <ul>
-        <li><b>Starts with the speaker.</b> Turn it off and the music pauses; turn it on and the same song carries on.</li>
-        <li><b>A schedule for the day.</b> Classical in the morning, jazz at lunch, and off at night if you like.</li>
-        <li><b>Smooth sound.</b> Albums stay gapless and crossfade into the next one.</li>
-        <li><b>Night mode</b> gently cuts the bass at the times you set.</li>
-      </ul>
-    </div>
-    <div class="group">
-      <h3>Stations from your music</h3>
-      <ul>
-        <li><b>Built from your library:</b> genres, styles, moods, decades, ratings and Plex playlists.</li>
-        <li><b>Guest DJ, mixes and Sonic Adventure,</b> plus Similar albums and Similar songs from what's playing.</li>
-        <li><b>Save anything that plays</b> as a station, and sort stations into groups.</li>
-        <li><b>Audiobooks and DJ sets</b> play in order and resume where you stopped.</li>
-      </ul>
-    </div>
-    <div class="group">
-      <h3>Any speaker</h3>
-      <ul>
-        <li><b>Bluetooth,</b> with a lighter codec on a weak signal.</li>
-        <li><b>AirPlay 2,</b> with pairing and groups that play in sync.</li>
-        <li><b>AES67 and RAVENNA</b> gear at 44.1 to 192 kHz, on your network's clock.</li>
-        <li><b>The server's line out,</b> at each song's rate or one rate you pick.</li>
-      </ul>
-    </div>
-    <div class="group">
-      <h3>Control from anywhere</h3>
-      <ul>
-        <li><b>A web player</b> for every phone and computer at home, light or dark.</li>
-        <li><b>Search and browse</b> every library, with star ratings saved in Plex.</li>
-        <li><b>The same screen in a terminal</b> over SSH, and controls on the lock screen.</li>
-        <li><b>Home Assistant</b> with the <a href="https://github.com/patrickdsp/homewave-ha">Homewave integration</a>, and Apple Home through HomeKit Bridge.</li>
-      </ul>
-    </div>
+  <p class="intro">No app to open and nothing to press. Point at a part to see it.</p>
+  <div class="tiles">
+    <button type="button" class="tile on" data-n="0"><b>Plays by itself</b><span>Starts with the speaker, follows a schedule</span></button>
+    <button type="button" class="tile" data-n="1"><b>Your stations</b><span>Genres, styles, moods, decades and playlists</span></button>
+    <button type="button" class="tile" data-n="2"><b>Station editor</b><span>Rules for years, ratings and libraries</span></button>
+    <button type="button" class="tile" data-n="3"><b>Discover</b><span>Guest DJ, mixes and Sonic Adventure</span></button>
+    <button type="button" class="tile" data-n="4"><b>Search and browse</b><span>Every library, down to the songs</span></button>
+    <button type="button" class="tile" data-n="5"><b>Any speaker</b><span>Bluetooth, AirPlay 2, AES67 and line out</span></button>
+    <button type="button" class="tile" data-n="6"><b>On a phone</b><span>The web player and the lock screen</span></button>
+    <button type="button" class="tile" data-n="7"><b>Terminal and Home Assistant</b><span>Over SSH, and in your smart home</span></button>
+  </div>
+  <div class="show">
+    <figure><img id="showi" src="images/player.png" alt="The player"><figcaption id="showc">The player</figcaption></figure>
+    <ul id="showl"><li>Turn a speaker on and the music starts</li><li>Turn it off and it pauses; the same song carries on next time</li><li>A schedule changes stations, or switches off, at set times</li><li>Night mode lowers the bass at the times you set</li></ul>
   </div>
 </section>
 
@@ -266,7 +260,7 @@ footer{margin:120px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
 <section>
   <h2>Changelog</h2>
   <ul class="log">
-    <li><b>2.0.1</b>17 December 2026. A sample rate menu for line outs: each song at its own rate, or one rate the output supports. Similar songs is back in place of Similar artists, with up to 300 songs.</li>
+    <li><b>2.0.1</b>17 December 2026. A sample rate menu for line outs: each song at its own rate, or one rate the output supports. Similar songs is back in place of Similar artists, with up to 300 songs. The station playing shows in blue again, Playback is tidier, the night bass cut saves by itself, and the volume shows straight away on Bluetooth speakers.</li>
     <li><b>2.0.0</b>17 December 2026. A redesigned web player: light, dark and automatic looks, colours you can edit, joined buttons and tooltips everywhere. Crossfade between albums with two players. Guest DJ, the mix builder and Sonic Adventure. Save anything that plays as a station, and sort stations into three groups you can rename and fold away. Browse each library down to the songs. System details is now Schedule, Playback, Speakers, Connections and Maintenance.</li>
     <li><b>1.4.0</b>15 December 2026. AES67 output for AES67 and RAVENNA gear, following the network's rate and clock. The server's own line out as a speaker. Check ports.</li>
     <li><b>1.3.0 to 1.3.13</b>11 to 15 December 2026. Groups of AirPlay 2 speakers that play in sync. Moods, and year and rating rules for stations. Plays count in Plex. Home Assistant finds Homewave by itself. Lock screen controls on iPhone and iPad. Stations pick their libraries, play shuffled or in order, and resume.</li>
@@ -301,6 +295,40 @@ footer{margin:120px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
       now.innerHTML='<b></b> until '+b.dataset.until;now.querySelector('b').textContent=b.textContent;
     });
   });
+
+  /* what it does: the panel shows the tile pointed at */
+  var SHOW=[
+      {i:"images/player.png",c:"The player",l:["Turn a speaker on and the music starts","Turn it off and it pauses; the same song carries on next time","A schedule changes stations, or switches off, at set times","Night mode lowers the bass at the times you set"]},
+      {i:"images/stations.png",c:"Your stations",l:["Built from your own genres, styles, moods, decades and ratings","Your Plex playlists play as stations too","Sort them into three groups you can rename and fold away","Save anything that plays, a mix or an album, as a station"]},
+      {i:"images/edit-stations.png",c:"Editing a station",l:["Pick genres, styles and moods to include or leave out","Year and star rating rules","Choose which libraries it plays from","Shuffled, or in order with resume"]},
+      {i:"images/mix.png",c:"Search and the mix builder",l:["Six Guest DJs slip songs between the station&#x27;s songs","Build a mix from artists and albums","Sonic Adventure: a path of songs from one to another","Similar albums and Similar songs from what is playing"]},
+      {i:"images/browse.png",c:"Browsing a library",l:["Search artists, albums and songs","Browse each library by genre, style and mood","Star ratings saved back to Plex","Audiobooks and DJ sets play in order and resume"]},
+      {i:"images/system.png",c:"Speakers in System details",l:["Bluetooth, with a lighter codec on a weak signal","AirPlay 2, with pairing and groups that play in sync","AES67 and RAVENNA gear at 44.1 to 192 kHz","The server&#x27;s line out, at each song&#x27;s rate or one you pick"]},
+      {i:"images/phone.png",c:"On a phone",l:["Every phone and computer at home can change the station","Light, dark or automatic look","Controls on the iPhone lock screen","Crossfade and gapless albums on every speaker"]},
+      {i:"images/terminal.png",c:"The terminal screen",l:["The same screen as a terminal over SSH, with the mouse","Home Assistant finds Homewave by itself","Buttons, speaker and night mode in Home Assistant","Apple Home through HomeKit Bridge"]}
+  ];
+  var tiles=[].slice.call(document.querySelectorAll('.tile')),si=document.getElementById('showi'),sc=document.getElementById('showc'),sl=document.getElementById('showl'),cur=0,swapT=null;
+  function showTile(n){
+    if(n===cur)return;cur=n;
+    tiles.forEach(function(t,k){t.classList.toggle('on',k===n)});
+    clearTimeout(swapT);si.classList.add('out');sl.classList.add('out');
+    swapT=setTimeout(function(){
+      var d=SHOW[n];si.src=d.i;si.alt=d.c;sc.textContent=d.c;
+      sl.innerHTML=d.l.map(function(x){return '<li>'+x+'</li>'}).join('');
+      sl.classList.remove('out');
+      if(si.complete)si.classList.remove('out');else si.onload=function(){si.classList.remove('out')};
+    },170);
+  }
+  tiles.forEach(function(t,k){t.addEventListener('mouseenter',function(){showTile(k)});t.addEventListener('focus',function(){showTile(k)});t.addEventListener('click',function(){showTile(k)});});
+  SHOW.forEach(function(d){var im=new Image();im.src=d.i;});
+
+  /* the dial tunes in when the page opens, as before */
+  var needle=dial.querySelector('.needle'),start=getComputedStyle(dial).getPropertyValue('--at');
+  if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+    needle.style.transition='none';dial.style.setProperty('--at','3%');needle.getBoundingClientRect();
+    needle.style.transition='left 2.4s cubic-bezier(.2,.7,.2,1)';
+    setTimeout(function(){dial.style.setProperty('--at',start);setTimeout(function(){needle.style.transition=''},2500);},300);
+  }
 
   /* image viewer */
   var imgs=[].slice.call(document.querySelectorAll('.gallery img')),
