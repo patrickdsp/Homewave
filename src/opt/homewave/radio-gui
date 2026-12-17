@@ -739,33 +739,23 @@ def do_album_radio():
             pass
     return _play_tracks(tracks, 'Similar to ' + (t.get('parentTitle') or ''))
 
-def do_artist_radio():
-    """Similar artists: a radio of the artist playing and the artists that sound like them (Plex sonic
-    analysis, or Plex's similar artists when there is none), shuffled."""
+def do_song_radio():
+    """Similar songs: a radio of the songs that sound most like the one playing (Plex sonic analysis), shuffled."""
     t = _cur_track()
     if t is None:
         return 'Nothing to base it on'
-    k, name = t.get('grandparentRatingKey'), t.get('grandparentTitle') or ''
-    if not k:
-        return 'Nothing to base it on'
-    near = _near(k, 'artist', 12)
-    if not near:
-        try:
-            sim = {x.get('tag', '').lower() for x in _plex(f'/library/metadata/{k}', 5).find('Directory').iter('Similar')}
-        except Exception:
-            sim = set()
-        near = [a['k'] for a in artists() if a['name'].lower() in sim and a['k'] != k][:12]
-    if not near:
-        return 'No similar artists found in your libraries'
-    tracks = _leaves(k, 20)
-    for a in near:
-        tracks += _leaves(a, 10)
-    seen, out = set(), []
-    for x in tracks:  # each song once
+    try:
+        sim = _mine(list(_plex(f"/library/metadata/{t.get('ratingKey')}/nearest?limit=300&maxDistance=0.5", 30).iter('Track')))
+    except Exception:
+        sim = []
+    if not sim:
+        return 'No similar songs found: they need sonic analysis in Plex'
+    seen, out = {t.get('ratingKey')}, []
+    for x in sim:  # each song once, without the one playing
         if x.get('ratingKey') not in seen:
             seen.add(x.get('ratingKey'))
             out.append(x)
-    return _play_tracks(out[:300], 'Similar to ' + name, keep=False, shuffle=True)
+    return _play_tracks(out, 'Like ' + (t.get('title') or 'this'), keep=False, shuffle=True)
 
 
 def _mine(tracks):
@@ -2887,7 +2877,7 @@ ACTIONS = {
     'reshuffle': do_reshuffle,
     'night': do_night,
     'albumradio': do_album_radio,
-    'artistradio': do_artist_radio,
+    'trackradio': do_song_radio,
     'author': do_author,
     'repeat': lambda: batch([['cycle-values', 'loop-file', 'inf', 'no']]) or ('Repeat on' if R['q']('loop-file') not in (None, False, 'no') else 'Repeat off'),
     'back10': lambda: mpv(['seek', -10, 'relative']),
@@ -4119,7 +4109,7 @@ body .gh .ghc{display:inline-flex;align-items:center;justify-content:center;widt
 .stshut .gh[data-g="0"]{margin-bottom:0}
 .djw .dji{display:inline-flex;align-items:center;gap:6px}
 .djw .djt{font-weight:600;font-size:var(--f-m)}
-/* Similar albums | Similar artists: one pad, like Lyrics | Night */
+/* Similar albums | Similar songs: one pad, like Lyrics | Night */
 .simw{display:flex;align-items:stretch;height:40px;border-radius:var(--r);overflow:hidden;background:var(--ctl);box-shadow:inset 0 1px 0 var(--keyhi),0 1px 2px var(--keylo)}
 .simw>button{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;padding:0 10px;border:0;background:transparent;color:var(--hi);font:inherit;font-size:var(--f-m);font-weight:500;cursor:pointer;white-space:nowrap;transition:background-color .12s}
 .simw>button+button{box-shadow:inset 1px 0 0 rgba(var(--ink),.10)}
@@ -4164,7 +4154,7 @@ body :is(.djw .dji,#_d#_d#_d){gap:8px!important}
   <div class="vmid"><button class="vb" onclick="act('voldown')">&minus;</button><span class="vwrap"><svg class="spk" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg><span id="vol">-</span></span><button class="vb" onclick="act('volup')">+</button></div>
   <div class="rf"><div class="rate" id="rate"></div><button id="fav" onclick="act('fav')" aria-label="Favourite"><svg viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.6 4.5 7.1 4.5c2 0 3.6 1.1 4.9 2.9 1.3-1.8 2.9-2.9 4.9-2.9 3.5 0 5.7 3.5 4.4 6.8-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg></button></div>
  </div>
- <div class="rad"><div class="simw" id="simw"><button type="button" onclick="busy(this,'albumradio')"><svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 14.5c-2.49 0-4.5-2.01-4.5-4.5S9.51 7.5 12 7.5s4.5 2.01 4.5 4.5-2.01 4.5-4.5 4.5zm0-5.5c-.55 0-1 .45-1 1s.45 1 1 1 1-.45 1-1-.45-1-1-1z"/></svg><span>Similar albums</span></button><button type="button" onclick="busy(this,'artistradio')"><svg viewBox="0 0 24 24"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg><span>Similar artists</span></button></div><label class="sha djw" title="Guest DJ: picks songs to play between the station's songs"><span class="dji"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v12h16V6H4zM10 7.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zm0 3.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM17 7h1.5v5.2l-3.2 3.3-1.05-1.05 2.75-2.85V7z"/></svg><b class="djt">DJ</b></span><select id="djs" aria-label="Guest DJ"><option value="off">Off</option><option value="stretch">Stretch</option><option value="freeze">Freeze</option><option value="gemini">Gemini</option><option value="contempo">Contempo</option><option value="groupie">Groupie</option><option value="twofer">Twofer</option></select></label><div class="sha" id="lnw"><button id="lyb" onclick="toggleLyrics()"><svg viewBox="0 0 24 24"><path d="M14 17H4v2h10v-2zm6-8H4v2h16V9zM4 15h16v-2H4v2zM4 5v2h16V5H4z"/></svg><span>Lyrics</span></button><button id="ngt" onclick="act('night')" title="Night mode: gently cuts the bass on the speakers (on automatically at night, or tap any time)"><svg viewBox="0 0 24 24"><path d="M12.3 2a9.9 9.9 0 1 0 9.7 12.2A7.9 7.9 0 0 1 12.3 2z"/></svg><span>Night</span></button></div></div></div>
+ <div class="rad"><div class="simw" id="simw"><button type="button" onclick="busy(this,'albumradio')"><svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 14.5c-2.49 0-4.5-2.01-4.5-4.5S9.51 7.5 12 7.5s4.5 2.01 4.5 4.5-2.01 4.5-4.5 4.5zm0-5.5c-.55 0-1 .45-1 1s.45 1 1 1 1-.45 1-1-.45-1-1-1z"/></svg><span>Similar albums</span></button><button type="button" onclick="busy(this,'trackradio')"><svg viewBox="0 0 24 24"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg><span>Similar songs</span></button></div><label class="sha djw" title="Guest DJ: picks songs to play between the station's songs"><span class="dji"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v12h16V6H4zM10 7.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zm0 3.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM17 7h1.5v5.2l-3.2 3.3-1.05-1.05 2.75-2.85V7z"/></svg><b class="djt">DJ</b></span><select id="djs" aria-label="Guest DJ"><option value="off">Off</option><option value="stretch">Stretch</option><option value="freeze">Freeze</option><option value="gemini">Gemini</option><option value="contempo">Contempo</option><option value="groupie">Groupie</option><option value="twofer">Twofer</option></select></label><div class="sha" id="lnw"><button id="lyb" onclick="toggleLyrics()"><svg viewBox="0 0 24 24"><path d="M14 17H4v2h10v-2zm6-8H4v2h16V9zM4 15h16v-2H4v2zM4 5v2h16V5H4z"/></svg><span>Lyrics</span></button><button id="ngt" onclick="act('night')" title="Night mode: gently cuts the bass on the speakers (on automatically at night, or tap any time)"><svg viewBox="0 0 24 24"><path d="M12.3 2a9.9 9.9 0 1 0 9.7 12.2A7.9 7.9 0 0 1 12.3 2z"/></svg><span>Night</span></button></div></div></div>
  <div id="lyr"></div>
 </div>
 <div id="msg"></div>
@@ -4934,7 +4924,7 @@ const TIPS=[
 ['#artists .bkb','Play everything by this artist, shuffled'],['#albums .bkb','Play this album in track order'],
 ['#songs .bkb','Play this song next'],['.bko','Start from the beginning'],['.pb','Play everything by this artist'],
 ['#q','Type at least 2 letters'],['.seg button[data-m=aq]','Search artists'],['.seg button[data-m=lq]','Search albums'],['.seg button[data-m=sq]','Search songs'],['.tgl[data-kind=style]','Play everything in this style'],['.tgl[data-kind=mood]','Play songs with this mood'],['#styles .tagc button','Play everything in this style'],['#moods .tagc button','Play songs with this mood'],
-['.qx','Clear the search'],['.brw .tabs button','Show or hide this list'],['#libtabs button','Show or hide the albums in this library'],['#lis','Play the radio in this browser instead of the speaker'],['#lis.on','Send the sound back to the speaker'],['#simw button[onclick*=albumradio]','Play this album, then albums that sound like it'],['#simw button[onclick*=artistradio]','A radio of this artist and artists that sound like them'],['#lyb','Show or hide the lyrics']
+['.qx','Clear the search'],['.brw .tabs button','Show or hide this list'],['#libtabs button','Show or hide the albums in this library'],['#lis','Play the radio in this browser instead of the speaker'],['#lis.on','Send the sound back to the speaker'],['#simw button[onclick*=albumradio]','Play this album, then albums that sound like it'],['#simw button[onclick*=trackradio]','A radio of songs that sound like this one'],['#lyb','Show or hide the lyrics']
 ,['#infot','Show or hide the details of the song playing'],['#sysd','Show or hide the speakers, settings and maintenance'],
 ['#qsn','Name for the new station'],['#qsb','Keep this playlist as a station (a Plex playlist marked (Hw))'],
 ['#ql .qr','Jump to this song'],['#ql .qr.now','Playing now'],
