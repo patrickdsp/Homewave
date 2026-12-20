@@ -4589,7 +4589,10 @@ body.talk :is(#rew,#ff){display:grid}
 .srall #albums:not(:empty)::before{content:"Albums"}
 .srall #songs:not(:empty)::before{content:"Songs"}
 /* Now Playing */
-.nhead{display:flex;align-items:center;margin:-4px 0 10px}
+.nhead{display:flex;align-items:center;margin:-4px 0 10px;position:relative;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.nhead::before{content:"";position:absolute;inset:-14px -18px -10px}  /* the whole top of the card closes the player, edges too */
+.nhead>*{position:relative}
+@media (hover:hover){.nhead:hover :is(#nback,#nst){color:var(--hi)}}
 #nback{width:40px;height:36px;display:grid;place-items:center;border-radius:10px;color:var(--lab);margin-left:-8px}
 #nback svg{width:26px;height:26px;fill:currentColor}
 #nst{flex:1;min-width:0;text-align:center;margin-right:32px;color:var(--lab);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -4669,7 +4672,7 @@ body button:disabled:not(#_d#_d#_d#_d#_d#_d#_d#_d) svg{fill:var(--off)!important
 <div class="pbar" id="pbar"><a class="pbi" href="#now" title="Show Now Playing"><span class="pba"><i class="wvm" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M-20 15c3 6 5 6 7 0s4-6 6 0 4 6 7 0 4-6 6 0 4 6 7 0 4-6 6 0 4 6 7 0 4-6 6 0 4 6 7 0 4-6 6 0"/></svg></i><img id="pba" alt=""></span><span class="pbt"><b id="pbt">-</b><span id="pbs"></span></span></a><button type="button" id="pbp" aria-label="Previous track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button><button type="button" id="pbm" aria-label="Play or pause"><svg viewBox="0 0 24 24" id="pbpp"></svg></button><button type="button" id="pbn" aria-label="Next track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button><a class="pbv" href="#now" title="Speaker and volume"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg><span id="pbv"></span></a><i id="pbf"></i></div>
 <div class="card nowc" data-page="home" id="hctl"></div>
 <div class="card nowc" data-page="now" id="nowc">
- <div class="nhead"><button type="button" id="nback" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg></button><span id="nst"></span></div>
+ <div class="nhead" title="Close the player"><button type="button" id="nback" aria-label="Close the player"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg></button><span id="nst"></span></div>
  <div class="head"><div class="art"><i class="wvm" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M-20 15c3 6 5 6 7 0s4-6 6 0 4 6 7 0 4-6 6 0 4 6 7 0 4-6 6 0 4 6 7 0 4-6 6 0 4 6 7 0 4-6 6 0"/></svg></i><img id="art" alt="" onload="this.style.visibility='visible';this.parentNode.classList.add('has')" onerror="this.style.visibility='hidden';this.parentNode.classList.remove('has')"></div>
  <div class="meta"><div id="title">-</div><div id="artist"></div><div id="album"></div><div class="mline"><span id="year"></span><span id="genre" class="gl"></span><span id="label"></span></div><div class="rline"><div class="rate" id="rate"></div><button id="fav" onclick="act('fav')" aria-label="Favourite"><svg viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.6 4.5 7.1 4.5c2 0 3.6 1.1 4.9 2.9 1.3-1.8 2.9-2.9 4.9-2.9 3.5 0 5.7 3.5 4.4 6.8-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg></button></div><span id="srcb" class="srcb"></span></div></div>
  <div class="seek" id="seek"><canvas id="wave"></canvas><div class="bar"><div id="fill"></div></div><div id="knob"></div></div>
@@ -5701,7 +5704,7 @@ function libExtra(inp,box,mode){const q=$(inp).value.toLowerCase().trim();if(q.l
    else{e=libBtn(x.title,x.author+(x.ch?' · '+prog(x):''));e.onclick=()=>{act(pre+x.k);reset();};}
    box.appendChild(e);});});}
 $('ntabs').onclick=e=>{const b=e.target.closest('[data-p]');if(b)nowTab(b.dataset.p);};
-$('nback').onclick=()=>go(VPREV);
+document.querySelector('.nhead').onclick=()=>go(VPREV);
 $('pba').onload=()=>{$('pba').style.visibility='visible';};
 $('pbp').onclick=()=>act('prev');$('pbn').onclick=()=>act('next');$('pbm').onclick=()=>act((window.S||{}).radio?'pause':'radio');
 $('volr').addEventListener('input',()=>{volHold=1;const v=$('volr').value;$('vol').textContent=v+'%';$('volr').style.setProperty('--v',v+'%');});
