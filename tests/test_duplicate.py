@@ -49,6 +49,8 @@ class Duplicate(unittest.TestCase):
         self.copy('jazz')
         r = self.web.post('stsave', {'old': 'jazz (copy)', 'name': 'Only Rock', 'spec': ['Rock'], 'opts': {}})
         self.assertEqual(r['tracks'], 1)
+        import os
+        self.assertEqual([os.path.exists(f'{self.box.cfg}/cache/{f}.json') for f in ('jazz-copy', 'only-rock')], [False, True])
         st = self.box.read('stations.json')
         self.assertEqual((st['jazz'], st['only rock']), (RULES, ['Rock']))
         self.assertEqual(self.box.read('station-opts.json'), {'jazz': IN_ORDER})

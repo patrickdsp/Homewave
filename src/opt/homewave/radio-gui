@@ -1806,7 +1806,7 @@ def opts_set(name, o, old=None):
     d = radiocfg.st_opts_all()
     if old and old != name:
         d.pop(old, None)
-        for f in ('resume-',):
+        for f in ('resume-', 'cache/'):  # its place and its song list
             try:
                 os.replace(f"{CFG}/{f}{radiocfg.st_slug(old)}.json", f"{CFG}/{f}{radiocfg.st_slug(name)}.json")
             except OSError:
@@ -1842,10 +1842,6 @@ def st_rename(old, name):
         return old
     st_write({(new if k == old else k): v for k, v in d.items()})
     opts_set(new, radiocfg.st_opts_all().get(old), old)
-    try:
-        os.replace(*(f'{CFG}/cache/{radiocfg.st_slug(k)}.json' for k in (old, new)))
-    except OSError:
-        pass
     st_renamed(old, new)
     c = radiocfg.load()
     if old in (c.get('plex_playlists') or {}):  # the Plex playlist a saved list plays from goes along
