@@ -3170,11 +3170,10 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 button:focus-visible{outline:2px solid var(--lab);outline-offset:2px}
 .card{padding:18px}
 .head{display:flex;gap:14px;align-items:flex-start}
-.art{position:relative;flex:0 0 112px;height:112px;border-radius:12px;overflow:hidden;background:var(--card2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%235580a8' fill-opacity='.55' d='M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z'/%3E%3C/svg%3E") center 30%/36% no-repeat}
+.art{position:relative;flex:0 0 112px;height:112px;border-radius:12px;overflow:hidden;background:var(--card2)}
 .art img{position:absolute;inset:0;z-index:1;width:100%;height:100%;object-fit:contain;object-position:center;display:block;visibility:hidden;border-radius:12px;cursor:zoom-in}
 .art.has{background:none;border-radius:0}
-.art.has #artx{display:none}
-#artx{position:absolute;left:8px;right:8px;bottom:8px;font-size:11px;line-height:1.25;text-align:center;opacity:.75;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.art.has .wvm{display:none}
 .meta{min-width:0;flex:1}
 #artist{font-weight:600}
 #title{line-height:1.25;overflow-wrap:anywhere;margin-top:2px}
@@ -3796,7 +3795,7 @@ body .btng>#stdp[style*="none"]+#stcn:not(#_z#_z#_z#_z#_z#_z){box-shadow:none!im
 .art.dim img{filter:blur(5px) brightness(.55) saturate(.7)}
 /* art dim none */
 .art{transition:filter 1s}
-.art.dim:not(.has){filter:blur(4px) brightness(.55)}
+.art.dim:not(.has) .wvm{opacity:.5}
 /* off title spot */
 #artist:empty::before{content:"\00a0"}
 /* night */
@@ -4416,9 +4415,17 @@ body.playing .brand .lw{animation-play-state:running}
 body[data-view=now] .pbar{display:none}
 .pbar a{color:inherit;text-decoration:none}
 .pbi{display:flex;align-items:center;gap:11px;flex:1;min-width:0;border-radius:10px}
-.pba,.ha{display:block;flex:none;border-radius:8px;overflow:hidden;background:var(--ctl) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%238b94a5' fill-opacity='.6' d='M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z'/%3E%3C/svg%3E") center/45% no-repeat}
+.pba,.ha{position:relative;display:block;flex:none;border-radius:8px;overflow:hidden;background:var(--ctl)}
 .pba{width:44px;height:44px}
-.pba img,.ha img{display:block;width:100%;height:100%;object-fit:cover}
+.pba img,.ha img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover}
+/* no cover: the Homewave wave, moving where a song plays */
+.wvm{position:absolute;inset:0;margin:auto;width:56%;height:56%;border-radius:50%;overflow:hidden;box-shadow:inset 0 0 0 .07em var(--acc);font-size:44px}
+.art .wvm{width:46%;height:46%;font-size:110px}
+.ha .wvm{font-size:32px}
+.wvm svg{display:block;width:100%;height:100%;fill:none;stroke:var(--hi);stroke-width:2.2;stroke-linecap:round}
+.wvm path{animation:lwave 2.6s linear infinite reverse paused}
+body.playing :is(.art:not(.has),.pba) .wvm path{animation-play-state:running}
+@media (prefers-reduced-motion:reduce){.wvm path{animation:none}}
 .pbt{display:flex;flex-direction:column;min-width:0;line-height:1.35}
 .pbt>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pbt b{color:var(--hi);font-weight:600}
@@ -4586,10 +4593,10 @@ body button:disabled:not(#_d#_d#_d#_d#_d#_d#_d#_d) svg{fill:var(--off)!important
  let ft=0;const set=f=>{const h=document.documentElement,n=v==="auto"?(m.matches?"light":"dark"):v;if(f&&h.dataset.look!==n){h.classList.add("lookfade");clearTimeout(ft);ft=setTimeout(()=>h.classList.remove("lookfade"),700);}h.dataset.look=n;};set();m.addEventListener("change",()=>set(1));
  window.hwLook=x=>{v=x;try{localStorage.setItem("hw-look",x);}catch(e){}set(1);};window.hwLookGet=()=>v;})();</script>
 <nav class="nav" aria-label="Pages"><a class="brand" href="#home" aria-label="Homewave, to Home"><svg viewBox="0 0 32 32" aria-hidden="true"><defs><clipPath id="lgc"><circle cx="16" cy="16" r="12.4"/></clipPath></defs><circle class="lr" cx="16" cy="16" r="14"/><g clip-path="url(#lgc)"><path class="lw" d="M-22 17c3-6 5-6 7 0s4 6 6 0 4-6 7 0 4 6 6 0 4-6 7 0 4 6 6 0 4-6 7 0 4 6 6 0 4-6 7 0 4 6 6 0"/></g></svg><span>Home<i>wave</i></span></a><a href="#home" data-go="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg><span>Home</span></a><a href="#library" data-go="library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z"/></svg><span>Search</span></a><a href="#stations" data-go="stations"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.24 6.15C2.51 6.43 2 7.17 2 8v12c0 1.1.89 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.11-.89-2-2-2H8.3l8.26-3.34L15.88 1 3.24 6.15zM7 20c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm13-8h-2v-2h-2v2H4V8h16v4z"/></svg><span>Stations</span></a><a href="#settings" data-go="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94s-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7 7 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.47.47 0 0 0-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.48.48 0 0 0-.59.22L2.74 8.87a.47.47 0 0 0 .12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54a6.7 6.7 0 0 0 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.47.47 0 0 0-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg><span>Settings</span></a></nav>
-<div class="pbar" id="pbar"><a class="pbi" href="#now" title="Show Now Playing"><span class="pba"><img id="pba" alt=""></span><span class="pbt"><b id="pbt">-</b><span id="pbs"></span></span></a><button type="button" id="pbp" aria-label="Previous track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button><button type="button" id="pbm" aria-label="Play or pause"><svg viewBox="0 0 24 24" id="pbpp"></svg></button><button type="button" id="pbn" aria-label="Next track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button><a class="pbv" href="#now" title="Speaker and volume"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg><span id="pbv"></span></a><i id="pbf"></i></div>
+<div class="pbar" id="pbar"><a class="pbi" href="#now" title="Show Now Playing"><span class="pba"><i class="wvm" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M-22 17c3-6 5-6 7 0s4 6 6 0 4-6 7 0 4 6 6 0 4-6 7 0 4 6 6 0 4-6 7 0 4 6 6 0 4-6 7 0 4 6 6 0"/></svg></i><img id="pba" alt=""></span><span class="pbt"><b id="pbt">-</b><span id="pbs"></span></span></a><button type="button" id="pbp" aria-label="Previous track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button><button type="button" id="pbm" aria-label="Play or pause"><svg viewBox="0 0 24 24" id="pbpp"></svg></button><button type="button" id="pbn" aria-label="Next track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button><a class="pbv" href="#now" title="Speaker and volume"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg><span id="pbv"></span></a><i id="pbf"></i></div>
 <div class="card nowc" data-page="now">
  <div class="nhead"><button type="button" id="nback" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg></button><span id="nst"></span></div>
- <div class="head"><div class="art"><div id="artx"></div><img id="art" alt="" onload="this.style.visibility='visible';this.parentNode.classList.add('has')" onerror="this.style.visibility='hidden';this.parentNode.classList.remove('has')"></div>
+ <div class="head"><div class="art"><i class="wvm" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M-22 17c3-6 5-6 7 0s4 6 6 0 4-6 7 0 4 6 6 0 4-6 7 0 4 6 6 0 4-6 7 0 4 6 6 0 4-6 7 0 4 6 6 0"/></svg></i><img id="art" alt="" onload="this.style.visibility='visible';this.parentNode.classList.add('has')" onerror="this.style.visibility='hidden';this.parentNode.classList.remove('has')"></div>
  <div class="meta"><div id="title">-</div><div id="artist"></div><div id="album"></div><div class="mline"><span id="year"></span><span id="genre" class="gl"></span><span id="label"></span></div><div class="rline"><div class="rate" id="rate"></div><button id="fav" onclick="act('fav')" aria-label="Favourite"><svg viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.6 4.5 7.1 4.5c2 0 3.6 1.1 4.9 2.9 1.3-1.8 2.9-2.9 4.9-2.9 3.5 0 5.7 3.5 4.4 6.8-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg></button></div><span id="srcb" class="srcb"></span></div></div>
  <div class="seek" id="seek"><canvas id="wave"></canvas><div class="bar"><div id="fill"></div></div><div id="knob"></div></div>
  <div class="times"><span id="pos">-</span><span id="left">-</span></div>
@@ -4738,7 +4745,8 @@ const go=v=>{location.hash=v;};
 let HM=null,hmK='';
 async function loadHome(){try{HM=await (await fetch('/api/home')).json();}catch(e){return;}drawHome(true);}
 const artOf=s=>s.art||(s.rk?'/api/art?k='+s.rk:null);
-const artImg=(k,url)=>k||url?'<img src="'+esc(url||'/api/art?k='+encodeURIComponent(k))+'" referrerpolicy="no-referrer" alt="" loading="lazy" onerror="this.remove()">':'';
+const WVM='<i class="wvm" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M-22 17c3-6 5-6 7 0s4 6 6 0 4-6 7 0 4 6 6 0 4-6 7 0 4 6 6 0 4-6 7 0 4 6 6 0 4-6 7 0 4 6 6 0"/></svg></i>';
+const artImg=(k,url)=>WVM+(k||url?'<img src="'+esc(url||'/api/art?k='+encodeURIComponent(k))+'" referrerpolicy="no-referrer" alt="" loading="lazy" onerror="this.remove()">':'');
 function drawHome(){const s=window.S;if(!HM||!s||!s.stations)return;
  const by=k=>s.stations.find(x=>x.k===k),cur=s.stations.find(x=>x.cur);
  const goes=HM.go.filter(x=>x.station?by(x.station)&&by(x.station)!==cur:!x.now);
@@ -4883,7 +4891,6 @@ function show(s){
  $('genre').textContent=ln('Genre:',' \u00b7 ');
  $('aa').innerHTML=s.aa&&s.aa!==s.artist?esc(s.aa):'';
  $('rep').classList.toggle('on',!!s.loop);$('shf').classList.toggle('on',!!s.shuf);$('shf').disabled=!!s.book;
- $('artx').textContent=(r['Album:']||[]).filter(x=>!x.includes('Compilation')).join(' ');
  const rt=r['Rating:']||[];const st=rt[0]&&rt[0]!=='-'&&!rt[0].startsWith('Album:')?rt[0]:'';const ar=part(rt,'Critic Rating:')||part(rt,'Album:');
  if(!RATING){RATING=1;$('rate').innerHTML='<div class="stars" id="stars" role="slider" tabindex="0" aria-label="Your rating" aria-valuemin="0" aria-valuemax="5"></div>';}
  if(!rateHold)drawStars(s.rk?(s.stars||0):0);$('rate').parentNode.classList.toggle('hid',!s.rk);$('simw').querySelectorAll('button').forEach(b=>b.disabled=!s.rk||!s.radio);
