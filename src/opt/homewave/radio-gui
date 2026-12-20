@@ -4648,6 +4648,10 @@ body[data-view=now] .pbar{display:none}
 .srrad .brw,.srrad~.homec[data-page=library]{display:none!important}
 @media (max-width:420px){body .srch .seg>button{flex:1 1 auto;min-width:0!important;padding:0 1px!important;font-size:12px!important}}
 #pods .ngn,#rads .ngn{margin:6px 2px}
+#rads .btng{flex:none}
+#rads .btng button{padding:0 12px}
+#rads .lpl svg{width:18px;height:18px;fill:currentColor;display:block}
+#rads .lpl.on:not(#_h#_h#_h#_h){color:var(--acc)!important}
 /* the station editor: name and group, then Music, then Playing; labels on the left, controls as wide as the rest */
 .es{border-top:1px solid var(--line);margin-top:14px;padding-top:2px}
 .er{display:grid;grid-template-columns:88px minmax(0,1fr);align-items:center;gap:8px;margin-top:8px}
@@ -4685,7 +4689,8 @@ body :is(#stn,#stgrp,#stq,#stfq,#stpl,#stfb){width:100%!important;max-width:none
   :is(#sted,#stfp) .sbtn button:not(#_h#_h#_h#_h){padding:0 9px!important}
 }
 #radf{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0 10px}
-#radf.hid{display:none}
+#radf.hid,#radp.hid{display:none}
+#radp{grid-column:1/-1}
 #radf select{width:100%;min-width:0;height:40px;padding:0 10px;border:0;border-radius:var(--r);background:var(--btn);color:var(--hi);font:inherit;font-size:13px}
 .pr .prp{flex:1;min-width:0;display:flex;align-items:center;gap:11px;text-align:left;background:none!important;border:0!important;box-shadow:none!important;padding:0!important;height:auto!important}
 #livb{display:none;align-items:center;gap:14px;min-height:52px;margin-top:6px}
@@ -4913,7 +4918,7 @@ body button:disabled:not(#_d#_d#_d#_d#_d#_d#_d#_d) svg{fill:var(--off)!important
 </div>
 <audio id="au" preload="none"></audio>
 <div class="card grp1 srcc" id="srcc" data-page="library"><div class="srch"><input id="q" type="search" placeholder="Search music, podcasts and radio" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"><div class="seg"><button data-m="all" class="on">All</button><button data-m="aq">Artist</button><button data-m="lq">Album</button><button data-m="sq">Song</button><button data-m="pod">Podcast</button><button data-m="rad">Radio</button></div></div>
-<div id="radf" class="hid"><select id="radc" aria-label="Country"><option value="">Any country</option></select><select id="radg" aria-label="Genre"><option value="">Any genre</option></select></div>
+<div id="radf" class="hid"><select id="radc" aria-label="Country"><option value="">Any country</option></select><select id="radg" aria-label="Genre"><option value="">Any genre</option></select><select id="radp" aria-label="State or province" class="hid"><option value="">Any state or province</option></select></div>
 <div class="brw">
 <div class="tabs"><button data-d="ged">Genres</button><button data-d="syd">Styles</button><button data-d="mod">Moods</button></div>
 <div class="tabs" id="libtabs"></div></div>
@@ -5064,25 +5069,29 @@ $('q').addEventListener('focus',()=>{if(!MINE)loadPods().then(drawFound);});
 let RF=null;const radOn=()=>SM==='all'||SM==='rad';
 'AD AE AF AG AI AL AM AO AR AT AU AW AZ BA BB BD BE BG BH BI BJ BM BO BQ BR BS BW BY CA CD CG CH CI CL CM CN CO CR CU CV CW CY CZ DE DK DM DO DZ EC EE EG ER ES ET FI FJ FO FR GB GD GE GH GI GL GN GP GR GT GU GY HK HN HR HT HU ID IE IL IM IN IQ IR IS IT JM JO JP KE KG KH KM KP KR KW KY KZ LB LC LI LK LR LT LU LV LY MA MC MD ME MG MK ML MM MN MO MQ MT MU MW MX MY MZ NA NC NG NI NL NO NP NZ OM PA PE PF PH PK PL PR PS PT PY QA RE RO RS RU RW SA SC SD SE SG SI SK SM SN SR SV SY TG TH TJ TN TR TT TW TZ UA UG US UY UZ VA VC VE VI VN XK YE ZA ZM ZW'
  .split(' ').map(c=>{let n=c;try{n=new Intl.DisplayNames(['en'],{type:'region'}).of(c)||c;}catch(e){}return [n,c];}).sort((a,b)=>a[0].localeCompare(b[0])).forEach(([n,c])=>$('radc').add(new Option(n,c)));
-'70s 80s 90s Alternative Ambient Blues Christmas Classical Classic rock Country Dance Electronic Folk Hip-hop Hits House Indie Jazz Latin Metal News Oldies Pop Public radio Reggae Rock Soul Talk World'
- .replace('Classic rock','Classic_rock').replace('Public radio','Public_radio').split(' ').map(x=>x.replace('_',' ')).forEach(g=>$('radg').add(new Option(g,g.toLowerCase())));
-const radKey=()=>[$('q').value.trim(),SM==='rad'?$('radc').value:'',SM==='rad'?$('radg').value:''];
+const radKey=()=>[$('q').value.trim(),SM==='rad'?$('radc').value:'',SM==='rad'?$('radg').value:'',SM==='rad'?$('radp').value:''];
+/* the genres and places that the stations of the country give */
+let RMC=null;
+async function radMenus(){const c=$('radc').value;if(RMC===c)return;RMC=c;let d;try{d=await (await fetch('/api/radiomenus?c='+c)).json();}catch(e){RMC=null;return;}if($('radc').value!==c)return;
+ const g=$('radg'),was=g.value;g.length=1;d.genres.forEach(n=>g.add(new Option(n,n)));if(was&&!d.genres.includes(was))g.add(new Option(was,was));g.value=was;
+ const p=$('radp');p.length=1;d.places.sort((a,b)=>a.localeCompare(b)).forEach(n=>p.add(new Option(n,n)));p.classList.toggle('hid',!d.places.length);}
+const radNow=x=>{const s=window.S||{},l=s.radio&&s.live;return !!l&&(l.add?l.add===x.id:!!x.mine&&l.name===x.name);};
 function drawRad(){const k=radKey(),q=k[0],pick=k[1]||k[2];if(RF&&RF.k!==k.join('|'))RF=null;
- if(!radOn()||(q.length<2&&!pick)||/^https?:/i.test(q)){$('rads').innerHTML=SM==='rad'?'<div class="ngn">Live stations from all over the world. Type a name or a genre and press Enter, or pick a country or genre. They are looked up in the free directory radio-browser.info.</div>':'';return;}
+ if(!radOn()||(q.length<2&&!pick)||/^https?:/i.test(q)){$('rads').innerHTML=SM==='rad'?'<div class="ngn">Live stations from all over the world. Type a name or a genre and press Enter, or pick a country or genre. With a country picked, a city finds its stations too. Play one straight away, or add it to keep it. They are looked up in the free directory radio-browser.info.</div>':'';return;}
  const what=q?'\u201c'+esc(q)+'\u201d':'stations';let h='';
  if(!RF)h='<button type="button" class="hs all" data-look="1">Find '+what+' in internet radio</button>';
  else if(RF.error)h='<div class="ngn">'+esc(RF.error)+'</div>';
  else if(!RF.rows)h='<div class="ngn">Looking for stations…</div>';
  else{const few=SM==='all'?RF.rows.slice(0,4):RF.rows,now=((window.S||{}).stations||[]).find(x=>x.cur);
-  h=few.map((x,i)=>'<div class="pr"><button type="button" class="prp" data-play="'+i+'" title="Play '+esc(x.name)+'"><span class="ha">'+artImg(null,/^https:/.test(x.art)?x.art:'')+'</span><span class="ht"><b>'+esc(x.name)+'</b><span>'+esc([x.about,x.tags].filter(Boolean).join(' \u00b7 '))+'</span></span></button><button type="button" class="hs" data-i="'+i+'"'+(x.mine||x.busy?' disabled':'')+'>'+(x.busy?'Adding…':x.mine?'Added':'Add')+'</button></div>').join('')||'<div class="ngn">No stations found</div>';
+  h=few.map((x,i)=>'<div class="pr"><button type="button" class="prp" data-play="'+i+'" title="Play '+esc(x.name)+'"><span class="ha">'+artImg(null,/^https:/.test(x.art)?x.art:'')+'</span><span class="ht"><b>'+esc(x.name)+'</b><span>'+esc([x.about,x.tags].filter(Boolean).join(' \u00b7 '))+'</span></span></button><span class="btng"><button type="button" class="lpl'+(radNow(x)?' on':'')+'" data-play="'+i+'" title="'+(radNow(x)?'Playing now':'Play it now, without adding it')+'" aria-label="Play '+esc(x.name)+'"><svg viewBox="0 0 24 24">'+PLAY+'</svg></button><button type="button" class="lad" data-i="'+i+'" title="Keep it in your stations"'+(x.mine||x.busy?' disabled':'')+'>'+(x.busy?'Adding…':x.mine?'Added':'Add')+'</button></span></div>').join('')||'<div class="ngn">No stations found</div>';
   if(RF.rows.length>few.length)h+='<button type="button" class="hs all" data-all="1">Show more stations</button>';
   else if(RF.more&&SM==='rad')h+='<button type="button" class="hs all" data-more="1">'+(RF.busy?'Looking…':'Show more stations')+'</button>';}
  $('rads').innerHTML=h;}
 async function lookRad(more){const k=radKey();if(!radOn()||(k[0].length<2&&!k[1]&&!k[2])||/^https?:/i.test(k[0]))return;
  if(!more&&RF&&RF.k===k.join('|')&&!RF.error)return;const me=RF=more?RF:{k:k.join('|'),skip:0};if(more){if(me.busy)return;me.busy=true;me.skip+=30;}drawRad();
- const d=await podGet('/api/radiofind?q='+encodeURIComponent(k[0])+'&c='+k[1]+'&g='+encodeURIComponent(k[2])+'&skip='+me.skip);if(RF!==me)return;me.busy=false;
+ const d=await podGet('/api/radiofind?q='+encodeURIComponent(k[0])+'&c='+k[1]+'&g='+encodeURIComponent(k[2])+'&p='+encodeURIComponent(k[3])+'&skip='+me.skip);if(RF!==me)return;me.busy=false;
  if(d.error)me.error=d.error;else{const have=new Set((me.rows||[]).map(x=>x.id));me.rows=(me.rows||[]).concat(d.rows.filter(x=>!have.has(x.id)));me.more=d.more;}drawRad();}
-['radc','radg'].forEach(i=>$(i).onchange=()=>{drawRad();lookRad();});
+['radc','radg','radp'].forEach(i=>$(i).onchange=()=>{if(i==='radc'){$('radp').length=1;$('radp').classList.add('hid');radMenus();}drawRad();lookRad();});
 $('rads').onclick=async e=>{const b=e.target.closest('button');if(!b)return;
  if(b.dataset.look){lookRad();return;}if(b.dataset.all){const was=RF;setSM('rad');if(was&&!radKey()[1]&&!radKey()[2]){RF=was;drawRad();}else lookRad();return;}if(b.dataset.more){lookRad(true);return;}
  if(b.dataset.play){act('liveplay?id='+RF.rows[+b.dataset.play].id);return;}
@@ -5164,7 +5173,8 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!SC.raf)S
 /* the bar under the menu */
 let pbK=null,volHold=0,pbD=false;
 /* internet radio: Live in place of the timeline, and what asks for a song from your own music is off */
-function liveBar(s){const l=s.radio&&s.live,b=document.body.classList;b.toggle('live',!!l);b.toggle('lwait',!!l&&!l.on&&!s.paused);$('rep').disabled=!!l;
+let LNOW='';
+function liveBar(s){const l=s.radio&&s.live,b=document.body.classList,k=l?(l.add||'')+l.name:'';if(k!==LNOW){LNOW=k;if(RF&&RF.rows)drawRad();}b.toggle('live',!!l);b.toggle('lwait',!!l&&!l.on&&!s.paused);$('rep').disabled=!!l;
  $('ntabs').querySelectorAll('[data-p=queue],[data-p=lyrics]').forEach(x=>x.disabled=!!l);if(l&&(NTAB==='queue'||NTAB==='lyrics'))nowTab('');
  if(!l)return;$('livt').textContent=s.paused?'Stopped':l.on?'Live':l.tries>2?'No answer, trying again':'Connecting…';$('liva').style.display=l.add?'':'none';}
 $('liva').onclick=()=>{const l=(window.S||{}).live;if(l&&l.add)act('liveadd?id='+l.add);};
@@ -5970,7 +5980,7 @@ tips();
 function pc(x){return Math.min(100,Math.round(x.el/x.tot*100));}
 function hms(t){t=Math.floor(t||0);const h=Math.floor(t/3600),m=Math.floor(t%3600/60),c=t%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(c).padStart(2,'0');}
 function prog(x){if(!x.ch)return x.n+(x.n===1?' track':' tracks');return (x.n>1?x.ch+'/'+x.n+' · ':'')+(x.tot?pc(x)+'%':'');}
-function runQ(){$('srcc').classList.toggle('srall',SM==='all');$('srcc').classList.toggle('srrad',SM==='rad');['aq','lq','sq'].forEach(id=>{const e=$(id);const v=SM==='all'||id===SM?$('q').value:'';if(e.value!==v){e.value=v;e.dispatchEvent(new Event('input'));}});$('radf').classList.toggle('hid',SM!=='rad');drawFound();drawRad();}
+function runQ(){$('srcc').classList.toggle('srall',SM==='all');$('srcc').classList.toggle('srrad',SM==='rad');['aq','lq','sq'].forEach(id=>{const e=$(id);const v=SM==='all'||id===SM?$('q').value:'';if(e.value!==v){e.value=v;e.dispatchEvent(new Event('input'));}});$('radf').classList.toggle('hid',SM!=='rad');if(SM==='rad')radMenus();drawFound();drawRad();}
 $('q').addEventListener('input',runQ);
 const smFocus=()=>(SM==='all'?['aq','lq']:SM==='pod'||SM==='rad'?[]:[SM]).forEach(id=>$(id).dispatchEvent(new Event('focus')));
 $('q').addEventListener('focus',smFocus);
@@ -6231,11 +6241,19 @@ class H(BaseHTTPRequestHandler):
                 print('podcasts:', type(e).__name__, flush=True)
                 d = {'error': 'No answer. Check the connection or the address'}
             self.out(json.dumps(d), 'application/json')
+        elif self.path.startswith('/api/radiomenus'):
+            c = urllib.parse.parse_qs(self.path.partition('?')[2]).get('c', [''])[0]
+            try:
+                d = lrad().menus(c)
+            except Exception as e:
+                print('radio directory:', type(e).__name__, flush=True)
+                d = lrad().menus()
+            self.out(json.dumps(d), 'application/json')
         elif self.path.startswith('/api/radiofind?'):
             q = urllib.parse.parse_qs(self.path.split('?', 1)[1])
             v = lambda k: q.get(k, [''])[0]
             try:
-                d = lrad().find(v('q'), v('c'), v('g'), int(v('skip') or 0))
+                d = lrad().find(v('q'), v('c'), v('g'), int(v('skip') or 0), v('p'))
             except Exception as e:
                 print('radio directory:', type(e).__name__, flush=True)
                 d = {'error': 'The radio directory gave no answer. Try again later'}

@@ -66,7 +66,7 @@ class Net:
 
     def row(self, i):
         return {'stationuuid': IDS[i], 'name': ['\t*** FIP Jazz ***', 'KEXP 90.3', 'FIP Rock'][i], 'url': f'{self.url}/live/{i}', 'url_resolved': f'{self.url}/live/{i}?visit=1',
-                'country': 'The United States Of America', 'countrycode': 'US', 'codec': 'MP3', 'bitrate': 128, 'tags': 'jazz,fip' if i == 0 else 'rock', 'favicon': '', 'hls': 0}
+                'country': 'The United States Of America', 'countrycode': 'US', 'state': 'Ohio', 'codec': 'MP3', 'bitrate': 128, 'tags': 'jazz,fip' if i == 0 else 'rock', 'favicon': '', 'hls': 0}
 
     def close(self):
         self.stop = True
@@ -87,7 +87,7 @@ class Base(unittest.TestCase):
         p = self.box.app + '/source_radio.py'  # the made-up directory, which is on this computer
         s = open(p).read()
         s = re.sub(r"DIRECTORY = \(.*\)", f"DIRECTORY = ('http://127.0.0.1:9/json', '{self.net.url}/json')", s)
-        s = s.replace("_get(f'{base}/{path}?{urllib.parse.urlencode(args)}', 8 << 20)", "_get(f'{base}/{path}?{urllib.parse.urlencode(args)}', 8 << 20, home=True)")
+        s = s.replace("_get(f'{base}/{path}?{urllib.parse.urlencode(args)}', 16 << 20)", "_get(f'{base}/{path}?{urllib.parse.urlencode(args)}', 16 << 20, home=True)")
         self.assertIn('home=True', s)
         open(p, 'w').write(s.replace(', False)', ', True)'))
         self.web = WebPlayer(self.box)
@@ -107,11 +107,34 @@ class Adding(Base):
         self.assertEqual('United States \u00b7 MP3 128 kbps', r['rows'][0]['about'])
         self.assertFalse(r['rows'][0]['mine'] or r['more'])
         self.assertEqual(['FIP Jazz'], [x['name'] for x in self.find(q='jazz')['rows']])  # its name and its genre: once
-        self.find(c='us', g='Rock')
+        self.assertEqual(['KEXP 90.3', 'FIP Rock'], [x['name'] for x in self.find(c='us', g='Rock')['rows']])
         self.assertIn('countrycode=US', self.net.asked[-1])
+        self.assertEqual(['FIP Rock'], [x['name'] for x in self.find(c='us', g='Rock', q='fip', p='Ohio')['rows']])
+        self.assertEqual([], self.find(c='us', g='Rock', p='Texas')['rows'])
+        self.find(g='Ska')
+        for x in ('tag=ska&', 'tagExact=true'):
+            self.assertIn(x, self.net.asked[-1] + '&')
+        self.find(c='us', p='New York')
+        for x in ('countrycode=US', 'state=New+York', 'stateExact=true'):
+            self.assertIn(x, self.net.asked[-1] + '&')
+        self.find(g='rock', p='New York')  # a place needs its country
+        self.assertNotIn('state=', self.net.asked[-1])
         n = len(self.net.asked)
         self.assertEqual([], self.find(q=' ')['rows'])
         self.assertEqual(n, len(self.net.asked))  # nothing to look for: nothing is asked
+
+    def test_menus_of_a_country(self):
+        get = lambda c='': json.loads(self.web.get('/api/radiomenus?c=' + c))
+        n = len(self.net.asked)
+        self.assertIn('MPB', get()['genres'])
+        self.assertEqual(n, len(self.net.asked))  # the whole list is here: nothing is asked
+        self.assertEqual({'genres': ['Jazz', 'Rock'], 'places': []}, get('US'))  # one place is no choice
+        n = len(self.net.asked)
+        get('us')
+        self.assertEqual(n, len(self.net.asked))  # kept for a day
+        of = lambda t: json.loads(self.box.python(f'import radiogenres, json; print(json.dumps(sorted(radiogenres.of({t!r}))))'))
+        self.assertEqual(['Forró', 'Hip-hop', 'MPB'], of('FORRO,hip-hop,Música Popular Brasileira,são paulo,98.5 FM,vagalume.fm'))
+        self.assertEqual([], of('alaska,turku,world cup,norfolk'))
 
     def test_added_to_a_group_of_its_own(self):
         self.assertEqual('Added FIP Jazz to Internet Radio', self.web.post('liveadd?id=' + IDS[0])['status'])

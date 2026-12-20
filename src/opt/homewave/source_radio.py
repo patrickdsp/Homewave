@@ -3,8 +3,8 @@
 Stations are found in Radio Browser (radio-browser.info), a free directory kept by its users, which gets the words,
 country and genre searched for. Only an added station, or one being tried, is kept, in sources.json. It plays
 straight from the station's own server, as a station of its own in stations.json: ['live:ID']."""
-import json, re, subprocess, threading, urllib.parse, urllib.request
-import sources
+import json, re, subprocess, threading, time, urllib.parse, urllib.request
+import radiogenres, sources
 from source_podcasts import ART, ART_MAX, _checked, _get, _id
 
 TITLE = 'Internet Radio'
@@ -24,7 +24,7 @@ def _ask(path, **args):
     err = None
     for base in DIRECTORY:
         try:
-            return json.loads(_get(f'{base}/{path}?{urllib.parse.urlencode(args)}', 8 << 20))
+            return json.loads(_get(f'{base}/{path}?{urllib.parse.urlencode(args)}', 16 << 20))
         except ValueError:
             raise
         except OSError as e:
@@ -101,28 +101,74 @@ def _row(x):
             'tags': ', '.join([t.strip() for t in str(x.get('tags') or '').split(',') if t.strip()][:3])}
 
 
-def find(text='', country='', genre='', skip=0):
+_countries = {}  # country -> (when, its stations)
+
+
+def _country(cc):
+    """The stations of a country, the most listened to first, with their genres and places; kept for a day."""
+    if cc not in _countries or time.time() - _countries[cc][0] > 86400:
+        got = _ask('stations/search', countrycode=cc, hidebroken='true', order='clickcount', reverse='true', limit=8000)
+        rows = [(_row(x), radiogenres.of(x.get('tags')), ' '.join(str(x.get('state') or '').split()), _where(x)) for x in got]
+        while len(_countries) > 7:
+            _countries.pop(min(_countries, key=lambda c: _countries[c][0]), None)
+        _countries[cc] = (time.time(), rows)
+    return _countries[cc][1]
+
+
+def _where(x):
+    return (x.get('url_resolved') or x.get('url') or '').split('?')[0]
+
+
+def menus(country=''):
+    """What there is to pick from: {genres, places}. With a country: the genres and the states or provinces that its own
+    stations give."""
+    if not re.fullmatch(r'[A-Za-z]{2}', country or ''):
+        return {'genres': list(radiogenres.GENRES), 'places': []}
+    rows, genres, places = _country(country.upper()), {}, {}
+    for _, gs, p, _ in rows:
+        places[p] = places.get(p, 0) + 1
+        for g in gs:
+            genres[g] = genres.get(g, 0) + 1
+    few = 2 if len(rows) >= 100 else 1  # the odd one is often a mistake
+    places = sorted(p for p, n in places.items() if p and len(p) <= 60 and n > 2)
+    return {'genres': [g for g in radiogenres.GENRES if genres.get(g, 0) >= few], 'places': places if len(places) > 1 else []}
+
+
+def find(text='', country='', genre='', skip=0, place=''):
     """Stations by name or genre, the ones most listened to first: {rows, more}."""
-    text, genre = ' '.join(text.split())[:100], genre.strip().lower()[:40]
+    text, genre = ' '.join(text.split())[:100], genre.strip()[:40]
     cc = country.upper() if re.fullmatch(r'[A-Za-z]{2}', country or '') else ''
     if not (text or cc or genre):
         return {'rows': [], 'more': False}
+    mine, rows, seen = {s['uuid'] for g, s in stations().items() if g in sources.live_used()}, [], set()
+
+    def show(r, at):
+        if r['name'] and at not in seen:
+            seen.add(at)
+            rows.append(dict(r, about=about(r), mine=r['id'] in mine))
+    if cc and genre in radiogenres.GENRES:  # however the stations spell it
+        want = radiogenres.fold(text)
+        for r, gs, p, at in _country(cc):
+            if genre in gs and place in ('', p) and want in radiogenres.fold(r['name']):
+                show(r, at)
+        skip = max(0, int(skip))
+        return {'rows': rows[skip:skip + PAGE], 'more': len(rows) > skip + PAGE}
+    genre = radiogenres.ASK.get(genre, genre.lower())
     args = dict(hidebroken='true', order='clickcount', reverse='true', limit=PAGE, offset=max(0, int(skip)))
     if cc:
         args['countrycode'] = cc
     if genre:
-        args['tag'] = genre
+        args['tag'] = genre.lstrip('=')
+        if genre[0] == '=':
+            args['tagExact'] = 'true'
+    if cc and place:
+        args.update(state=place[:60], stateExact='true')
     got = _ask('stations/search', **args, **({'name': text} if text else {}))
     more = len(got) == PAGE
     if text and not genre and not skip and len(got) < PAGE:  # 'jazz' is a name and a genre
         got += _ask('stations/search', **args, tag=text.lower())
-    mine, rows, seen = {s['uuid'] for g, s in stations().items() if g in sources.live_used()}, [], set()
     for x in got:
-        r = _row(x)
-        k = (x.get('url_resolved') or x.get('url') or '').split('?')[0]
-        if r['name'] and k not in seen:
-            seen.add(k)
-            rows.append(dict(r, about=about(r), mine=r['id'] in mine))
+        show(_row(x), _where(x))
     return {'rows': rows, 'more': more}
 
 

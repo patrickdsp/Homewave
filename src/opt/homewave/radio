@@ -1211,7 +1211,7 @@ def draw_search(s):
     else:
         for x in live_['rows'][:15]:
             s.item(x['name'], x['about'], ('web', 'liveplay?id=' + x['id']), mark='\u25b6')
-            s.buttons([('Added' if x.get('mine') else 'Add to your stations', None if x.get('mine') else ('liveadd', x['id']), False)])
+            s.buttons([('Play', ('web', 'liveplay?id=' + x['id']), False), ('Added' if x.get('mine') else 'Add to your stations', None if x.get('mine') else ('liveadd', x['id']), False)])
         if not live_['rows']:
             s.text('  No stations found', 'dim')
     s.gap()
