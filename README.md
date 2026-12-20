@@ -44,10 +44,11 @@ button. Anyone at home can change the station from a phone or computer.
 - **Home:** Guest DJ, similar music, Queue, Lyrics, Details and Night for what plays; search; the stations you used
   last; go on where you left off (stations with Resume on; the × takes one off the list and keeps its place); and the
   songs played last. **Search**, **Stations** and **Settings** have pages of their own.
-- The bar under the menu shows what plays, on every page. Click or drag its blue line to move through the song. Tap it for **Now Playing** (tap its
-  top to close it): the waveform, volume, speakers, repeat, Guest DJ, similar music, queue, lyrics and night mode. Year, genre, label and your rating are by
-  the title; **Details** has the styles, moods, critic rating and file. A song without a cover shows its own sound
-  as a moving wave, flat when paused.
+- The bar under the menu shows what plays, on every page. Click or drag its blue line to move through the song. Tap
+  the bar for **Now Playing** (tap its top to close it): the waveform, volume, speakers, repeat, Guest DJ, similar
+  music, queue, lyrics and night mode. Year, genre, label and your rating are by the title; **Details** has the
+  styles, moods, critic rating and file. A song without a cover shows its own sound as a moving wave, flat when
+  paused.
 
 ### Ratings, search and browse
 - 0 to 5 stars, half stars included, saved in Plex. The heart gives 5 stars in one tap.
