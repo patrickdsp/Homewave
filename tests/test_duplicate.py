@@ -36,6 +36,15 @@ class Duplicate(unittest.TestCase):
         self.assertEqual(c['schedule'], [['07:00', 'jazz']])
         self.assertEqual(c['plex_playlists'], {'jazz': ['50'], 'adventure': ['7']})
 
+    def test_deleting_takes_its_song_list_and_place_along(self):
+        import os
+        for f in ('cache/jazz.json', 'cache/kept.json', 'resume-jazz.json'):
+            os.makedirs(os.path.dirname(self.box.cfg + '/' + f), exist_ok=True)
+            open(self.box.cfg + '/' + f, 'w').write('{}')
+        self.web.post('stdel', {'name': 'jazz'})
+        self.assertEqual([os.path.exists(self.box.cfg + '/' + f) for f in ('cache/jazz.json', 'cache/kept.json', 'resume-jazz.json')],
+                         [False, True, False])
+
     def test_copy_changes_on_its_own(self):
         self.copy('jazz')
         r = self.web.post('stsave', {'old': 'jazz (copy)', 'name': 'Only Rock', 'spec': ['Rock'], 'opts': {}})

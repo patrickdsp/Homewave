@@ -44,8 +44,8 @@ button. Anyone at home can change the station from a phone or computer.
   off the list and keeps its place), and the songs played last. **Library**, **Stations** and **Settings** have
   pages of their own.
 - The bar under the menu shows what plays, on every page. Tap it for **Now Playing**: the waveform, volume,
-  speakers, queue, lyrics and night mode, and under **More** the rating, repeat, Guest DJ, similar music and track
-  details.
+  speakers, repeat, Guest DJ, similar music, queue, lyrics and night mode. Year, genre, label and your rating are by
+  the title; **Details** has the styles, moods, critic rating and file.
 
 ### Ratings, search and browse
 - 0 to 5 stars, half stars included, saved in Plex. The heart gives 5 stars in one tap.
