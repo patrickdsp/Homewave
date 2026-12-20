@@ -732,6 +732,22 @@ def keep_sink():
 # a line out set to one rate gets every song at that rate; 0 is each song at its own rate
 RATE0 = 0 if SINK == 'pulse/radio_web' else radiocfg.line_rate(MAC)
 threading.Thread(target=keep_sink, daemon=True).start()
+
+
+def reset_output():
+    """Stop and start the speaker's output in the sound system."""
+    name = None if MAC == 'web' or os.path.exists(CFG + '/listen') else sink_for(MAC)
+    for v in ('1', '0') if name else ():
+        subprocess.run(['pactl', 'suspend-sink', name, v], capture_output=True, timeout=5)
+        time.sleep(0.5)
+
+
+def watch_output():
+    import deck
+    deck.unstick(lambda p: (ask(['get_property', p]) or {}).get('data'), send, reset_output, lambda m: print(m, flush=True))
+
+
+threading.Thread(target=watch_output, daemon=True).start()
 threading.Thread(target=listen, daemon=True).start()  # Bluetooth speaker buttons; idle for other speakers
 # stations: two decks that crossfade; audiobooks and albums: one player, as before
 DECKS = not (bookmode or albummode) and len(files) > 1

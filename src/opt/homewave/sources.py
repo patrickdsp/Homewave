@@ -296,6 +296,10 @@ def listing():
                     'can': [a for a in ABILITIES if m and a in m.CAN],
                     'count': m.count(s.get('settings') or {}) if m and hasattr(m, 'count') else '',
                     'state': _state(sid, lambda: m.check(s.get('settings') or {}, secrets(sid))) if m else 'unsupported'})
+    for k, m in ks.items():  # needs no sign-in: it is there from the start
+        if not m.FIELDS and not any(x['kind'] == k for x in out):
+            out.append({'id': k, 'kind': k, 'name': m.TITLE, 'builtin': False, 'can': [a for a in ABILITIES if a in m.CAN],
+                        'count': m.count({}) if hasattr(m, 'count') else '', 'state': 'ready'})
     return {'sources': out, 'kinds': [{'kind': k, 'title': m.TITLE, 'can': [a for a in ABILITIES if a in m.CAN],
                                        'fields': [{'key': a, 'label': b, 'secret': bool(c)} for a, b, c in m.FIELDS]}
                                       for k, m in ks.items() if m.FIELDS]}

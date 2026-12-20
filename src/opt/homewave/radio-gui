@@ -4244,7 +4244,7 @@ body[data-view=home] #srcc :is(.brw,details.tp,#libs){display:none!important}
 .nav .brand i{font-style:normal;font-weight:400;color:var(--acc)}
 .nav .brand svg{width:32px;height:32px;fill:none;stroke-linecap:round}
 .brand .lr{stroke:var(--acc);stroke-width:2.2}
-.brand .lw{stroke:var(--hi);stroke-width:2.4;animation:lwave 2.6s linear infinite paused}
+.brand .lw{stroke:var(--hi);stroke-width:2.4;animation:lwave 2.6s linear infinite reverse paused}
 body.playing .brand .lw{animation-play-state:running}
 @keyframes lwave{to{transform:translateX(13px)}}
 @media (prefers-reduced-motion:reduce){.brand .lw{animation:none}}
@@ -4308,6 +4308,8 @@ body[data-view=now] .pbar{display:none}
 /* while searching, the results take the place of the Home page */
 #srcc:has(#q:not(:placeholder-shown))~.homec{display:none}
 /* Podcasts */
+.srcp{margin-left:auto;height:30px;padding:0 12px!important;border-radius:8px;background:var(--btn)!important;color:var(--acc)!important;font-size:var(--f-s)!important}
+#podc{scroll-margin-top:84px}
 .pfind{display:flex;gap:8px;margin-bottom:12px}
 .pfind input{flex:1;min-width:0;height:40px;border-radius:var(--r);padding:0 13px!important}
 .homec .hs:disabled{color:var(--lab)!important;cursor:default}
@@ -4607,12 +4609,13 @@ $('pshow').onclick=async e=>{const b=e.target.closest('button');if(!b)return;con
  else if(k==='mark'){await act('podmark?p='+encodeURIComponent(x.p)+'&v='+(x.done?0:1));openShow(PSH.id);}
  else if(k==='stop'){if(b.dataset.sure){await act('podunfollow?id='+encodeURIComponent(PSH.id));closeShow();loadPods();}else{b.dataset.sure='1';b.textContent='Stop, and forget what was played?';}}};
 /* Settings, Audio Sources: what Homewave plays from, and what each source can do */
-const SRCST={connected:['Connected','ok'],signin:['Sign in again','bad'],unreachable:['Not answering','bad'],unsupported:['Not supported by this version','bad']};
+const SRCST={ready:['Ready','ok'],connected:['Connected','ok'],signin:['Sign in again','bad'],unreachable:['Not answering','bad'],unsupported:['Not supported by this version','bad']};
 const SRCAB={search:'search',library:'library',playlists:'playlists',play:'play',mix:'mix with other sources'};
 async function loadSources(){let d;try{d=await (await fetch('/api/sources')).json();}catch(e){return;}
  $('sum-src').textContent=d.sources.map(x=>x.name).join(' \u00b7 ');
- $('srcl').innerHTML=d.sources.map(x=>{const st=SRCST[x.state]||[x.state,'bad'];return '<div class="srcr"><div><b>'+esc(x.name)+'</b><span class="'+st[1]+'">'+esc(st[0])+'</span>'+(x.libraries!=null?'<span>'+x.libraries+(x.libraries===1?' library':' libraries')+'</span>':'')+(x.count?'<span>'+esc(x.count)+'</span>':'')+(x.builtin?'<span class="srcb">Built in</span>':'')+'</div><span>Can: '+x.can.map(a=>esc(SRCAB[a]||a)).join(', ')+'</span></div>';}).join('');
- $('srcn').textContent='Find and follow podcasts on the Library page.';}
+ $('srcl').innerHTML=d.sources.map(x=>{const st=SRCST[x.state]||[x.state,'bad'];return '<div class="srcr"><div><b>'+esc(x.name)+'</b><span class="'+st[1]+'">'+esc(st[0])+'</span>'+(x.libraries!=null?'<span>'+x.libraries+(x.libraries===1?' library':' libraries')+'</span>':'')+(x.count?'<span>'+esc(x.count)+'</span>':'')+(x.builtin?'<span class="srcb">Built in</span>':'')+(x.kind==='podcasts'?'<button type="button" class="srcp">'+(x.state==='ready'?'Find podcasts':'Open podcasts')+'</button>':'')+'</div><span>Can: '+x.can.map(a=>esc(SRCAB[a]||a)).join(', ')+'</span></div>';}).join('');
+ $('srcn').textContent='';}
+$('srcl').addEventListener('click',e=>{if(!e.target.closest('.srcp'))return;go('library');setTimeout(()=>{$('podc').scrollIntoView({block:'start'});if(!$('pshows').querySelector('.hr'))$('pq').focus({preventScroll:true});},150);});
 /* the bar under the menu */
 let pbK=null,volHold=0;
 function bar(s){document.body.classList.toggle('playing',!!s.radio&&!s.paused);const r=s.rows||{},t=s.title||(s.radio?'-':'Radio is off');$('pbt').textContent=t;$('pbs').textContent=s.artist||(s.radio?'':'Tap play to start');

@@ -281,7 +281,8 @@ class Decks:
                 for deck in self.d:
                     deck.call(cmd)
                 return {'error': 'success'}
-            if name == 'set_property' and len(cmd) > 1 and cmd[1] in ('audio-device', 'audio-samplerate'):
+            if name == 'set_property' and len(cmd) > 1 and cmd[1] in ('audio-device', 'audio-samplerate') \
+                    or name == 'ao-reload':
                 self.d[1 - self.live].call(cmd)
             r = self.d[self.live].call(cmd) or {'error': 'error running command'}
             if name in MUTATE:
@@ -346,6 +347,36 @@ class Decks:
             except OSError:
                 pass
         return 0
+
+
+def unstick(get, send, reset, log, every=2.0, stuck=6.0, again=15.0, stop=lambda: False):
+    """Get the music going again when the sound output hangs: the speaker is there, but takes no sound (PipeWire
+    sometimes fails to start a Bluetooth speaker just as the radio restarts). A song that should play and does not
+    move has its output opened anew; when that does not help, the speaker's output is reset as well."""
+    last, since, tries = None, time.time(), 0
+    while not stop():
+        time.sleep(every)
+        try:
+            now = (get('path'), get('time-pos'))
+            waits = now[1] is None or get('pause') is not False or get('paused-for-cache') or get('seeking') or get('eof-reached')
+        except OSError:
+            now, waits = None, True
+        if waits or now != last:
+            if tries and not waits:
+                log('sound output: playing again')
+            last, since, tries = now, time.time(), 0 if not waits else tries
+            continue
+        if time.time() - since < (again if tries else stuck):
+            continue
+        tries += 1
+        log('sound output: stuck at %d s, opening it anew (%d)' % (now[1], tries))
+        try:
+            if tries > 1:
+                reset()
+            send(['ao-reload'])
+        except Exception as e:
+            log('sound output: %s' % type(e).__name__)
+        since = time.time()
 
 
 def run(sock, mpv_args, playlist, files, first, gain, xf, skip=lambda p: False, log=print):

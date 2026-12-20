@@ -89,7 +89,8 @@ assert sources.name_of('/music/x.flac') == 'Plex'
             self.assertNotIn(secret, d)
         d = json.loads(d)
         self.assertEqual([(s['id'], s['name'], s['state']) for s in d['sources']],
-                         [('plex', 'Plex', 'connected'), ('demo', 'Demo Music', 'connected'), ('demo2', 'Second', 'connected')])
+                         [('plex', 'Plex', 'connected'), ('demo', 'Demo Music', 'connected'), ('demo2', 'Second', 'connected'),
+                          ('podcasts', 'Podcasts', 'ready')])
         self.assertEqual([f['secret'] for f in d['kinds'][0]['fields']], [False, False, True])
 
     def test_wrong_password_saves_nothing(self):
@@ -117,7 +118,7 @@ assert sources.load() == {}''')
     def test_service_away_or_no_longer_supported(self):
         self.connect()
         os.remove(self.box.app + '/source_demo.py')
-        self.assertEqual(self.run_code("print([s['state'] for s in sources.listing()['sources']])"), "['connected', 'unsupported']")
+        self.assertEqual(self.run_code("print([s['state'] for s in sources.listing()['sources']])"), "['connected', 'unsupported', 'ready']")
 
     def test_opening_says_nothing_secret_when_it_fails(self):
         self.connect()
@@ -127,11 +128,11 @@ assert sources.load() == {}''')
         self.assertIn('could not open homewave://demo/Show/9', r.stderr)
         self.assertNotIn('key-of', r.stderr)
 
-    def test_plex_only_on_the_web_page(self):
+    def test_what_the_web_page_lists(self):
         web = WebPlayer(self.box)
         self.addCleanup(web.close)
         d = json.loads(web.get('/api/sources'))['sources']
-        self.assertEqual([(s['name'], s['state'], s['libraries']) for s in d], [('Plex', 'connected', 1)])
+        self.assertEqual([(s['name'], s['state']) for s in d], [('Plex', 'connected'), ('Podcasts', 'ready')])
 
 
 @unittest.skipUnless(os.path.exists(MPV) and shutil.which('ffmpeg'), 'needs mpv and ffmpeg')
