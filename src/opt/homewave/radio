@@ -945,6 +945,8 @@ def _poll_state():
             NET['queue'] = get(queue_path())
         if UI['view'] == 'home':
             NET['home'] = get('home')
+        if UI['view'] == 'search' and not NET.get('search'):
+            NET['radios'], NET['podcasts'] = get('radios'), get('podcasts')
         time.sleep(5)
 
 
@@ -1207,6 +1209,7 @@ def find(text):
         r['artists'] = [x for x in get('artists') or [] if low in x['name'].lower()]
         r['albums'] = [x for x in get('albums') or [] if low in (x['title'] + ' ' + x['artist']).lower()]
         r['songs'] = get('songs?q=' + urllib.parse.quote(text)) or []
+        r['radios'] = get('radios') or []
         r['mine'] = [x for x in get('podcasts') or [] if low in (x['title'] + ' ' + x['author']).lower()]
     r['done'] = True
 
@@ -1226,6 +1229,16 @@ def find_radio():
         r['radio'] = get('radiofind?q=' + urllib.parse.quote(r['q'])) or {'error': 'Web page server not reachable'}
 
 
+def radio_row(s, x):
+    """An internet radio station, with what can be done with it."""
+    lv = airing() or {}
+    if lv and (lv['add'] == x['id'] if lv.get('add') else (x.get('mine') or x.get('fol')) and lv.get('name') == x['name']):
+        s.add([('  \u25cf Live', 'bad')])
+    s.item(x['name'], x['about'], ('web', 'liveplay?id=' + x['id']), mark='\u25b6')
+    s.buttons([('Play', ('web', 'liveplay?id=' + x['id']), False), ('Stop following' if x.get('fol') else 'Follow', ('livefollow', x['id'], not x.get('fol')), False),
+               ('Added' if x.get('mine') else 'Add to your stations', None if x.get('mine') else ('liveadd', x['id']), False)])
+
+
 def draw_search(s):
     """The Search page: what was found, kind by kind, as on the web page."""
     r = NET.get('search')
@@ -1233,6 +1246,18 @@ def draw_search(s):
     if not r:
         s.gap()
         s.text('Press / and type a song, an album, an artist, a podcast or a radio station.', 'dim')
+        s.gap()
+        s.head('Internet radio')
+        for x in NET.get('radios') or []:
+            radio_row(s, x)
+        if not NET.get('radios'):
+            s.text('  Radio stations you follow show here', 'dim')
+        s.gap()
+        s.head('Podcasts')
+        for x in NET.get('podcasts') or []:
+            s.item(x['title'], x['author'], ('show', x['id']))
+        if not NET.get('podcasts'):
+            s.text('  Podcasts you follow show here', 'dim')
         return
     s.gap()
     if not r.get('done') and 'mine' not in r:
@@ -1268,18 +1293,16 @@ def draw_search(s):
     s.head('Internet radio')
     live_ = r.get('radio')
     if 'radio' not in r:
+        for x in [x for x in r.get('radios') or [] if r['q'].lower() in x['name'].lower()][:6]:
+            radio_row(s, x)
         s.buttons([('Find \u201c' + r['q'][:40] + '\u201d in internet radio', 'findradio', False)])
     elif live_ is None:
         s.text('  Looking for stations\u2026', 'dim')
     elif live_.get('error'):
         s.text('  ' + live_['error'], 'bad')
     else:
-        lv = airing() or {}
         for x in live_['rows'][:15]:
-            if lv and (lv['add'] == x['id'] if lv.get('add') else x.get('mine') and lv.get('name') == x['name']):
-                s.add([('  \u25cf Live', 'bad')])
-            s.item(x['name'], x['about'], ('web', 'liveplay?id=' + x['id']), mark='\u25b6')
-            s.buttons([('Play', ('web', 'liveplay?id=' + x['id']), False), ('Added' if x.get('mine') else 'Add to your stations', None if x.get('mine') else ('liveadd', x['id']), False)])
+            radio_row(s, x)
         if not live_['rows']:
             s.text('  No stations found', 'dim')
     s.gap()
@@ -1436,6 +1459,16 @@ def follow(url, art):
     return msg
 
 
+def live_follow(uuid, on):
+    msg = web(('livefollow' if on else 'liveunfollow') + '?id=' + urllib.parse.quote(uuid))
+    NET['radios'] = get('radios') or []
+    fol = {x['id'] for x in NET['radios']}
+    r = NET.get('search') or {}
+    for x in ((r.get('radio') or {}).get('rows') or []) + (r.get('radios') or []):
+        x['fol'] = x['id'] in fol
+    return msg
+
+
 def live_add(uuid):
     msg = web('liveadd?id=' + urllib.parse.quote(uuid))
     if msg.startswith('Added ') or 'already' in msg:
@@ -1482,6 +1515,9 @@ def act(a):
         elif a[0] == 'follow':
             say('Adding\u2026', 60)
             in_background(follow, a[1], a[2])
+        elif a[0] == 'livefollow':
+            say('\u2026', 60)
+            in_background(live_follow, a[1], a[2])
         elif a[0] == 'liveadd':
             say('Adding\u2026', 60)
             in_background(live_add, a[1])

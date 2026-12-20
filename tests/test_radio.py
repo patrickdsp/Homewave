@@ -163,6 +163,28 @@ class Adding(Base):
         self.assertEqual('Deleted My Jazz', self.web.post('stdel', {'name': 'my jazz'})['status'])
         self.assertEqual({}, self.box.read('sources.json')['radio']['settings']['stations'])
 
+    def test_followed(self):
+        mine = lambda: json.loads(self.web.get('/api/radios'))
+        self.assertEqual([], mine())
+        self.assertEqual('Following FIP Jazz', self.web.post('livefollow?id=' + IDS[0])['status'])
+        self.assertEqual([(IDS[0], 'FIP Jazz', False)], [(x['id'], x['name'], x['mine']) for x in mine()])
+        x = self.find(q='fip jazz')['rows'][0]
+        self.assertEqual((True, False), (x['fol'], x['mine']))
+        self.assertNotIn('fip jazz', [x['k'] for x in self.state()['stations']])  # followed is not added
+        self.assertEqual(['FIP Jazz'], [x['title'] for x in json.loads(self.web.get('/api/station?name='))['radios']])  # it can be mixed in
+        self.web.post('liveplay?id=' + IDS[1])  # trying another does not forget it
+        self.assertEqual(1, len(mine()))
+        # added and taken away again: still followed
+        self.web.post('liveadd?id=' + IDS[0])
+        self.assertTrue(mine()[0]['mine'])
+        self.web.post('stdel', {'name': 'fip jazz'})
+        self.assertEqual([False], [x['mine'] for x in mine()])
+        self.assertEqual('Stopped following FIP Jazz', self.web.post('liveunfollow?id=' + IDS[0])['status'])
+        self.assertEqual([], mine())
+        self.assertEqual(['KEXP 90.3'], [v['name'] for v in self.box.read('sources.json')['radio']['settings']['stations'].values()])
+        self.assertIn('not there', self.web.post('liveunfollow?id=' + IDS[0])['status'])
+        self.assertIn('not there', self.web.post('livefollow?id=../x')['status'])
+
     def test_tried_then_added(self):
         self.assertEqual('FIP Jazz', self.web.post('liveplay?id=' + IDS[0])['status'])
         self.assertEqual('_radio', open(self.box.cfg + '/station').read())
@@ -347,6 +369,9 @@ class Playing(Base):
         s = keys('kexp\n')
         s = click(s, 'in internet radio')
         self.assertIn('KEXP 90.3', s)
+        s = click(s, 'Follow')
+        self.assertIn('Following KEXP', s)
+        self.assertIn('Stop following', s)
         s = click(s, 'Add to your stations')
         self.assertIn('[Stations]', s)
         self.assertIn('kexp 90.3', self.box.read('stations.json'))

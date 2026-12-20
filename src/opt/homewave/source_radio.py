@@ -43,7 +43,8 @@ def check(settings, secrets):
 
 
 def count(settings):
-    n = len(sources.live_used() & set(settings.get('stations') or {}))
+    st = settings.get('stations') or {}
+    n = len((sources.live_used() | sources.live_mixed() | {g for g in st if st[g].get('fol')}) & set(st))
     return f"{n} station{'' if n == 1 else 's'}"
 
 
@@ -146,11 +147,12 @@ def find(text='', country='', genre='', skip=0, place=''):
     if not (text or cc or genre):
         return {'rows': [], 'more': False}
     mine, rows, seen = {s['uuid'] for g, s in stations().items() if g in sources.live_used()}, [], set()
+    fol = {s['uuid'] for s in stations().values() if s.get('fol')}
 
     def show(r, at):
         if r['name'] and at not in seen:
             seen.add(at)
-            rows.append(dict(r, about=about(r), mine=r['id'] in mine))
+            rows.append(dict(r, about=about(r), mine=r['id'] in mine, fol=r['id'] in fol))
     if cc and genre in radiogenres.GENRES:  # however the stations spell it
         want = radiogenres.fold(text)
         for r, gs, p, at in _country(cc):
@@ -238,6 +240,39 @@ def _learn_site(gid, uuid):
     sources._change(note)
 
 
+def followed():
+    return {g for g, s in stations().items() if s.get('fol')}
+
+
+def mine():
+    """The stations that are followed, for the Search page. They need not be among the stations of Homewave."""
+    used = sources.live_used()
+    return sorted(({'id': s['uuid'], 'name': s['name'], 'about': about(s), 'fol': True, 'mine': g in used, 'p': sources.live_address(g)}
+                   for g, s in stations().items() if s.get('fol')), key=lambda x: x['name'].lower())
+
+
+def follow(uuid, on=True):
+    """Follow a station, or stop. What Homewave does not play any more either is forgotten then."""
+    if on:
+        gid = keep(uuid)
+    else:
+        gid = next((g for g, s in stations().items() if s.get('uuid') == uuid), None)
+    if not gid or gid not in stations():
+        raise ValueError('That station is not there any more')
+    name = stations()[gid]['name']
+
+    def put(d):
+        s = d[SID]['settings']['stations'].get(gid)
+        if s is not None:
+            s.pop('fol', None)
+            if on:
+                s['fol'] = int(time.time())
+    sources._change(put)
+    if not on:
+        prune()
+    return name
+
+
 def put_all(new, exact=False):
     def put(d):
         st = d.setdefault(SID, {'kind': 'radio', 'name': TITLE, 'settings': {}}).setdefault('settings', {})
@@ -247,7 +282,7 @@ def put_all(new, exact=False):
 
 def prune():
     """Forget the stations that no station of Homewave plays any more."""
-    used = sources.live_used(True) | sources.live_mixed()
+    used = sources.live_used(True) | sources.live_mixed() | followed()
     def drop(d):
         st = ((d.get(SID) or {}).get('settings') or {}).get('stations') or {}
         for g in [g for g in st if g not in used]:

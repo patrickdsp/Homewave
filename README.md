@@ -104,7 +104,8 @@ button. Anyone at home can change the station from a phone or computer.
 - Live stations from all over the world, without an account. Pick **Radio** on the **Search** page and type a name or a
   genre, or pick a country or genre: the menu has the genres that country's stations give, such as MPB for Brazil. For
   many countries you can pick a state or province too. For a city, pick the country and type its name.
-- The play button plays a station straight away, and **Add** keeps it in your stations.
+- The play button plays a station straight away. **Follow** keeps it on the **Search** page, next to your podcasts, and
+  **Add** puts it in your stations. The × on a followed station stops following it.
 - Stations are looked up in the free directory [Radio Browser](https://www.radio-browser.info), which gets the words you
   search for, but only when you press Enter, tap **Find** or pick a country or genre.
 - An added station is a station like any other: it has a group (**Internet Radio** to start with), and works in the
@@ -114,7 +115,7 @@ button. Anyone at home can change the station from a phone or computer.
 - Previous and next go to your other internet radio stations. Stop, and play again: you hear what is on air then.
 - A station that drops is opened again by itself. Loud stations are turned down to the level of your music; this is
   measured once, so the first time can be louder.
-- **Between the songs:** in the station editor, pick internet radio stations you added to play between the songs, after
+- **Between the songs:** in the station editor, pick internet radio stations you follow or added to play between the songs, after
   every 3, 5, 10 or 20, for 5, 15, 30 or 60 minutes at a time. **Next** goes back to the music sooner, and a station that
   does not answer is passed over.
 - Live radio has nothing to wind through, rate or repeat, so Guest DJ, similar music and Lyrics are off while it plays.
@@ -226,6 +227,8 @@ Lyrics from Plex's online service need Plex Pass; lyric files (`.lrc`) next to y
   - **Schedule:** type over a time to change it; its station stays. `homewave-setup schedule` can do so too.
   - **Folders** are called **Local Folders** everywhere, and audio sources are listed in alphabetical order.
     **Internet Radio** there has a button that opens its search.
+  - **Follow internet radio:** stations you follow have an area of their own on the **Search** page, as podcasts do, also
+    in the terminal. They can be mixed into other stations without being stations themselves.
   - **Details** links to the website of the internet radio station or podcast that plays, when it has one.
 - **2.3.1** (2026-12-20):
   - **Station editor:** **Include** and **Exclude** are back next to the search box, so a genre, style or mood can be left
