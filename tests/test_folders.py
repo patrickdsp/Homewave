@@ -217,7 +217,7 @@ class Folders(unittest.TestCase):
                 time.sleep(.25)
             self.fail(json.dumps(s)[:1500])
         s = until(lambda s: s.get('pos') and s.get('title') == 'Long')
-        self.assertEqual((s['src'], s['fold'], s.get('rk')), ('Folders', True, None))
+        self.assertEqual((s['src'], s['fold'], s.get('rk')), ('Local Folders', True, None))
         self.assertTrue(s['rows']['File:'][0].startswith('Mix/'), s['rows']['File:'])
         self.assertEqual(['Dee - Next'], s['rows']['Next up:'])
         self.assertNotIn(self.top, json.dumps(s))

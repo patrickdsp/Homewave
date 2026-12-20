@@ -8,7 +8,7 @@ import radiogenres, sources
 from source_podcasts import ART, ART_MAX, _checked, _get, _id
 
 TITLE = 'Internet Radio'
-CAN = ('search', 'library', 'play')
+CAN = ('search', 'library', 'play', 'mix')
 FIELDS = []
 LIVE = True  # it has no end: see homewave.lua and live_id() in sources.py
 SID = 'radio'

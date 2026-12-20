@@ -1566,7 +1566,7 @@ def state():
                         d['book'], d['plabel'] = True, sources.track(path).get('artist')
                 d['rk'] = R['rk_map']().get(path)
                 if not o and not d['rk'] and folders.track(path):  # a song from a folder that is not in Plex
-                    d['src'], d['fold'] = 'Folders', True
+                    d['src'], d['fold'] = 'Local Folders', True
                     d['art'] = '/api/folderart?f=' + folders.fid(path)
                 if d['rk']:
                     try:
@@ -2727,6 +2727,24 @@ def sched_change(add=None, drop=None):
     return msg
 
 
+def sched_move(old, new):
+    """Give a change of the schedule another time; its station stays."""
+    try:
+        old, new = radiocfg.hm(old), radiocfg.hm(new)
+    except ValueError:
+        return 'Type a time from 00:00 to 23:59'
+    d = dict(radiocfg.live_schedule())
+    if old not in d:
+        return 'That time is not in the schedule any more'
+    if new != old and new in d:
+        return f'{radiocfg.hhmm(new)} is taken by another change'
+    c = radiocfg.load()
+    c['schedule'] = [[radiocfg.hhmm(t), st] for t, st in sorted((new if t == old else t, st) for t, st in d.items())]
+    radiocfg.save(c)
+    radiocfg.write_schedule_timer(c['schedule'])
+    return f"{radiocfg.hhmm(old)} is now {radiocfg.hhmm(new)}"
+
+
 def do_night():
     f = CFG + '/night'
     if os.path.exists(f):
@@ -3769,6 +3787,8 @@ html{--tc:var(--bg);--tc2:var(--bg);transition:--tc 2s ease,--tc2 2s ease}
 .stseg.stmulti button,.stopt .stseg button{min-height:32px}
 .stopt{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
 #stpfx{color:var(--mut);font-size:13px}
+.dpk{display:flex;align-items:center;gap:4px}.dpk .dd{flex:1}.pickw{min-width:0}.pickw .chs{margin:6px 0 2px!important}
+.schr input.t{width:58px;height:28px;padding:0 6px;margin-left:-6px;border:0;border-radius:8px;background:none;font:inherit;font-weight:600;cursor:text}.schr input.t:hover,.schr input.t:focus{background:rgba(var(--ink),.09)}.schr input.t.bad{box-shadow:inset 0 0 0 1px var(--red)}
 #stsrw{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}#stsrn{color:var(--mut);font-size:13px}
 .stopt .stseg{width:fit-content}
 .sthint{color:var(--mut);font-size:12px}
@@ -4706,11 +4726,11 @@ body :is(#stn,#stgrp,#stq,#stfq,#stpl,#stfb){width:100%!important;max-width:none
 #sted .chs .ch>:first-child:has(.sw){padding-left:8px}
 #sted .srr{margin:8px 0 0}
 .erb{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
-.er>.dd{margin:0;border:0;border-radius:var(--r);background:var(--btn);min-width:0;overflow:hidden}
+:is(.er,.dpk)>.dd{margin:0;border:0;border-radius:var(--r);background:var(--btn);min-width:0;overflow:hidden}
 .dd summary{display:flex;align-items:center;font-weight:400;min-height:var(--h);padding:0 12px;cursor:pointer;list-style:none;color:var(--hi);font-size:var(--f-m)}
 .dd summary::-webkit-details-marker{display:none}
 .dd summary>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.er>.dd>summary::after{content:"";width:0;height:0;border:4px solid transparent;border-top-color:var(--mut);margin:4px 0 0 8px}
+:is(.er,.dpk)>.dd>summary::after{content:"";width:0;height:0;border:4px solid transparent;border-top-color:var(--mut);margin:4px 0 0 8px}
 .ddm{border-top:1px solid var(--line);max-height:240px;overflow-y:auto}
 #sted .ddm button{display:flex;align-items:center;width:100%;min-height:38px;padding:4px 12px;border:0;border-radius:0;background:none;box-shadow:none;color:var(--fg);font:inherit;font-size:var(--f-m);text-align:left;cursor:pointer}
 #sted .ddm button.on{color:var(--acc)}
@@ -5015,7 +5035,7 @@ body button:disabled:not(#_d#_d#_d#_d#_d#_d#_d#_d) svg{fill:var(--off)!important
  <div class="er"><label class="erl" for="stn">Name</label><div><input id="stn" type="text" maxlength="40" autocomplete="off"><div id="stnt" style="display:none"></div></div></div>
  <div class="er" id="stpw"><label class="erl" for="stgrp">Group</label><div><select id="stgrp"></select><span id="stpfx">Always in the first group</span></div></div>
  <div class="es" id="stmus"><div class="stl">Music</div>
-  <div id="stsrw"><div class="stseg" id="stsr" role="group" aria-label="Where the music comes from"><button type="button" data-v="plex">Plex</button><button type="button" data-v="fold">Folders</button></div><span id="stsrn"></span></div>
+  <div id="stsrw"><div class="stseg" id="stsr" role="group" aria-label="Where the music comes from"><button type="button" data-v="plex">Plex</button><button type="button" data-v="fold">Local Folders</button></div><span id="stsrn"></span></div>
   <div id="stfol"><div class="chs" id="stfi"></div>
    <button type="button" id="stfb" class="srab">Choose folders</button></div>
   <div id="stgen"><div class="chs" id="sti"></div><div id="sthint"></div>
@@ -5026,8 +5046,8 @@ body button:disabled:not(#_d#_d#_d#_d#_d#_d#_d#_d) svg{fill:var(--off)!important
  <div class="es" id="stplay"><div class="stl">Playing</div>
   <div class="er"><span class="erl">Order</span><div class="stseg" id="stord"><button type="button" data-v="shuffle">Shuffle</button><button type="button" data-v="album">In order</button></div></div>
   <div class="er"><span class="erl">Resume</span><div class="stseg" id="stres"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></div></div>
-  <div id="stpod"><div class="er" id="stpodw"><span class="erl">Podcasts</span><details class="dd"><summary id="stpodt"></summary><div class="ddm" id="stpods"></div></details></div>
-   <div class="er" id="stairw"><span class="erl">Internet radio</span><details class="dd"><summary id="stairt"></summary><div class="ddm" id="stairs"></div></details></div>
+  <div id="stpod"><div class="er" id="stpodw"><span class="erl">Podcasts</span><div class="pickw"><div class="dpk"><details class="dd"><summary id="stpodt"></summary><div class="ddm" id="stpods"></div></details><button type="button" class="schx" id="stpodsx" aria-label="Remove all podcasts" title="Remove all">&times;</button></div><div class="chs" id="stpodsc"></div></div></div>
+   <div class="er" id="stairw"><span class="erl">Internet radio</span><div class="pickw"><div class="dpk"><details class="dd"><summary id="stairt"></summary><div class="ddm" id="stairs"></div></details><button type="button" class="schx" id="stairsx" aria-label="Remove all internet radio stations" title="Remove all">&times;</button></div><div class="chs" id="stairsc"></div></div></div>
    <div class="er" id="stminw"><span class="erl">Radio plays for</span><div class="stseg" id="stmin"><button type="button" data-v="5">5 min</button><button type="button" data-v="15">15</button><button type="button" data-v="30">30</button><button type="button" data-v="60">60</button></div></div>
    <div class="er" id="stevw"><span class="erl">After every</span><div class="stseg" id="stev"><button type="button" data-v="3">3 songs</button><button type="button" data-v="5">5</button><button type="button" data-v="10">10</button><button type="button" data-v="20">20</button></div></div></div>
   <div class="er" id="stpx"><span class="erl">Plex</span><div><button type="button" id="stpl">Add to Plex playlists</button><span id="stpn"></span></div></div></div>
@@ -5175,7 +5195,7 @@ const SRCST={ready:['Ready','ok'],connected:['Connected','ok'],signin:['Sign in 
 const SRCAB={search:'search',library:'library',playlists:'playlists',play:'play',mix:'mix with other sources'};
 async function loadSources(){let d;try{d=await (await fetch('/api/sources')).json();}catch(e){return;}
  $('sum-src').textContent=d.sources.map(x=>x.name).join(' \u00b7 ');
- $('srcl').innerHTML=d.sources.map(x=>{const st=SRCST[x.state]||[x.state,'bad'];return '<div class="srcr"><div><b>'+esc(x.name)+'</b><span class="'+st[1]+'">'+esc(st[0])+'</span>'+(x.libraries!=null?'<span>'+x.libraries+(x.libraries===1?' library':' libraries')+'</span>':'')+(x.count?'<span>'+esc(x.count)+'</span>':'')+(x.builtin?'<span class="srcb">Built in</span>':'')+(x.kind==='podcasts'?'<button type="button" class="srcp">'+(x.state==='ready'?'Find podcasts':'Open podcasts')+'</button>':'')+'</div><span>Can: '+x.can.map(a=>esc(SRCAB[a]||a)).join(', ')+'</span></div>';}).join('');
+ $('srcl').innerHTML=d.sources.map(x=>{const st=SRCST[x.state]||[x.state,'bad'];return '<div class="srcr"><div><b>'+esc(x.name)+'</b><span class="'+st[1]+'">'+esc(st[0])+'</span>'+(x.libraries!=null?'<span>'+x.libraries+(x.libraries===1?' library':' libraries')+'</span>':'')+(x.count?'<span>'+esc(x.count)+'</span>':'')+(x.builtin?'<span class="srcb">Built in</span>':'')+(x.kind==='podcasts'?'<button type="button" class="srcp">'+(x.state==='ready'?'Find podcasts':'Open podcasts')+'</button>':x.kind==='radio'?'<button type="button" class="srcp" data-k="radio">Open Internet Radio</button>':'')+'</div><span>Can: '+x.can.map(a=>esc(SRCAB[a]||a)).join(', ')+'</span></div>';}).join('');
  $('srcn').textContent='';loadMf();}
 /* music folders: where folder stations may play from; the page only ever sends an id it was given */
 async function loadMf(){let d;if(!$('mfl').children.length)$('mfl').innerHTML='<div class="ngn">Looking for music\u2026</div>';try{d=await (await fetch('/api/musicfolders')).json();}catch(e){return;}
@@ -5194,7 +5214,7 @@ $('mfb').onclick=()=>{$('mfw').innerHTML=$('mfl2').innerHTML='';$('mfp').classLi
 $('mfp').addEventListener('click',e=>{if(e.target===$('mfp'))return mfClose();const b=e.target.closest('button[data-i]');if(b)mfOpen(b.dataset.i);});
 $('mfc').onclick=mfClose;document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('mfp').classList.contains('hid'))mfClose();});
 $('mfd').onclick=async()=>{if(!MFB||!MFB.path)return;let t;$('mfd').disabled=true;try{t=await mfPost('mfadd',MFB.id);}catch(e){t='Could not be added';}$('mfd').disabled=false;if(t){$('mfx').textContent=t;return;}mfClose();FOL=null;$('mfl').innerHTML='';loadSources();};
-$('srcl').addEventListener('click',e=>{if(!e.target.closest('.srcp'))return;go('library');setTimeout(()=>{$('podc').scrollIntoView({block:'start'});if(!$('pshows').querySelector('.hr')){setSM('pod');$('q').focus();}},150);});
+$('srcl').addEventListener('click',e=>{const b=e.target.closest('.srcp');if(!b)return;go('library');if(b.dataset.k==='radio')return void setTimeout(()=>{setSM('rad');$('srcc').scrollIntoView({block:'start'});$('q').focus();},150);setTimeout(()=>{$('podc').scrollIntoView({block:'start'});if(!$('pshows').querySelector('.hr')){setSM('pod');$('q').focus();}},150);});
 /* a song without a cover: its own sound glides by from right to left on a straight zero line, as on an oscilloscope in
    slow motion. The middle is what plays now: what comes next is on the right, what was just heard on the left. The line
    is made of pieces cut where the sound crosses zero, so it never breaks. Flat in silence and when paused. Drawn only while it can be seen */
@@ -5613,7 +5633,7 @@ let FOL=null,FAT='';
 async function loadFol(){try{FOL=(await (await fetch('/api/folders')).json()).rows;}catch(e){FOL=[];}if(ED)drawFol();}
 function drawSrc(){const f=ED.fold,p=ED.plex,dec=/decade/.test($('stedh').textContent);$('stsrw').style.display=ED.full&&!dec?'':'none';$('stfol').style.display=ED.full&&f?'':'none';
  if(ED.full){$('stgen').style.display=p?'':'none';$('stlw').style.display=!p||ED.libs.length<2?'none':'';$('stpx').style.display=f||!ED.old?'none':'';}
- [...$('stsr').children].forEach(b=>{const on=b.dataset.v==='fold'?f:p;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);});$('stsrn').textContent=f&&p?'Songs from both are mixed':!f&&!p?(ED.pod.some(k=>!isAir(k))?'Only the podcasts picked below':'Pick Plex, Folders or both'):'';drawFol();
+ [...$('stsr').children].forEach(b=>{const on=b.dataset.v==='fold'?f:p;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);});$('stsrn').textContent=f&&p?'Songs from both are mixed':!f&&!p?(ED.pod.some(k=>!isAir(k))?'Only the podcasts picked below':'Pick Plex, Local Folders or both'):'';drawFol();
  $('stmus').style.display=['stsrw','stfol','stgen','stlw'].some(i=>$(i).style.display!=='none')?'':'none';}
 const folName=r=>r?r.split('/').pop():'All folders';
 function folChip(){if(!ED||!ED.fold)return;$('stfb').textContent=ED.canFol||ED.fol.length?'Choose folders':'Add a music folder in Settings';const by=Object.fromEntries((FOL||[]).map(r=>[r[0],r]));
@@ -5673,11 +5693,14 @@ $('sti').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||
  else if(d.k){(d.k[0]==='y'?ED.yr:ED.rat).splice(+d.k.slice(1),1);ED.open='';edAuto();}
  drawYr();drawRat();drawEd();});
 function drawPods(){const air=ED.shows.filter(x=>isAir(x.id)),pod=ED.shows.filter(x=>!isAir(x.id)),on=x=>ED.pod.includes(x.id);$('stpod').style.display=ED.full&&ED.shows.length?'':'none';
- const list=(a,box,txt,row)=>{$(row).style.display=a.length?'':'none';$(box).innerHTML=a.map(x=>'<button type="button" data-p="'+esc(x.id)+'" class="'+(on(x)?'on':'')+'">'+esc(x.title)+'</button>').join('');$(txt).innerHTML='<span>'+esc(a.filter(on).map(x=>x.title).join(', ')||'None')+'</span>';};
+ const list=(a,box,txt,row)=>{$(row).style.display=a.length?'':'none';$(box).innerHTML=a.map(x=>'<button type="button" data-p="'+esc(x.id)+'" class="'+(on(x)?'on':'')+'">'+esc(x.title)+'</button>').join('');$(txt).innerHTML='<span>'+(a.some(on)?a.filter(on).length+' picked':'None')+'</span>';
+  $(box+'x').style.display=a.some(on)?'':'none';$(box+'c').style.display=a.some(on)?'':'none';$(box+'c').innerHTML=a.filter(on).map(x=>'<span class="ch"><span><b>'+esc(x.title)+'</b></span><button type="button" data-p="'+esc(x.id)+'" aria-label="Remove '+esc(x.title)+'">&times;</button></span>').join('');};
  list(pod,'stpods','stpodt','stpodw');list(air,'stairs','stairt','stairw');
  $('stminw').style.display=air.some(on)?'':'none';$('stevw').style.display=ED.pod.length&&(ED.plex||ED.fold||air.some(on))?'':'none';
  [...$('stmin').children].forEach(b=>b.classList.toggle('on',+b.dataset.v===ED.opts.mins));[...$('stev').children].forEach(b=>b.classList.toggle('on',+b.dataset.v===ED.opts.every));}
 $('stairs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!ED)return;const k=b.dataset.p;ED.pod=ED.pod.includes(k)?ED.pod.filter(x=>x!==k):ED.pod.concat(k);drawEd();});
+['stpods','stairs'].forEach(box=>{$(box+'x').onclick=()=>{if(!ED)return;ED.pod=ED.pod.filter(k=>isAir(k)!==(box==='stairs'));drawEd();};
+ $(box+'c').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!ED)return;ED.pod=ED.pod.filter(k=>k!==b.dataset.p);drawEd();});});
 $('stmin').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!ED)return;ED.opts.mins=+b.dataset.v;drawPods();});
 $('stpods').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!ED)return;const k=b.dataset.p;ED.pod=ED.pod.includes(k)?ED.pod.filter(x=>x!==k):ED.pod.concat(k);drawEd();});
 $('stev').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!ED)return;ED.opts.every=+b.dataset.v;drawPods();});
@@ -5700,7 +5723,7 @@ async function edPost(a,b){const r=await fetch('/api/'+a,{method:'POST',headers:
 $('stsv').onclick=async()=>{if(!ED.full){edBusy(true);$('stinfo').className='';$('stinfo').textContent='Saving and building the station...';
   let j;try{j=await edPost('stopts',{name:ED.old,rename:ED.ren?$('stn').value:'',opts:ED.opts});}catch(e){j={status:'Failed'};}edBusy(false);lastSt='';refresh();
   if(j.tracks!=null){$('msg').textContent=j.status+(j.warn?' ('+j.warn+')':'');clearTimeout(msgT);msgT=setTimeout(()=>{$('msg').textContent='';},6000);closeEd();}else edErr(j.status||'Failed');return;}
- const pl=ED.plex,fo=ED.fold;let spec=pl?ED.spec.slice():[];if(fo&&!ED.fol.length)return edErr('Choose a folder first, or turn Folders off.');if(!pl&&!fo&&!ED.pod.some(k=>!isAir(k)))return edErr('Pick Plex, Folders or both for the music.');
+ const pl=ED.plex,fo=ED.fold;let spec=pl?ED.spec.slice():[];if(fo&&!ED.fol.length)return edErr('Choose a folder first, or turn Local Folders off.');if(!pl&&!fo&&!ED.pod.some(k=>!isAir(k)))return edErr('Pick Plex, Local Folders or both for the music.');
  for(const r of (pl?ED.yr||[]:[])){if(!/^\d{4}$/.test(r.a)&&!(r.op==='..'&&/^\d{1,4}$/.test(r.a))||(r.op==='..'&&(!/^\d{4}$/.test(r.b)||+r.a>+r.b)))return edErr('Each year rule needs 4-digit years, the first not after the second.');spec.push(r.op==='..'?'years:'+r.a+'-'+r.b:'year:'+r.op+r.a);}
  if(pl)(ED.rat||[]).forEach(r=>spec.push('rating:'+r.op+r.v));
  if(!$('stn').value.trim()){const a=pl?autoName():'';if(!a)return edErr('Give the station a name.');$('stn').value=a;}if(spec.length&&!spec.some(e=>!e.startsWith('-')))return edErr('Add a genre, style or mood to include, a range of years or a rating, for the exclusions to apply to.');
@@ -5722,14 +5745,18 @@ $('stdl').onclick=async()=>{const b=$('stdl');if(!b.classList.contains('sure')){
  const now=new Date(),m=now.getHours()*60+now.getMinutes(),mins=t=>+t.slice(0,2)*60+ +t.slice(3);
  let cur=-1;d.items.forEach((x,i)=>{if(mins(x[0])<=m)cur=i;});if(cur<0)cur=d.items.length-1;
  const nx=d.items.find(x=>mins(x[0])>m)||d.items[0];$('sum-sch').textContent=d.items.length?d.items.length+(d.items.length>1?' changes':' change')+' · next '+nx[0]+' '+nx[2]:'Off';
- $('schl').innerHTML=d.items.length?d.items.map((x,i)=>'<div class="schr'+(i===cur?' now':'')+'"><span class="t">'+x[0]+'</span><span class="s'+(x[1]==='off'?' off':'')+'">'+esc(x[2])+'</span><button type="button" class="schx" data-t="'+x[0]+'" aria-label="Remove">&times;</button></div>').join(''):'<div class="sche">No schedule. The radio stays on the station you pick.</div>';}
+ $('schl').innerHTML=d.items.length?d.items.map((x,i)=>'<div class="schr'+(i===cur?' now':'')+'"><input class="t" value="'+x[0]+'" data-t="'+x[0]+'" inputmode="numeric" maxlength="5" autocomplete="off" aria-label="Time, type to change it" title="Type to change the time"><span class="s'+(x[1]==='off'?' off':'')+'">'+esc(x[2])+'</span><button type="button" class="schx" data-t="'+x[0]+'" aria-label="Remove">&times;</button></div>').join(''):'<div class="sche">No schedule. The radio stays on the station you pick.</div>';}
+$('schl').addEventListener('input',e=>e.target.classList.remove('bad'));
+$('schl').addEventListener('focusin',e=>{if(e.target.matches('input.t'))e.target.select();});
+$('schl').addEventListener('keydown',e=>{const i=e.target;if(!i.matches('input.t'))return;if(e.key==='Enter')i.blur();else if(e.key==='Escape'){e.stopPropagation();i.value=i.dataset.t;i.blur();}});
+$('schl').addEventListener('change',async e=>{const i=e.target;if(!i.matches('input.t'))return;const t=hhmmIn(i);if(!t)return;if(t!==i.dataset.t)await act('schedmove?t='+encodeURIComponent(i.dataset.t)+'&n='+encodeURIComponent(t));loadSched();});
 $('schl').addEventListener('click',async e=>{const b=e.target.closest('.schx');if(!b)return;await act('scheddel?t='+encodeURIComponent(b.dataset.t));loadSched();});
 $('scht').addEventListener('input',()=>$('scht').classList.remove('bad'));
 $('scht').addEventListener('keydown',e=>{if(e.key==='Enter')$('schb').click();});
 $('schb').addEventListener('click',async()=>{const i=$('scht'),v=i.value.trim(),m=v.match(/^(\d{1,2})(?::?(\d{2}))?$/);
  if(!m||+m[1]>23||+(m[2]||0)>59){i.classList.add('bad');i.focus();return;}
  const t=String(+m[1]).padStart(2,'0')+':'+(m[2]||'00');i.value='';await act('schedadd?t='+encodeURIComponent(t)+'&s='+encodeURIComponent($('schs').value));loadSched();});
-setInterval(()=>{if(!$('setl').classList.contains('hid'))loadSched();},60000);
+setInterval(()=>{if(!$('setl').classList.contains('hid')&&!document.querySelector('#schl input:focus,#schl .bad'))loadSched();},60000);
 /* night mode windows */
 const hhmmIn=i=>{const v=i.value.trim(),m=v.match(/^(\d{1,2})(?::?(\d{2}))?$/);if(!m||+m[1]>23||+(m[2]||0)>59){i.classList.add('bad');i.focus();return null;}return String(+m[1]).padStart(2,'0')+':'+(m[2]||'00');};
 async function loadNight(){let d;try{d=await (await fetch('/api/night')).json();}catch(e){return;}
@@ -6616,6 +6643,9 @@ class H(BaseHTTPRequestHandler):
                 qs = urllib.parse.parse_qs(a.split('?', 1)[1])
                 t = qs.get('t', [''])[0]
                 msg = sched_change(add=(t, qs.get('s', [''])[0])) if a.startswith('schedadd?') else sched_change(drop=t)
+            elif a.startswith('schedmove?'):
+                qs = urllib.parse.parse_qs(a.split('?', 1)[1])
+                msg = sched_move(qs.get('t', [''])[0], qs.get('n', [''])[0])
             elif a.startswith('spk/'):
                 msg = do_spk(urllib.parse.unquote(a.split('/', 1)[1]))
             elif re.match(r'pod(play|queue|follow|unfollow|mark)\?', a):

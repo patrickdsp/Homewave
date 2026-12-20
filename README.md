@@ -64,13 +64,13 @@ button. Anyone at home can change the station from a phone or computer.
 - Saved spots are forgotten when an album ends, or after 60 days (set in **Settings > Playback**).
 - Ideal for audiobooks and DJ sets: one station per library, in order, with Resume on.
 
-### Folders
+### Local Folders
 - Stations can play folders of music on the server, also when that music is not in Plex: DJ sets, old recordings,
   a friend's collection.
 - First add your music folders in **Settings > Audio Sources > Music folders**: pick a drive or mount of the server, then
   the folder. Add as many as you like, on any drive. In a terminal, `homewave-setup folders` does the same and takes any
   path.
-- Then turn on **Folders** under **Music** when you make or edit a station. With **Plex** on as well, songs from both are
+- Then turn on **Local Folders** under **Music** when you make or edit a station. With **Plex** on as well, songs from both are
   mixed: the genres, years, ratings and libraries you pick go for the songs from Plex. **Choose folders** opens a browser where you
   tick one folder or more. What is in their subfolders plays too. Files you add later play the next time the station
   starts.
@@ -95,7 +95,7 @@ button. Anyone at home can change the station from a phone or computer.
   end counts as played. The next in the list follows by itself: newest first, or from the start for a serial.
 - While a podcast plays, two more buttons jump 10 seconds back or ahead.
 - **Mixed stations:** in the station editor, pick podcasts to play between the songs: one episode after every 3, 5,
-  10 or 20. For podcasts only, turn **Plex** and **Folders** off. Episodes heard to the end are left out.
+  10 or 20. For podcasts only, turn **Plex** and **Local Folders** off. Episodes heard to the end are left out.
 - **Mixed lists:** **Play next** and **Add to queue** put an episode between the songs that play. Saved as a station,
   such a queue keeps its order; Homewave keeps it itself, as Plex cannot hold podcasts.
 - Feeds are read every hour. Episodes play straight from the podcast's own server and are not downloaded.
@@ -219,8 +219,13 @@ Lyrics from Plex's online service need Plex Pass; lyric files (`.lrc`) next to y
   - **Terminal:** text pasted into the terminal screen by accident is ignored, so a command meant for the shell can't press
     its keys. The search box still takes pasted text.
   - **Mixed stations:** one station can now play music from Plex, folders, podcasts and internet radio together. In the
-    station editor, turn on **Plex**, **Folders** or both, and pick internet radio stations to play between the songs for
+    station editor, turn on **Plex**, **Local Folders** or both, and pick internet radio stations to play between the songs for
     5, 15, 30 or 60 minutes at a time.
+  - **Station editor:** podcasts and internet radio stations that are picked show their names, each with its own **×**, and
+    one **×** removes them all.
+  - **Schedule:** type over a time to change it; its station stays. `homewave-setup schedule` can do so too.
+  - **Folders** are called **Local Folders** everywhere, and audio sources are listed in alphabetical order.
+    **Internet Radio** there has a button that opens its search.
   - **Details** links to the website of the internet radio station or podcast that plays, when it has one.
 - **2.3.1** (2026-12-20):
   - **Station editor:** **Include** and **Exclude** are back next to the search box, so a genre, style or mood can be left

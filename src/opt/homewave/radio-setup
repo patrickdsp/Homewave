@@ -468,6 +468,27 @@ def setup_schedule():
     print(f"  Current: {show(dict(radiocfg.schedule()))}")
     if not yes('  Change the schedule?', default=False):
         return
+    now, moved = dict(radiocfg.schedule()), False
+    while now:
+        a = ask('  To change a time, type the old and the new one, such as 7:00 8:30 (Enter when finished)', '').split()
+        if not a:
+            break
+        try:
+            old, new = (radiocfg.hm(x) for x in a)
+        except ValueError:
+            print('    Type two times from 00:00 to 23:59, with a space between them.')
+            continue
+        if old not in now or new != old and new in now:
+            print(f"    {radiocfg.hhmm(old)} is not in the schedule." if old not in now else f"    {radiocfg.hhmm(new)} is taken by another change.")
+            continue
+        now[new] = now.pop(old)
+        moved = True
+        print(f"    {radiocfg.hhmm(old)} is now {radiocfg.hhmm(new)}")
+    if moved:
+        C['schedule'] = [[radiocfg.hhmm(t), st] for t, st in sorted(now.items())]
+        print(f"\n  Schedule: {show(now)}")
+    if now and not yes('  Make a whole new schedule?', default=False):
+        return
     if not names:
         print('  No stations yet; build the stations first.')
         return
@@ -579,7 +600,7 @@ def setup_folders():
     C.clear()
     C.update(radiocfg.load())
     if folders.roots():
-        print('  Make a station from them on the web page: Stations, New station, Folders.')
+        print('  Make a station from them on the web page: Stations, New station, Local Folders.')
 
 
 # ---------------------------------------------------------------- services
