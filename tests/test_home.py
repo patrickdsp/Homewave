@@ -35,6 +35,17 @@ class Home(unittest.TestCase):
         self.assertEqual(h['stations'], ['jazz', 'tales'])
         self.assertEqual([x['t'] for x in h['recent']], ['Ann - song3'])
 
+    def test_taken_out_until_played_again(self):
+        self.box.write('resume-tales.json', {'station': 'tales', 'path': self.files[1], 'pos': 61.5, 'ts': 5})
+        web = WebPlayer(self.box)
+        self.addCleanup(web.close)
+        go = lambda: [x['station'] for x in json.loads(web.get('/api/home'))['go']]
+        self.assertEqual(web.post('homehide?k=station%3Atales')['status'], 'Taken out of Continue listening')
+        self.assertEqual(go(), [])
+        self.assertEqual(self.box.read('resume-tales.json')['pos'], 61.5)  # the place is kept
+        self.box.write('resume-tales.json', {'station': 'tales', 'path': self.files[1], 'pos': 70, 'ts': 9e9})
+        self.assertEqual(go(), ['tales'])
+
     def test_damaged_files_do_not_break_the_page(self):
         self.box.write('resume-tales.json', ['x'])
         open(self.box.cfg + '/recent.json', 'w').write('{broken')
