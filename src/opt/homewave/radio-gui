@@ -1536,6 +1536,14 @@ def state():
                 o = sources.parts(path)
                 if o:
                     d['art'] = '/api/srcart?p=' + urllib.parse.quote(path, safe='')
+                    if sources.live(path):  # internet radio: no length, and what is kept in memory says nothing
+                        i, tries = sources.track(path), R['q']('user-data/homewave/tries') or 0
+                        d['live'] = {'about': i.get('about') or '', 'name': i.get('title') or '', 'on': d['pos'] is not None and not tries, 'tries': tries,
+                                     'add': lrad().stations().get(o[1], {}).get('uuid') if cur == sources.TRY else None}
+                        d['pos'] = d['dur'] = None
+                        d['loop'] = False
+                        if cur == sources.TRY:
+                            d['plabel'] = i.get('title')
                     if sources.keeps_place(path):
                         d['show'] = o[1]
                     if cur == SHOWS:
@@ -1696,6 +1704,8 @@ def album_shuffle(on):
 
 
 def do_shuffle():
+    if R['on_live']():
+        return 'Internet radio plays as it comes'
     if R['current']() == SHOWS:
         return 'Podcasts play in order'
     if R['current']() in LST and not LSRC[LST[R['current']()]].get('shuffle', True):
@@ -1789,7 +1799,7 @@ def st_editable(spec, name=None):
     playlists cannot (their options can)."""
     if spec == ['*'] and name and not name.startswith('_'):
         return True
-    if not spec or any(x in FIXED or x.startswith(('playlist:', 'ordered:', 'decade:')) for x in spec):
+    if not spec or any(x in FIXED or x.startswith(('playlist:', 'ordered:', 'decade:', sources.LIVE)) for x in spec):
         return False
     return any(not x.startswith('-') for x in spec)
 
@@ -1800,7 +1810,7 @@ def st_deletable(spec, name):
     if st_editable(spec, name):
         return True
     return bool(spec) and bool(name) and not name.startswith('_') and name not in radiocfg.fresh().get('pinned', []) \
-        and len(spec) == 1 and str(spec[0]).startswith(('playlist:', 'ordered:'))
+        and len(spec) == 1 and str(spec[0]).startswith(('playlist:', 'ordered:', sources.LIVE))
 
 
 def st_has_opts(name, spec):
@@ -1912,6 +1922,8 @@ def st_opts_save(b):
     n, warn = st_rebuild(name)
     if n is None:
         return {'status': 'Saved, but the station could not be built: ' + warn, 'name': name}
+    if sources.live_id(d[name]):
+        return {'status': f"Saved {R['pretty'](name)}", 'tracks': 1, 'warn': '', 'name': name}
     return {'status': f"Saved {R['pretty'](name)}: {n:,} tracks", 'tracks': n, 'warn': warn, 'name': name}
 
 
@@ -2109,7 +2121,7 @@ def st_copy(b):
     times in the schedule and the smart playlists made from it in Plex stay with the original."""
     old = (b.get('name') or '').strip()
     d = st_load()
-    if old not in d or not st_has_opts(old, d[old]):
+    if old not in d or not st_has_opts(old, d[old]) or sources.live_id(d[old]):
         return {'status': 'This station cannot be duplicated'}
     # names that differ only in signs share their files (track list, saved place), so those count as taken too
     taken, n = {radiocfg.st_slug(k) for k in d}, 1
@@ -2206,6 +2218,8 @@ def st_delete(b):
     spec_was = d.pop(name)
     st_write(d)
     opts_set(name, None)
+    if sources.live_id(spec_was):
+        lrad().prune()
     slug = radiocfg.st_slug(name)
     if slug not in {radiocfg.st_slug(k) for k in d}:  # its song list and its place go along
         for f in (f'{CFG}/cache/{slug}.json', f'{CFG}/resume-{slug}.json'):
@@ -2679,12 +2693,15 @@ def do_night():
     return msg
 
 def do_reshuffle():
-    if R['current']() in LST or R['current']() == SHOWS:
+    if R['on_live']() or R['current']() in LST or R['current']() == SHOWS:
         return 'Nothing to reshuffle here'
     batch([['playlist-shuffle'], ['set_property', 'playlist-pos', 0]])
     ORD2.clear()
     ORD2[R['q']('pid')] = True
     return 'Playlist reshuffled'
+
+def seek(cmd):
+    return 'This is live' if R['on_live']() else mpv(cmd)
 
 def mpv(cmd):
     R['send'](cmd)
@@ -3190,19 +3207,19 @@ def do_bt_remove(mac):
 
 
 ACTIONS = {
-    'prev': lambda: mpv(['playlist-prev']),
-    'next': lambda: mpv(['playlist-next']),
+    'prev': lambda: R['skip'](-1) or 'Done',
+    'next': lambda: R['skip'](1) or 'Done',
     'shuffle': do_shuffle,
     'reshuffle': do_reshuffle,
     'night': do_night,
     'albumradio': do_album_radio,
     'trackradio': do_song_radio,
     'author': do_author,
-    'repeat': lambda: batch([['cycle-values', 'loop-file', 'inf', 'no']]) or ('Repeat on' if R['q']('loop-file') not in (None, False, 'no') else 'Repeat off'),
-    'back10': lambda: mpv(['seek', -10, 'relative']),
-    'fwd10': lambda: mpv(['seek', 10, 'relative']),
-    'back2': lambda: mpv(['seek', -2, 'relative']),
-    'fwd2': lambda: mpv(['seek', 2, 'relative']),
+    'repeat': lambda: 'Internet radio cannot repeat a song' if R['on_live']() else batch([['cycle-values', 'loop-file', 'inf', 'no']]) or ('Repeat on' if R['q']('loop-file') not in (None, False, 'no') else 'Repeat off'),
+    'back10': lambda: seek(['seek', -10, 'relative']),
+    'fwd10': lambda: seek(['seek', 10, 'relative']),
+    'back2': lambda: seek(['seek', -2, 'relative']),
+    'fwd2': lambda: seek(['seek', 2, 'relative']),
     'pause': lambda: mpv(['cycle', 'pause']),
     'volup': lambda: R['volume'](5),
     'voldown': lambda: R['volume'](-5),
@@ -4566,7 +4583,19 @@ body[data-view=now] .pbar{display:none}
 .pnone{grid-column:1/-1}
 #pods:not(:empty){margin-top:12px}
 @media (max-width:420px){body .srch .seg>button{flex:1 1 auto;min-width:0!important;padding:0 1px!important;font-size:12px!important}}
-#pods .ngn{margin:6px 2px}
+#pods .ngn,#rads .ngn{margin:6px 2px}
+#radf{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0 10px}
+#radf.hid{display:none}
+#radf select{width:100%;min-width:0;height:40px;padding:0 10px;border:0;border-radius:var(--r);background:var(--btn);color:var(--hi);font:inherit;font-size:13px}
+.pr .prp{flex:1;min-width:0;display:flex;align-items:center;gap:11px;text-align:left;background:none!important;border:0!important;box-shadow:none!important;padding:0!important;height:auto!important}
+#livb{display:none;align-items:center;gap:14px;min-height:52px;margin-top:6px}
+#livb b{flex:none;padding:4px 10px;border-radius:var(--r);background:color-mix(in srgb,var(--red,#df6f68) 18%,transparent);color:var(--red,#df6f68);font-size:12px;font-weight:600}
+#livb svg{flex:1;min-width:0;height:40px}
+#livb path{fill:none;stroke:var(--acc);stroke-width:1.6;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+#livb .hs{flex:none}
+body.live #livb{display:flex}
+body.live :is(#seek,.times,#rate,#fav),body.live #pbk{display:none!important}
+body.lwait #livb b{background:var(--ctl);color:var(--lab)}
 .pr{display:flex;align-items:center;gap:11px;padding:8px;border-radius:var(--r);background:var(--ctl);margin-bottom:6px}
 .pr .ha{width:48px;height:48px}
 .pr .hs{flex:none}
@@ -4702,6 +4731,7 @@ body button:disabled:not(#_d#_d#_d#_d#_d#_d#_d#_d) svg{fill:var(--off)!important
  <div class="meta"><div id="title">-</div><div id="artist"></div><div id="album"></div><div class="mline"><span id="year"></span><span id="genre" class="gl"></span><span id="label"></span></div><div class="rline"><div class="rate" id="rate"></div><button id="fav" onclick="act('fav')" aria-label="Favourite"><svg viewBox="0 0 24 24"><path d="M12 20.6C7.6 17 2.9 13.3 2.9 8.9 2.9 6.2 5 4.3 7.4 4.3 9.3 4.3 11 5.3 12 7.1 13 5.3 14.7 4.3 16.6 4.3 19 4.3 21.1 6.2 21.1 8.9 21.1 13.3 16.4 17 12 20.6Z"/></svg></button></div><span id="srcb" class="srcb"></span></div></div>
  <div class="seek" id="seek"><canvas id="wave"></canvas><div class="bar"><div id="fill"></div></div><div id="knob"></div></div>
  <div class="times"><span id="pos">-</span><span id="left">-</span></div>
+ <div id="livb"><b id="livt">Live</b><svg viewBox="-5 4 36 24" preserveAspectRatio="none" aria-hidden="true"><path d="M-8 16H35"/></svg><button type="button" id="liva" class="hs">Add station</button></div>
  <div class="tr">
   <button class="rb sm" id="shf" onclick="act('shuffle')" aria-label="Shuffle"><svg viewBox="0 0 24 24"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg></button>
   <button class="rb sm" id="rew" aria-label="Scrub back"><svg viewBox="0 0 24 24"><path d="M11 6v12L3 12zM21 6v12l-8-6z"/></svg></button>
@@ -4765,7 +4795,7 @@ body button:disabled:not(#_d#_d#_d#_d#_d#_d#_d#_d) svg{fill:var(--off)!important
 <div class="tlg"><button type="button" data-a="restartradio" title="Stop and start the radio, keeping your place">Restart radio</button><button type="button" data-a="restartweb" title="Restart this web page's server">Restart web page</button><button type="button" data-a="updatestations" title="Read genres and styles from Plex and update the stations you have not edited">Update stations</button><button type="button" data-a="rebuildcaches" title="Read years, update stations and rebuild every station's track list (also runs daily at 05:00)">Rebuild caches</button><button type="button" id="tpc" title="Whether the server's firewall lets in what Homewave needs (only reads, changes nothing)">Check ports</button></div>
 <div class="bkr"><span class="bkt">Settings backup</span><div class="btng"><button type="button" id="bkd">Back up</button><button type="button" id="bkf">Restore…</button><button type="button" id="bku" class="hid" title="Put the settings back as they were before the last restore">Undo</button></div><input type="file" id="bki" accept=".json,application/json" class="hid" aria-label="Backup file"></div>
 <div id="bko" class="hid"><p id="bkw"></p><div class="btng"><button type="button" id="bkn">Cancel</button><button type="button" id="bky">Restore</button></div></div>
-<div class="ngn" id="bkh">Stations, groups, schedule, playback, speakers, podcasts and your colours. Passwords and the Plex sign-in are never in a backup.</div>
+<div class="ngn" id="bkh">Stations, groups, schedule, playback, speakers, podcasts, internet radio and your colours. Passwords and the Plex sign-in are never in a backup.</div>
 <div class="colw" id="colrow"><span>Colours</span><div class="stseg" id="colsw" aria-label="Colours"><button type="button" data-v="default">Default</button><button type="button" data-v="user">User</button></div></div>
 <div class="ngn">User colours come from Homewave/colours-user.css in your home folder, a copy of the default made the first time you pick User. Edit it and reload the page; every colour is explained inside.</div>
 <div id="porto" class="hid"><div class="jr"><span id="porth"></span><button type="button" id="portt" class="dtl"><span>Details</span><svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5z"/></svg></button></div><div id="portl" class="hid"></div></div>
@@ -4775,7 +4805,8 @@ body button:disabled:not(#_d#_d#_d#_d#_d#_d#_d#_d) svg{fill:var(--off)!important
 </div>
 </div>
 <audio id="au" preload="none"></audio>
-<div class="card grp1 srcc" id="srcc" data-page="library"><div class="srch"><input id="q" type="search" placeholder="Search music and podcasts" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"><div class="seg"><button data-m="all" class="on">All</button><button data-m="aq">Artist</button><button data-m="lq">Album</button><button data-m="sq">Song</button><button data-m="pod">Podcast</button></div></div>
+<div class="card grp1 srcc" id="srcc" data-page="library"><div class="srch"><input id="q" type="search" placeholder="Search music, podcasts and radio" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"><div class="seg"><button data-m="all" class="on">All</button><button data-m="aq">Artist</button><button data-m="lq">Album</button><button data-m="sq">Song</button><button data-m="pod">Podcast</button><button data-m="rad">Radio</button></div></div>
+<div id="radf" class="hid"><select id="radc" aria-label="Country"><option value="">Any country</option></select><select id="radg" aria-label="Genre"><option value="">Any genre</option></select></div>
 <div class="brw">
 <div class="tabs"><button data-d="ged">Genres</button><button data-d="syd">Styles</button><button data-d="mod">Moods</button></div>
 <div class="tabs" id="libtabs"></div></div>
@@ -4784,6 +4815,7 @@ body button:disabled:not(#_d#_d#_d#_d#_d#_d#_d#_d) svg{fill:var(--off)!important
 <details id="mod" class="tp"><summary>Moods</summary><div style="padding:0 10px 10px"><div class="bk" id="moods"></div></div></details>
 <div id="libs"></div>
 <div id="pods"></div>
+<div id="rads"></div>
 <input id="aq" type="search"><div class="bk" id="artists"></div>
 <input id="lq" type="search"><div class="bk" id="albums"></div>
 <input id="sq" type="search"><div class="bk" id="songs"></div>
@@ -4813,8 +4845,8 @@ body button:disabled:not(#_d#_d#_d#_d#_d#_d#_d#_d) svg{fill:var(--off)!important
  <div id="stpod"><div class="stl">Podcasts (optional)</div><div class="stseg stmulti" id="stpods"></div>
   <div id="stevw"><div class="stl">One episode after every</div><div class="stopt"><div class="stseg" id="stev"><button type="button" data-v="3">3 songs</button><button type="button" data-v="5">5</button><button type="button" data-v="10">10</button><button type="button" data-v="20">20</button></div></div></div></div>
  <div id="stlw"><div class="stl">Libraries</div><div class="stseg stmulti" id="stlibs"></div></div>
- <div class="stl">Play</div><div class="stopt"><div class="stseg" id="stord"><button type="button" data-v="shuffle">Shuffle</button><button type="button" data-v="album">In order</button></div></div>
- <div class="stl">Resume</div><div class="stopt"><div class="stseg" id="stres"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></div></div>
+ <div id="stplay"><div class="stl">Play</div><div class="stopt"><div class="stseg" id="stord"><button type="button" data-v="shuffle">Shuffle</button><button type="button" data-v="album">In order</button></div></div>
+ <div class="stl">Resume</div><div class="stopt"><div class="stseg" id="stres"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></div></div></div>
  <div id="stpw"><div class="stl">Group</div><div class="stopt"><div class="stseg stmulti" id="stgrp"></div><span id="stpfx">Always in the first group</span></div></div>
  <div id="stpx"><div class="stl">Plex</div><div class="stpr"><button type="button" id="stpl">Add to Plex playlists</button><span id="stpn"></span></div></div>
  <div id="stinfo"></div>
@@ -4823,7 +4855,7 @@ body button:disabled:not(#_d#_d#_d#_d#_d#_d#_d#_d) svg{fill:var(--off)!important
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const PLAY='<path d="M7 4v16l13-8z"/>',PAUSE='<path d="M6 5h4v14H6zm8 0h4v14h-4z"/>';
+const STOP='<path d="M6 6h12v12H6z"/>',PLAY='<path d="M7 4v16l13-8z"/>',PAUSE='<path d="M6 5h4v14H6zm8 0h4v14h-4z"/>';
 function fmt(t){if(t==null)return'-';t=Math.max(0,Math.floor(t));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0');}
 function part(ps,pre){if(!ps)return'';const p=ps.find(x=>x.startsWith(pre));return p?p.slice(pre.length).trim():'';}
 function busy(b,a){b.classList.add('busy');act(a).finally(()=>b.classList.remove('busy'));}
@@ -4907,8 +4939,36 @@ $('pods').onclick=async e=>{const b=e.target.closest('button');if(!b)return;
  if(b.dataset.id){const id=b.dataset.id;go('library');openShow(id);setTimeout(()=>$('podc').scrollIntoView({block:'start'}),150);return;}
  const x=PF.d[+b.dataset.i];x.busy=true;drawFound();await act('podfollow?u='+encodeURIComponent(x.url)+'&art='+encodeURIComponent(x.art||''));
  x.busy=false;x.mine=/^Following /.test($('msg').textContent);await loadPods();drawFound();};
-$('q').addEventListener('keydown',e=>{if(e.key==='Enter'&&podOn()&&$('q').value.trim().length>1){lookPods();$('q').blur();}});
+$('q').addEventListener('keydown',e=>{if(e.key==='Enter'&&(podOn()||radOn())&&$('q').value.trim().length>1){lookPods();lookRad();$('q').blur();}});
 $('q').addEventListener('focus',()=>{if(!MINE)loadPods().then(drawFound);});
+/* internet radio in the search box: looked up with Enter, the button, or by picking a country or genre, so only then do
+   the words go to the radio directory */
+let RF=null;const radOn=()=>SM==='all'||SM==='rad';
+'AD AE AF AG AI AL AM AO AR AT AU AW AZ BA BB BD BE BG BH BI BJ BM BO BQ BR BS BW BY CA CD CG CH CI CL CM CN CO CR CU CV CW CY CZ DE DK DM DO DZ EC EE EG ER ES ET FI FJ FO FR GB GD GE GH GI GL GN GP GR GT GU GY HK HN HR HT HU ID IE IL IM IN IQ IR IS IT JM JO JP KE KG KH KM KP KR KW KY KZ LB LC LI LK LR LT LU LV LY MA MC MD ME MG MK ML MM MN MO MQ MT MU MW MX MY MZ NA NC NG NI NL NO NP NZ OM PA PE PF PH PK PL PR PS PT PY QA RE RO RS RU RW SA SC SD SE SG SI SK SM SN SR SV SY TG TH TJ TN TR TT TW TZ UA UG US UY UZ VA VC VE VI VN XK YE ZA ZM ZW'
+ .split(' ').map(c=>{let n=c;try{n=new Intl.DisplayNames(['en'],{type:'region'}).of(c)||c;}catch(e){}return [n,c];}).sort((a,b)=>a[0].localeCompare(b[0])).forEach(([n,c])=>$('radc').add(new Option(n,c)));
+'70s 80s 90s Alternative Ambient Blues Christmas Classical Classic rock Country Dance Electronic Folk Hip-hop Hits House Indie Jazz Latin Metal News Oldies Pop Public radio Reggae Rock Soul Talk World'
+ .replace('Classic rock','Classic_rock').replace('Public radio','Public_radio').split(' ').map(x=>x.replace('_',' ')).forEach(g=>$('radg').add(new Option(g,g.toLowerCase())));
+const radKey=()=>[$('q').value.trim(),SM==='rad'?$('radc').value:'',SM==='rad'?$('radg').value:''];
+function drawRad(){const k=radKey(),q=k[0],pick=k[1]||k[2];if(RF&&RF.k!==k.join('|'))RF=null;
+ if(!radOn()||(q.length<2&&!pick)||/^https?:/i.test(q)){$('rads').innerHTML=SM==='rad'?'<div class="ngn">Live stations from all over the world. Type a name or a genre and press Enter, or pick a country or genre. They are looked up in the free directory radio-browser.info.</div>':'';return;}
+ const what=q?'\u201c'+esc(q)+'\u201d':'stations';let h='';
+ if(!RF)h='<button type="button" class="hs all" data-look="1">Find '+what+' in internet radio</button>';
+ else if(RF.error)h='<div class="ngn">'+esc(RF.error)+'</div>';
+ else if(!RF.rows)h='<div class="ngn">Looking for stations…</div>';
+ else{const few=SM==='all'?RF.rows.slice(0,4):RF.rows,now=((window.S||{}).stations||[]).find(x=>x.cur);
+  h=few.map((x,i)=>'<div class="pr"><button type="button" class="prp" data-play="'+i+'" title="Play '+esc(x.name)+'"><span class="ha">'+artImg(null,/^https:/.test(x.art)?x.art:'')+'</span><span class="ht"><b>'+esc(x.name)+'</b><span>'+esc([x.about,x.tags].filter(Boolean).join(' \u00b7 '))+'</span></span></button><button type="button" class="hs" data-i="'+i+'"'+(x.mine||x.busy?' disabled':'')+'>'+(x.busy?'Adding…':x.mine?'Added':'Add')+'</button></div>').join('')||'<div class="ngn">No stations found</div>';
+  if(RF.rows.length>few.length)h+='<button type="button" class="hs all" data-all="1">Show more stations</button>';
+  else if(RF.more&&SM==='rad')h+='<button type="button" class="hs all" data-more="1">'+(RF.busy?'Looking…':'Show more stations')+'</button>';}
+ $('rads').innerHTML=h;}
+async function lookRad(more){const k=radKey();if(!radOn()||(k[0].length<2&&!k[1]&&!k[2])||/^https?:/i.test(k[0]))return;
+ if(!more&&RF&&RF.k===k.join('|')&&!RF.error)return;const me=RF=more?RF:{k:k.join('|'),skip:0};if(more){if(me.busy)return;me.busy=true;me.skip+=30;}drawRad();
+ const d=await podGet('/api/radiofind?q='+encodeURIComponent(k[0])+'&c='+k[1]+'&g='+encodeURIComponent(k[2])+'&skip='+me.skip);if(RF!==me)return;me.busy=false;
+ if(d.error)me.error=d.error;else{const have=new Set((me.rows||[]).map(x=>x.id));me.rows=(me.rows||[]).concat(d.rows.filter(x=>!have.has(x.id)));me.more=d.more;}drawRad();}
+['radc','radg'].forEach(i=>$(i).onchange=()=>{drawRad();lookRad();});
+$('rads').onclick=async e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.look){lookRad();return;}if(b.dataset.all){const was=RF;setSM('rad');if(was&&!radKey()[1]&&!radKey()[2]){RF=was;drawRad();}else lookRad();return;}if(b.dataset.more){lookRad(true);return;}
+ if(b.dataset.play){act('liveplay?id='+RF.rows[+b.dataset.play].id);return;}
+ const x=RF.rows[+b.dataset.i];x.busy=true;drawRad();await act('liveadd?id='+x.id);x.busy=false;x.mine=/^Added |already/.test($('msg').textContent);drawRad();};
 function closeShow(){PSH=null;$('pshow').classList.add('hid');$('pshows').classList.remove('hid');}
 async function openShow(id){if(!PSH||PSH.id!==id){PSN=40;$('q').value='';runQ();$('pshows').classList.add('hid');$('pshow').classList.remove('hid');$('pshow').innerHTML='<div class="ngn">Opening…</div>';PSH={id};}
  const d=await podGet('/api/podcast?id='+encodeURIComponent(id));if(!PSH||PSH.id!==id)return;
@@ -4937,7 +4997,7 @@ $('srcl').addEventListener('click',e=>{if(!e.target.closest('.srcp'))return;go('
    is made of pieces cut where the sound crosses zero, so it never breaks. Flat in silence and when paused. Drawn only while it can be seen */
 const SC={key:'',gen:0,parts:{},busy:false,pos:0,at:0,on:false,fill:true,amp:0,peak:0,line:new Array(30).fill(0),head:0,piece:[],raf:0,last:0,still:matchMedia('(prefers-reduced-motion:reduce)')};
 document.querySelector('.brand .lw').addEventListener('animationiteration',e=>{if(!document.body.classList.contains('playing'))e.target.classList.remove('mv');});
-const scEls=()=>[...document.querySelectorAll('.art:not(.has) .wvm path,.pba .wvm path')].filter(p=>p.closest('.wvm').offsetParent&&!(p.closest('.pba')&&$('pba').style.visibility==='visible'));
+const scEls=()=>[...document.querySelectorAll('.art:not(.has) .wvm path,.pba .wvm path,#livb path')].filter(p=>p.closest('#livb')?$('livb').offsetParent:p.closest('.wvm').offsetParent&&!(p.closest('.pba')&&$('pba').style.visibility==='visible'));
 async function scGet(n){if(SC.busy||SC.parts[n])return;SC.busy=true;const g=SC.gen;let v=[];
  try{const b=await (await fetch('/api/scope?n='+n)).arrayBuffer();v=new Int16Array(b,0,b.byteLength>>1);}catch(e){}
  SC.busy=false;if(g!==SC.gen)return;let m=0;for(let i=0;i<v.length;i+=2)m=Math.max(m,Math.abs(v[i]));
@@ -4946,14 +5006,14 @@ const SCC=16.33,SCS=17;  /* the point of the line in the middle of the circle, a
 const scNow=()=>SC.pos+(SC.on?(performance.now()-SC.at)/1000:0);
 /* the piece for a moment of the song: from the strongest beat in the quarter second around it, between two places where
    the sound crosses zero */
-function scPiece(pos){if(pos<0)return [0];const n=Math.floor(pos/10),p=SC.parts[n];
+function scPiece(pos){if(SC.live){const n=14,a=.45+.35*Math.sin(pos*.9)+.2*Math.sin(pos*2.3);return Array.from({length:n},(_,i)=>a*Math.sin(i/n*2*Math.PI));}if(pos<0)return [0];const n=Math.floor(pos/10),p=SC.parts[n];
  if(!p)scGet(n);else if(pos%10>6)scGet(n+1);if(!p||p.v.length<400)return [0];
  const v=p.v,c=Math.min(v.length-40,Math.round(pos%10*1200));SC.peak=Math.max(p.m,SC.peak*.97,300);let from=-1,top=0;
  for(let i=Math.max(0,c-150),e=Math.min(v.length-13,c+150);i<e;i++)if(v[i]<0&&v[i+1]>=0){let m=0;for(let j=i;j<i+12;j++)m=Math.max(m,Math.abs(v[j]));if(m>top){top=m;from=i+1;}}
  if(from<0||top<SC.peak*.01)return [0,0,0,0];let to=from+9;while(to<from+34&&!(v[to-1]<0&&v[to]>=0))to++;
  return [...v.slice(from,to)].map(x=>Math.sign(x)*Math.pow(Math.min(1,Math.abs(x)/SC.peak),.7));}
 /* a new song, or another place in it: the whole line at once, so the sound starts in the middle and not at the edge */
-function scFill(){const t=scNow(),p=SC.parts[Math.floor(t/10)];if(!p){scGet(Math.floor(t/10));return;}
+function scFill(){const t=scNow(),p=SC.parts[Math.floor(t/10)];if(!p&&!SC.live){scGet(Math.floor(t/10));return;}
  SC.fill=false;SC.amp=0;SC.head=0;const l=[];while(l.length<30)l.push(...scPiece(t+(l.length-SCC)/SCS));SC.line=l.slice(0,30);SC.piece=l.slice(30);}
 function scDraw(t){SC.raf=0;const els=scEls(),dt=Math.min(.1,(t-SC.last)/1000||0);SC.last=t;if(!els.length||document.hidden)return;
  if(SC.on&&!SC.still.matches){if(SC.fill)scFill();SC.head+=dt*SCS;while(SC.head>=1){SC.head--;if(!SC.piece.length)SC.piece=scPiece(scNow()+(29-SCC)/SCS);SC.line.push(SC.piece.shift());SC.line.shift();}}
@@ -4962,14 +5022,19 @@ function scDraw(t){SC.raf=0;const els=scEls(),dt=Math.min(.1,(t-SC.last)/1000||0
  for(let i=1;i<29;i++)s+='Q'+P[i].map(f)+' '+f((P[i][0]+P[i+1][0])/2)+','+f((P[i][1]+P[i+1][1])/2);
  els.forEach(e=>e.setAttribute('d',s));
  if(SC.on&&!SC.still.matches||!SC.on&&SC.amp)SC.raf=requestAnimationFrame(scDraw);}
-function scope(s){const k=(s.title||'')+'|'+(s.artist||'')+'|'+(s.dur||'');if(k!==SC.key){SC.key=k;SC.gen++;SC.parts={};SC.peak=0;SC.piece=[];SC.line.fill(0);SC.fill=true;}
- else if(Math.abs((+s.pos||0)-scNow())>2)SC.fill=true;
- SC.pos=+s.pos||0;SC.at=performance.now();SC.on=!!s.radio&&!s.paused;if(!SC.raf)SC.raf=requestAnimationFrame(scDraw);}
+function scope(s){const pos=s.live?performance.now()/1000:+s.pos||0,k=s.live?'live':(s.title||'')+'|'+(s.artist||'')+'|'+(s.dur||'');SC.live=!!s.live;if(k!==SC.key){SC.key=k;SC.gen++;SC.parts={};SC.peak=0;SC.piece=[];SC.line.fill(0);SC.fill=true;}
+ else if(Math.abs(pos-scNow())>2)SC.fill=true;
+ SC.pos=pos;SC.at=performance.now();SC.on=!!s.radio&&!s.paused&&(!s.live||s.live.on);if(!SC.raf)SC.raf=requestAnimationFrame(scDraw);}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!SC.raf)SC.raf=requestAnimationFrame(scDraw);});
 /* the bar under the menu */
 let pbK=null,volHold=0,pbD=false;
-function bar(s){scope(s);document.body.classList.toggle('playing',!!s.radio&&!s.paused);if(document.body.classList.contains('playing'))document.querySelector('.brand .lw').classList.add('mv');const r=s.rows||{},t=s.title||(s.radio?'-':'Radio is off');$('pbt').textContent=t;if(!pbD)$('pbs').textContent=s.artist||(s.radio?'':'Tap play to start');$('pbk').classList.toggle('no',!s.dur||!s.radio);
- $('pbpp').innerHTML=s.paused||!s.radio?PLAY:PAUSE;if(!pbD)$('pbf').style.width=(s.pos!=null&&s.dur?Math.min(100,s.pos/s.dur*100):0)+'%';
+/* internet radio: Live in place of the timeline, and what asks for a song from your own music is off */
+function liveBar(s){const l=s.radio&&s.live,b=document.body.classList;b.toggle('live',!!l);b.toggle('lwait',!!l&&!l.on&&!s.paused);$('rep').disabled=!!l;
+ $('ntabs').querySelectorAll('[data-p=queue],[data-p=lyrics]').forEach(x=>x.disabled=!!l);if(l&&(NTAB==='queue'||NTAB==='lyrics'))nowTab('');
+ if(!l)return;$('livt').textContent=s.paused?'Stopped':l.on?'Live':l.tries>2?'Not answering, trying again':'Connecting…';$('liva').style.display=l.add?'':'none';}
+$('liva').onclick=()=>{const l=(window.S||{}).live;if(l&&l.add)act('liveadd?id='+l.add);};
+function bar(s){scope(s);document.body.classList.toggle('playing',!!s.radio&&!s.paused);if(document.body.classList.contains('playing'))document.querySelector('.brand .lw').classList.add('mv');const r=s.rows||{},t=s.title||(s.radio?'-':'Radio is off');$('pbt').textContent=t;if(!pbD)$('pbs').textContent=s.radio&&s.live&&!s.paused&&!s.live.on?(s.live.tries>2?'Not answering, trying again':'Connecting…'):s.artist||(s.live&&s.title!==s.live.name?s.live.name:'')||(s.radio?'':'Tap play to start');$('pbk').classList.toggle('no',!s.dur||!s.radio);
+ $('pbpp').innerHTML=s.paused||!s.radio?PLAY:s.live?STOP:PAUSE;if(!pbD)$('pbf').style.width=(s.pos!=null&&s.dur?Math.min(100,s.pos/s.dur*100):0)+'%';
  const ak=artOf(s);document.body.classList.toggle('talk',!!s.show);if(ak!==pbK){pbK=ak;const im=$('pba');if(ak){im.style.visibility='hidden';im.src=ak;}else{im.style.visibility='hidden';im.removeAttribute('src');}if(VIEW==='home')setTimeout(loadHome,1500);}
  const v=$('vol').textContent,n=parseInt(v,10);$('pbv').textContent=(s.listen?(want?'Here':'Browser'):(s.scur||'Speaker'))+(isNaN(n)?'':', '+n+'%');
  if(!volHold&&!isNaN(n)){$('volr').value=n;$('volr').style.setProperty('--v',n+'%');}$('volr').disabled=isNaN(n);
@@ -5037,15 +5102,15 @@ function show(s){
  $('year').textContent=ln('Year:',' ');
  $('genre').textContent=ln('Genre:',' \u00b7 ');
  $('aa').innerHTML=s.aa&&s.aa!==s.artist?esc(s.aa):'';
- $('rep').classList.toggle('on',!!s.loop);$('shf').classList.toggle('on',!!s.shuf);$('shf').disabled=!!s.book;
+ $('rep').classList.toggle('on',!!s.loop);$('shf').classList.toggle('on',!!s.shuf);$('shf').disabled=!!s.book||!!s.live;liveBar(s);
  const rt=r['Rating:']||[];const st=rt[0]&&rt[0]!=='-'&&!rt[0].startsWith('Album:')?rt[0]:'';const ar=part(rt,'Critic Rating:')||part(rt,'Album:');
  if(!RATING){RATING=1;$('rate').innerHTML='<div class="stars" id="stars" role="slider" tabindex="0" aria-label="Your rating" aria-valuemin="0" aria-valuemax="5"></div>';}
- if(!rateHold)drawStars(s.rk?(s.stars||0):0);$('rate').parentNode.classList.toggle('hid',!s.rk);$('simw').querySelectorAll('button').forEach(b=>b.disabled=!s.rk||!s.radio);
+ if(!rateHold)drawStars(s.rk?(s.stars||0):0);$('rate').parentNode.classList.toggle('hid',!s.rk);$('simw').querySelectorAll('button').forEach(b=>b.disabled=!s.rk||!s.radio);$('djs').disabled=!!s.live;
  const p=s.pos,d=s.dur;
  curDur=d;if(!drag){const w=(p!=null&&d)?Math.min(100,p/d*100):0;$('fill').style.width=w+'%';$('knob').style.left=w+'%';drawWave(w/100);}
  if(!drag)$('pos').textContent=fmt(p)+(s.paused?'  (paused)':'');
  $('left').textContent=(p!=null&&d)?'-'+fmt(d-p):'-';
- $('pp').innerHTML=s.paused?PLAY:PAUSE;
+ $('pp').innerHTML=s.paused?PLAY:s.live?STOP:PAUSE;
  const sp=r['Speaker:']||[];const spk=sp[0]||'-';const on=spk.includes(': connected');
  if(want&&((!s.listen&&Date.now()-wantT>8000)||(s.lid&&s.lid!==LID&&Date.now()-wantT>2000))){if(s.lid&&s.lid!==LID){$('msg').textContent='Now playing in another browser';clearTimeout(msgT);msgT=setTimeout(()=>{$('msg').textContent='';},4000);}want=false;stopL();}updL();
  const other=s.listen&&s.lid&&s.lid!==LID;window._lis=!!s.listen;
@@ -5100,11 +5165,11 @@ async function act(a,quiet){
  catch(e){$('msg').textContent='Failed';}
  refresh();}
 function startHold(fwd){const h={held:false,iv:null};
- h.t=setTimeout(()=>{h.held=true;h.iv=setInterval(()=>act(fwd?'fwd2':'back2',true),200);},500);return h;}
+ h.t=setTimeout(()=>{if((window.S||{}).live)return;h.held=true;h.iv=setInterval(()=>act(fwd?'fwd2':'back2',true),200);},500);return h;}
 function stopHold(h){clearTimeout(h.t);clearInterval(h.iv);}
 function endHold(h,fwd){stopHold(h);if(!h.held)act(fwd?'next':'prev');}
 function bindScrub(id,fwd,tap){const b=$(id);let h=null;
- b.addEventListener('pointerdown',e=>{e.preventDefault();h={held:false};h.t=setTimeout(()=>{h.held=true;h.iv=setInterval(()=>act(fwd?'fwd2':'back2',true),200);},400);});
+ b.addEventListener('pointerdown',e=>{e.preventDefault();h={held:false};h.t=setTimeout(()=>{if((window.S||{}).live)return;h.held=true;h.iv=setInterval(()=>act(fwd?'fwd2':'back2',true),200);},400);});
  b.addEventListener('pointerup',e=>{e.preventDefault();if(h){clearTimeout(h.t);clearInterval(h.iv);if(!h.held){if(tap)act(tap);else act(fwd?'fwd10':'back10',true);}h=null;}});
  const cancel=()=>{if(h){clearTimeout(h.t);clearInterval(h.iv);h=null;}};
  b.addEventListener('pointercancel',cancel);b.addEventListener('pointerleave',cancel);
@@ -5154,7 +5219,7 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('keyup',e=>{const k=e.key.toLowerCase();
  if(kh[k]){endHold(kh[k],k==='d'||k==='arrowright');delete kh[k];}});
 let AR=null,AL=null;
-let SM='all';  /* what the search looks for: all, or aq artists, lq albums, sq songs, pod podcasts */
+let SM='all';  /* what the search looks for: all, or aq artists, lq albums, sq songs, pod podcasts, rad internet radio */
 function srt(list,q,key){const top=SM==='all'?6:40;return list.filter(x=>key(x).toLowerCase().includes(q)).sort((a,b)=>(key(b).toLowerCase().startsWith(q))-(key(a).toLowerCase().startsWith(q))).slice(0,top);}
 async function loadArtists(){if(AR)return;try{const r=await fetch('/api/artists');AR=await r.json();drawArtists();}catch(e){}}
 async function loadAlbums(){if(AL)return;try{const r=await fetch('/api/albums');AL=await r.json();drawAlbums();}catch(e){}}
@@ -5307,7 +5372,7 @@ async function openEd(name,kind,grp){let spec=[];
  ED.ren=!ED.full&&!!d.deletable;const nm=ED.full||ED.ren;
  $('stgen').style.display=ED.full?'':'none';$('stn').style.display=nm?'':'none';$('stnt').style.display=nm?'none':'';$('stnt').textContent=d.pretty||name||'';$('stlw').style.display=(d.kind==='playlist'||ED.libs.length<2)?'none':'';drawOpts();
  ED.yr=spec.map(x=>{let m=/^years:(\d{1,4})-(\d{4})$/.exec(x);if(m)return {op:'..',a:m[1],b:m[2]};m=/^year:(=|!=|>|<)(\d{4})$/.exec(x);return m?{op:m[1],a:m[2],b:''}:null;}).filter(Boolean);drawYr();ED.rat=spec.map(x=>/^rating:(=|!=|>|<)(\d(?:\.5)?)$/.exec(x)).filter(Boolean).map(m=>({op:m[1],v:+m[2]}));drawRat();$('stn').value=(name||'').split('@@')[0];$('stedh').textContent=name?(/^\d{4}s$/.test(name)||(spec.length&&spec.every(x=>x.startsWith('years:')||x.startsWith('year:')||x.startsWith('rating:')||x.startsWith('-')))?'Edit decade':'Edit station'):(kind==='decade'?'New decade':'New station');edAuto();
- $('stdl').style.display=name&&d.deletable?'':'none';$('stdp').style.display=name&&d.options?'':'none';$('stpx').style.display=name&&ED.full?'':'none';if(!ED.full)$('stedh').textContent='Station options';plexBtn(inPlex);$('stdl').classList.remove('sure');$('stdl').textContent='Delete';
+ $('stdl').style.display=name&&d.deletable?'':'none';$('stdp').style.display=name&&d.options?'':'none';$('stpx').style.display=name&&ED.full?'':'none';if(!ED.full)$('stedh').textContent='Station options';{const lv=/^live:/.test(spec[0]||'');$('stplay').style.display=lv?'none':'';if(lv){$('stlw').style.display=$('stdp').style.display='none';$('stedh').textContent='Edit internet radio station';}}plexBtn(inPlex);$('stdl').classList.remove('sure');$('stdl').textContent='Delete';
  EDM='i';[...$('stmode').children].forEach(x=>x.classList.toggle('on',x.dataset.m==='i'));$('stq').value='';$('stinfo').textContent='';$('stinfo').className='';edBusy(false);drawEd();drawRes();
  ED.grp=name?(d.grp!=null?d.grp:2):(grp!=null?grp:kind==='decade'?1:2);$('stgrp').style.display=d.fixed?'none':'';$('stpfx').style.display=d.fixed?'':'none';drawGrp();
  $('sted').classList.remove('hid');document.body.style.overflow='hidden';ED.snap=edSnap();if(!name)$('stn').focus();}
@@ -5451,7 +5516,7 @@ $('tlp').querySelector('.tlg').addEventListener('click',async e=>{const b=e.targ
 /* a backup of the settings, and putting one back */
 let BKT=null;
 async function loadBk(){let d;try{d=await (await fetch('/api/backupinfo')).json();}catch(e){return;}$('bku').classList.toggle('hid',!d.undo);
- $('bkh').textContent='Stations, groups, schedule, playback, speakers, podcasts and your colours. Passwords and the Plex sign-in are never in a backup.'+(d.left?' '+d.left+(d.left===1?' podcast is':' podcasts are')+' left out: the address holds a personal key.':'');}
+ $('bkh').textContent='Stations, groups, schedule, playback, speakers, podcasts, internet radio and your colours. Passwords and the Plex sign-in are never in a backup.'+(d.left?' '+d.left+(d.left===1?' podcast is':' podcasts are')+' left out: the address holds a personal key.':'');}
 const say=(t,ms)=>{$('msg').textContent=t;clearTimeout(msgT);msgT=setTimeout(()=>{$('msg').textContent='';},ms||8000);};
 $('bkd').addEventListener('click',()=>{const a=document.createElement('a');a.href='/api/backup';a.download='';document.body.appendChild(a);a.click();a.remove();say('Backup downloaded');});
 $('bkf').addEventListener('click',()=>{$('bki').value='';$('bki').click();});
@@ -5724,12 +5789,12 @@ tips();
 function pc(x){return Math.min(100,Math.round(x.el/x.tot*100));}
 function hms(t){t=Math.floor(t||0);const h=Math.floor(t/3600),m=Math.floor(t%3600/60),c=t%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(c).padStart(2,'0');}
 function prog(x){if(!x.ch)return x.n+(x.n===1?' track':' tracks');return (x.n>1?x.ch+'/'+x.n+' · ':'')+(x.tot?pc(x)+'%':'');}
-function runQ(){$('srcc').classList.toggle('srall',SM==='all');['aq','lq','sq'].forEach(id=>{const e=$(id);const v=SM==='all'||id===SM?$('q').value:'';if(e.value!==v){e.value=v;e.dispatchEvent(new Event('input'));}});drawFound();}
+function runQ(){$('srcc').classList.toggle('srall',SM==='all');['aq','lq','sq'].forEach(id=>{const e=$(id);const v=SM==='all'||id===SM?$('q').value:'';if(e.value!==v){e.value=v;e.dispatchEvent(new Event('input'));}});$('radf').classList.toggle('hid',SM!=='rad');drawFound();drawRad();}
 $('q').addEventListener('input',runQ);
-const smFocus=()=>(SM==='all'?['aq','lq']:SM==='pod'?[]:[SM]).forEach(id=>$(id).dispatchEvent(new Event('focus')));
+const smFocus=()=>(SM==='all'?['aq','lq']:SM==='pod'||SM==='rad'?[]:[SM]).forEach(id=>$(id).dispatchEvent(new Event('focus')));
 $('q').addEventListener('focus',smFocus);
 function setSM(m){SM=m;let t='';document.querySelectorAll('.srch .seg button').forEach(x=>{const on=x.dataset.m===m;x.classList.toggle('on',on);if(on)t=x.textContent.toLowerCase();});
- $('q').placeholder=m==='all'?'Search music and podcasts':m==='pod'?'Podcast name or feed address':'Search '+t;smFocus();runQ();}
+ $('q').placeholder=m==='all'?'Search music, podcasts and radio':m==='pod'?'Podcast name or feed address':m==='rad'?'Radio station or genre':'Search '+t;smFocus();runQ();}
 document.querySelectorAll('.srch .seg button').forEach(b=>b.onclick=()=>{setSM(b.dataset.m);$('q').focus();});
 document.addEventListener('click',e=>{if(e.target.closest('#artists button,#albums button,#songs button')&&!e.target.closest('.mx')){$('q').value='';setTimeout(runQ,0);}},true);
 function libHead(box,t){const h=document.createElement('div');h.className='bka';h.textContent=t;box.appendChild(h);return h;}
@@ -5972,6 +6037,15 @@ class H(BaseHTTPRequestHandler):
                 print('podcasts:', type(e).__name__, flush=True)
                 d = {'error': 'No answer. Check the connection or the address'}
             self.out(json.dumps(d), 'application/json')
+        elif self.path.startswith('/api/radiofind?'):
+            q = urllib.parse.parse_qs(self.path.split('?', 1)[1])
+            v = lambda k: q.get(k, [''])[0]
+            try:
+                d = lrad().find(v('q'), v('c'), v('g'), int(v('skip') or 0))
+            except Exception as e:
+                print('radio directory:', type(e).__name__, flush=True)
+                d = {'error': 'The radio directory gave no answer. Try again later'}
+            self.out(json.dumps(d), 'application/json')
         elif self.path.startswith('/api/srcart?'):
             q = urllib.parse.parse_qs(self.path.split('?', 1)[1])
             try:
@@ -6162,7 +6236,7 @@ class H(BaseHTTPRequestHandler):
                 self.out(json.dumps(r), 'application/json')
                 return
             if a.startswith('seekto/'):
-                msg = mpv(['seek', max(0.0, float(a.split('/')[1])), 'absolute'])
+                msg = seek(['seek', max(0.0, float(a.split('/')[1])), 'absolute'])
             elif a.startswith('mslog/'):
                 print('lock screen:', re.sub(r'[^\w .,:;()/+-]', '', urllib.parse.unquote(a.split('/', 1)[1]))[:800], flush=True)
                 msg = ''
@@ -6262,6 +6336,8 @@ class H(BaseHTTPRequestHandler):
                 msg = do_spk(urllib.parse.unquote(a.split('/', 1)[1]))
             elif re.match(r'pod(play|queue|follow|unfollow|mark)\?', a):
                 msg = pod_act(a.split('?', 1)[0], urllib.parse.parse_qs(a.split('?', 1)[1]))
+            elif re.match(r'live(play|add)\?', a):
+                msg = live_act(a.split('?', 1)[0], urllib.parse.parse_qs(a.split('?', 1)[1]))
             elif a.startswith('homehide?'):
                 msg = home_hide(urllib.parse.parse_qs(a.split('?', 1)[1]).get('k', [''])[0])
             elif a.startswith('groupname?'):
@@ -6453,6 +6529,70 @@ def recent_watch():
         except Exception as e:
             print('recently played:', type(e).__name__, flush=True)
         done = path
+
+
+def lrad():
+    return sources.kinds()['radio']
+
+
+def live_play(uuid):
+    """Play an internet radio station of the directory: its own station here, else as one that is being tried."""
+    gid = lrad().keep(uuid)
+    st = st_load()
+    k = next((k for k, v in st.items() if k != sources.TRY and sources.live_id(v) == gid), None)
+    if not k:
+        k = sources.TRY
+        st_write(dict(st, **{k: [sources.LIVE + gid]}))
+        lrad().prune()
+    R['switch'](k)
+    return sources.track(sources.live_address(gid)).get('title') or ''
+
+
+def live_group():
+    """The group new internet radio stations go to: where the others are, else one of their own."""
+    st = st_load()
+    g = next((radiocfg.st_group(k) for k, v in st.items() if k != sources.TRY and sources.live_id(v)), None)
+    if g is None:
+        group_add('Internet Radio')
+        g = next((i for i, n in radiocfg.st_groups() if n.lower() == 'internet radio'), 2)
+    return g
+
+
+def live_add(uuid):
+    """Add an internet radio station to the stations here. One that is being tried plays on."""
+    gid = lrad().keep(uuid)
+    st = st_load()
+    if any(k != sources.TRY and sources.live_id(v) == gid for k, v in st.items()):
+        return 'This station is already there'
+    title = lrad().stations()[gid]['name']
+    name, g = st_clean_name(title), live_group()
+    if st_name_error(name):
+        name = 'radio'
+    base, n = name, 2
+    while name in radiocfg.st_names_in(g, st) or radiocfg.st_slug(name) in {radiocfg.st_slug(k) for k in st}:
+        end = f' ({n})'
+        name, n = base[:40 - len(end)].rstrip() + end, n + 1
+    st[name] = [sources.LIVE + gid]
+    tried = R['current']() == sources.TRY and sources.live_id(st.get(sources.TRY)) == gid
+    if tried:
+        del st[sources.TRY]
+    c = radiocfg.load()
+    c['st_groups'] = dict(c.get('st_groups') or {}, **{name: g})
+    radiocfg.save(c)
+    radiocfg.fresh()
+    st_write(st)
+    if tried:
+        st_renamed(sources.TRY, name)
+    return f"Added {title} to {dict(radiocfg.st_groups())[g]}"
+
+
+def live_act(a, q):
+    try:
+        return (live_add if a == 'liveadd' else live_play)(q.get('id', [''])[0])
+    except ValueError as e:
+        return str(e) if type(e) is ValueError else 'The radio directory gave no answer'
+    except OSError:
+        return 'The radio directory gave no answer. Try again later'
 
 
 SHOWS = '_podcasts'  # the station a podcast plays as

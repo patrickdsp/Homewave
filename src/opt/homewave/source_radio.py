@@ -1,0 +1,208 @@
+"""Internet radio for Homewave: live stations from all over the world, without an account.
+
+Stations are found in Radio Browser (radio-browser.info), a free directory kept by its users, which gets the words,
+country and genre searched for. Only an added station, or one being tried, is kept, in sources.json. It plays
+straight from the station's own server, as a station of its own in stations.json: ['live:ID']."""
+import json, re, subprocess, threading, urllib.parse, urllib.request
+import sources
+from source_podcasts import ART, ART_MAX, _checked, _get, _id
+
+TITLE = 'Internet Radio'
+CAN = ('search', 'library', 'play')
+FIELDS = []
+LIVE = True  # it has no end: see homewave.lua and live_id() in sources.py
+SID = 'radio'
+DIRECTORY = ('https://all.api.radio-browser.info/json', 'https://de1.api.radio-browser.info/json')
+AGENT = 'Homewave'
+LEVEL = -18  # LUFS, where Plex brings songs to; most stations are louder
+UNKNOWN = -14  # what a station is taken for until it has been measured
+PAGE = 30
+
+
+def _ask(path, **args):
+    """One question to the directory, at the next server when the first is away."""
+    err = None
+    for base in DIRECTORY:
+        try:
+            return json.loads(_get(f'{base}/{path}?{urllib.parse.urlencode(args)}', 8 << 20))
+        except ValueError:
+            raise
+        except OSError as e:
+            err = e
+    raise err
+
+
+# ---------------------------------------------------------------- what sources.py asks
+
+def connect(answers):
+    return {'stations': {}}, {}
+
+
+def check(settings, secrets):
+    pass  # no account
+
+
+def count(settings):
+    n = len(sources.live_used() & set(settings.get('stations') or {}))
+    return f"{n} station{'' if n == 1 else 's'}"
+
+
+def track(settings, secrets, gid, item):
+    s = settings['stations'][gid]
+    return {'title': s['name'], 'artist': '', 'album': s['name'], 'duration': 0, 'year': '', 'live': True,
+            'about': about(s)}
+
+
+def stream(settings, secrets, gid, item):
+    return _checked(settings['stations'][gid]['url'], False), {'User-Agent': AGENT}
+
+
+def art(settings, secrets, gid, item=None):
+    """(type, picture) of a station. Many have none, or only a tiny icon of a kind that is not shown."""
+    link = settings['stations'][gid].get('art')
+    if link and gid not in _art:
+        try:
+            b = _get(link, ART_MAX)
+            kind = next((t for start, t in ART if b.startswith(start)), None)
+            _art[gid] = (kind, b) if kind and len(b) > 400 else None
+        except ValueError:
+            _art[gid] = None
+        except OSError:
+            return None
+    return _art.get(gid)
+
+
+_art = {}
+
+
+# ---------------------------------------------------------------- the directory
+
+def about(s):
+    """Where a station is and how it sounds, in a few words."""
+    codec = s.get('codec') if s.get('codec') not in (None, '', 'UNKNOWN') else ''
+    return ' \u00b7 '.join(x for x in (s.get('country'), ' '.join(x for x in (codec, f"{s['bitrate']} kbps" if s.get('bitrate') else '') if x)) if x)
+
+
+def _name(t):
+    """A station's name without the decoration some put around it to be first in lists."""
+    t = ' '.join(re.sub(r'[\x00-\x1f_]+', ' ', str(t or '')).split())
+    t = re.sub(r'^[^\w(]+|[\s#*|~=<>.-]+$', '', t)
+    return t if len(t) <= 40 else t[:40].rsplit(' ', 1)[0].rstrip(' -,(|')
+
+
+def _row(x):
+    https = lambda u: u if re.match(r'https?://', u or '') else ''
+    place = {'The United States Of America': 'United States', 'The United Kingdom Of Great Britain And Northern Ireland': 'United Kingdom',
+             'The Netherlands': 'Netherlands', 'The Russian Federation': 'Russia'}
+    return {'id': x['stationuuid'], 'name': _name(x.get('name')), 'country': place.get(x.get('country'), x.get('country') or ''),
+            'codec': str(x.get('codec') or '')[:12], 'bitrate': int(x.get('bitrate') or 0), 'art': https(x.get('favicon')),
+            'tags': ', '.join([t.strip() for t in str(x.get('tags') or '').split(',') if t.strip()][:3])}
+
+
+def find(text='', country='', genre='', skip=0):
+    """Stations by name or genre, the ones most listened to first: {rows, more}."""
+    text, genre = ' '.join(text.split())[:100], genre.strip().lower()[:40]
+    cc = country.upper() if re.fullmatch(r'[A-Za-z]{2}', country or '') else ''
+    if not (text or cc or genre):
+        return {'rows': [], 'more': False}
+    args = dict(hidebroken='true', order='clickcount', reverse='true', limit=PAGE, offset=max(0, int(skip)))
+    if cc:
+        args['countrycode'] = cc
+    if genre:
+        args['tag'] = genre
+    got = _ask('stations/search', **args, **({'name': text} if text else {}))
+    more = len(got) == PAGE
+    if text and not genre and not skip and len(got) < PAGE:  # 'jazz' is a name and a genre
+        got += _ask('stations/search', **args, tag=text.lower())
+    mine, rows, seen = {s['uuid'] for g, s in stations().items() if g in sources.live_used()}, [], set()
+    for x in got:
+        r = _row(x)
+        k = (x.get('url_resolved') or x.get('url') or '').split('?')[0]
+        if r['name'] and k not in seen:
+            seen.add(k)
+            rows.append(dict(r, about=about(r), mine=r['id'] in mine))
+    return {'rows': rows, 'more': more}
+
+
+def stations():
+    return ((sources.load().get(SID) or {}).get('settings') or {}).get('stations') or {}
+
+
+def _link(x):
+    """The address to keep. A station's own address lasts; what the directory found behind it can be for one
+    visit only, but is needed when the first is a little file with the address in it."""
+    own, behind = x.get('url') or '', x.get('url_resolved') or ''
+    if own != behind and re.match(r'https?://', own):
+        try:
+            r = urllib.request.Request(_checked(own, False), headers={'User-Agent': AGENT})
+            with urllib.request.urlopen(r, timeout=6) as f:
+                if re.match(r'(audio/(?!.*(url|scpls))|application/(ogg|vnd\.apple\.mpegurl))', f.headers.get_content_type()):
+                    return own
+        except Exception:
+            pass
+    return _checked(behind or own, False)
+
+
+def keep(uuid):
+    """Remember a station of the directory, so it can play; returns its id here."""
+    if not re.fullmatch(r'[0-9a-fA-F-]{36}', uuid or ''):
+        raise ValueError('That station is not there any more')
+    gid = _id(uuid.lower(), 10)
+    if gid in stations():
+        return gid
+    got = _ask('stations/byuuid/' + uuid)
+    if not got:
+        raise ValueError('That station is not there any more')
+    s = _row(got[0])
+    s = {'uuid': s.pop('id'), 'url': _link(got[0]), **s}
+    s['name'] = s['name'] or 'Radio'
+    put_all({gid: s})
+    threading.Thread(target=measure, args=(gid,), daemon=True).start()
+    return gid
+
+
+def put_all(new, exact=False):
+    def put(d):
+        st = d.setdefault(SID, {'kind': 'radio', 'name': TITLE, 'settings': {}}).setdefault('settings', {})
+        st['stations'] = dict(new) if exact else {**(st.get('stations') or {}), **new}
+    sources._change(put)
+
+
+def prune():
+    """Forget the stations that no station of Homewave plays any more."""
+    used = sources.live_used(True)
+    def drop(d):
+        st = ((d.get(SID) or {}).get('settings') or {}).get('stations') or {}
+        for g in [g for g in st if g not in used]:
+            del st[g]
+            _art.pop(g, None)
+    if set(stations()) - used:
+        sources._change(drop)
+
+
+# ---------------------------------------------------------------- loudness
+
+def measure(gid):
+    """Listen to half a minute of a station, on the side, and keep how loud it is."""
+    s = stations().get(gid)
+    if not s or s.get('lufs') is not None:
+        return
+    try:
+        r = subprocess.run(['ffmpeg', '-hide_banner', '-nostdin', '-user_agent', AGENT, '-rw_timeout', '15000000', '-t', '30', '-i', s['url'],
+                            '-vn', '-af', 'ebur128', '-f', 'null', '-'], capture_output=True, text=True, errors='replace', timeout=90).stderr
+    except (OSError, subprocess.SubprocessError):
+        return
+    v = re.findall(r'I:\s+(-?[\d.]+) LUFS', r)
+    if not v or not -45 < float(v[-1]) < 0:
+        return
+    def put(d):
+        st = ((d.get(SID) or {}).get('settings') or {}).get('stations') or {}
+        if gid in st:
+            st[gid]['lufs'] = float(v[-1])
+    sources._change(put)
+
+
+def gain(gid):
+    """How much to turn a station down, so it is as loud as the music. It is never turned up."""
+    v = (stations().get(gid) or {}).get('lufs')
+    return round(max(-15, min(0, LEVEL - (UNKNOWN if v is None else v))), 1)

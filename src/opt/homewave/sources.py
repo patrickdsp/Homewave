@@ -22,6 +22,7 @@ and, where it makes sense:
     art(settings, secrets, group, item)      (type, picture), or None
     count(settings)                          what it holds, in words, for Settings
     PLACES = True                            every item keeps its place (podcasts): see places() below
+    LIVE = True                              what it plays has no end (internet radio): see live_id() below
 
 Settings are in ~/Homewave/sources.json. Secrets are apart, in ~/Homewave/secrets/ID.json, for this user only;
 nothing here prints them or hands them to the web page."""
@@ -249,6 +250,63 @@ def list_keep(files, titles, rk):
     os.makedirs(LISTS, exist_ok=True)
     _write(list_path(i), {'files': files, 'titles': titles, 'rk': rk})
     return i
+
+
+# ---------------------------------------------------------------- live: internet radio
+
+LIVE = 'live:'  # a station that plays one live stream: ['live:ID'], with ID from source_radio.py
+TRY = '_radio'  # the station a live stream plays as before it is added
+
+
+def live_id(spec):
+    """Which live stream a station plays, or None."""
+    return spec[0][len(LIVE):] if isinstance(spec, list) and len(spec) == 1 and str(spec[0]).startswith(LIVE) else None
+
+
+def live_address(gid):
+    return address('radio', gid, 'live')
+
+
+_cased = [0, {}]
+
+
+def live_names():
+    """{name: Name}: the names of internet radio stations as they write them themselves."""
+    try:
+        m = os.stat(PATH).st_mtime
+        if m != _cased[0]:
+            st = ((load().get('radio') or {}).get('settings') or {}).get('stations') or {}
+            _cased[:] = [m, {s['name'].lower(): s['name'] for s in st.values()}]
+    except (OSError, KeyError, AttributeError):
+        return {}
+    return _cased[1]
+
+
+def live(path):
+    """Is this the address of a live stream?"""
+    return (parts(path) or ('',))[0] == 'radio'
+
+
+def live_used(tried=False):
+    """The live streams that stations play; with tried, also the one that is only being tried."""
+    try:
+        st = json.load(open(radiocfg.CFG + '/stations.json'))
+    except (OSError, ValueError):
+        return set()
+    return {live_id(v) for k, v in st.items() if tried or k != TRY} - {None}
+
+
+def on_air(text):
+    """(artist, title) from what a station says it plays; ('', '') when that is nothing useful."""
+    t = str(text or '').strip()
+    m = re.match(r'(.*?)\s*-?\s*text="([^"]*)"', t)  # some put a whole record of the song in it
+    if m:
+        t = f'{m.group(1)} - {m.group(2)}' if m.group(1) else m.group(2)
+    t = ' '.join(t.split()).strip(' -')
+    if len(t) < 3 or re.search(r'https?://|^[\W\d_]*$|\badvert|^(unknown|untitled|no (title|metadata|name))', t, re.I):
+        return '', ''
+    a, dash, b = t.partition(' - ')
+    return (a.strip(), b.strip()[:200]) if dash and a.strip() and b.strip() else ('', t[:200])
 
 
 # ---------------------------------------------------------------- places: how far each item was played

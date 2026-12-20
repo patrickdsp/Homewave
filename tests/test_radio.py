@@ -1,0 +1,232 @@
+"""Internet radio: finding and adding stations, and a live stream in the real player: titles, drops, stop and go."""
+import json, os, re, shutil, signal, socket, subprocess, sys, threading, time, unittest, urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from harness import Plex, Sandbox, WebPlayer, track
+
+MPV = '/usr/bin/mpv'
+IDS = [f'{n}' * 8 + '-1111-2222-3333-444444444444' for n in range(1, 4)]
+
+
+class Net:
+    """The radio directory, and three stations that play a tone for ever and say what it is, as Icecast does."""
+
+    def __init__(self, sound=b''):
+        me = self
+        self.up, self.title, self.asked, self.opened, self.sound, self.stop = True, 'Bea - Long Song', [], [], sound, False
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                u = urllib.parse.urlsplit(self.path)
+                if u.path.startswith('/json/'):
+                    me.asked.append(self.path)
+                    q = urllib.parse.parse_qs(u.query)
+                    rows = [me.row(i) for i in range(3)]
+                    if 'byuuid' in u.path:
+                        rows = [r for r in rows if r['stationuuid'] == u.path.split('/')[-1]]
+                    elif q.get('name'):
+                        rows = [r for r in rows if q['name'][0].lower() in r['name'].lower()]
+                    elif q.get('tag'):
+                        rows = [r for r in rows if q['tag'][0] in r['tags']]
+                    body = json.dumps(rows).encode()
+                    self.send_response(200)
+                    self.send_header('Content-Length', str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+                me.opened.append((time.time(), self.path))
+                if not me.up:
+                    return self.send_error(503)
+                self.send_response(200)
+                self.send_header('Content-Type', 'audio/mpeg')
+                every, icy = 4000, self.headers.get('Icy-MetaData') == '1'
+                if icy:
+                    self.send_header('icy-metaint', str(every))
+                self.end_headers()
+                try:
+                    at = 0
+                    while me.up and not me.stop and me.sound:
+                        part = (me.sound[at:] + me.sound)[:every]
+                        at = (at + every) % len(me.sound)
+                        self.wfile.write(part)
+                        if icy:
+                            t = f"StreamTitle='{me.title}';".encode()
+                            t += b'\0' * (-len(t) % 16)
+                            self.wfile.write(bytes([len(t) // 16]) + t)
+                        time.sleep(.1)
+                except OSError:
+                    pass
+
+        self.srv = ThreadingHTTPServer(('127.0.0.1', 0), H)
+        self.srv.daemon_threads = True
+        self.url = 'http://127.0.0.1:%d' % self.srv.server_port
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+
+    def row(self, i):
+        return {'stationuuid': IDS[i], 'name': ['\t*** FIP Jazz ***', 'KEXP 90.3', 'FIP Rock'][i], 'url': f'{self.url}/live/{i}', 'url_resolved': f'{self.url}/live/{i}?visit=1',
+                'country': 'The United States Of America', 'countrycode': 'US', 'codec': 'MP3', 'bitrate': 128, 'tags': 'jazz,fip' if i == 0 else 'rock', 'favicon': '', 'hls': 0}
+
+    def close(self):
+        self.stop = True
+        self.srv.shutdown()
+        self.srv.server_close()
+
+
+class Base(unittest.TestCase):
+    sound = b''
+
+    def setUp(self):
+        self.plex = Plex([track(1, 'Abe', 'New', 1, 1999)])
+        self.addCleanup(self.plex.close)
+        self.box = Sandbox(self.plex.url, config={'plex_plays': False})
+        self.addCleanup(self.box.close)
+        self.net = Net(self.sound)
+        self.addCleanup(self.net.close)
+        p = self.box.app + '/source_radio.py'  # the made-up directory, which is on this computer
+        s = open(p).read()
+        s = re.sub(r"DIRECTORY = \(.*\)", f"DIRECTORY = ('http://127.0.0.1:9/json', '{self.net.url}/json')", s)
+        s = s.replace("_get(f'{base}/{path}?{urllib.parse.urlencode(args)}', 8 << 20)", "_get(f'{base}/{path}?{urllib.parse.urlencode(args)}', 8 << 20, home=True)")
+        self.assertIn('home=True', s)
+        open(p, 'w').write(s.replace(', False)', ', True)'))
+        self.web = WebPlayer(self.box)
+        self.addCleanup(self.web.close)
+
+    def find(self, **q):
+        return json.loads(self.web.get('/api/radiofind?' + urllib.parse.urlencode(q)))
+
+    def state(self):
+        return json.loads(self.web.get('/api/state'))
+
+
+class Adding(Base):
+    def test_found_by_name_and_genre(self):
+        r = self.find(q='fip')
+        self.assertEqual(['FIP Jazz', 'FIP Rock'], [x['name'] for x in r['rows']])
+        self.assertEqual('United States \u00b7 MP3 128 kbps', r['rows'][0]['about'])
+        self.assertFalse(r['rows'][0]['mine'] or r['more'])
+        self.assertEqual(['FIP Jazz'], [x['name'] for x in self.find(q='jazz')['rows']])  # its name and its genre: once
+        self.find(c='us', g='Rock')
+        self.assertIn('countrycode=US', self.net.asked[-1])
+        n = len(self.net.asked)
+        self.assertEqual([], self.find(q=' ')['rows'])
+        self.assertEqual(n, len(self.net.asked))  # nothing to look for: nothing is asked
+
+    def test_added_to_a_group_of_its_own(self):
+        self.assertEqual('Added FIP Jazz to Internet Radio', self.web.post('liveadd?id=' + IDS[0])['status'])
+        self.assertIn('already', self.web.post('liveadd?id=' + IDS[0])['status'])
+        self.assertTrue(self.find(q='fip jazz')['rows'][0]['mine'])
+        s = self.state()
+        x = next(x for x in s['stations'] if x['k'] == 'fip jazz')
+        self.assertEqual(('FIP Jazz', False, True), (x['s'], x['e'], x['o']))  # its name as it writes it
+        self.assertEqual('Internet Radio', next(g['n'] for g in s['groups'] if g['i'] == x['g']))
+        self.web.post(f"groupname?i={x['g']}&n=Live")
+        self.assertEqual('Added KEXP 90.3 to Live', self.web.post('liveadd?id=' + IDS[1])['status'])
+        kept = self.box.read('sources.json')['radio']['settings']['stations']
+        self.assertTrue(all('visit' not in v['url'] for v in kept.values()))  # its own address, which lasts
+
+    def test_not_a_station(self):
+        self.assertIn('not there', self.web.post('liveadd?id=' + IDS[0][:-1] + '9')['status'])
+        self.assertIn('not there', self.web.post('liveadd?id=../../x')['status'])
+        self.assertEqual({'jazz'} & set(self.box.read('stations.json')), set(self.box.read('stations.json')) & {'jazz', 'radio'})
+
+    def test_renamed_and_deleted(self):
+        self.web.post('liveadd?id=' + IDS[0])
+        self.assertEqual('Saved My Jazz', self.web.post('stopts', {'name': 'fip jazz', 'rename': 'My Jazz', 'opts': {}})['status'])
+        self.assertIn('cannot be duplicated', self.web.post('stcopy', {'name': 'my jazz'})['status'])
+        self.assertEqual('Deleted My Jazz', self.web.post('stdel', {'name': 'my jazz'})['status'])
+        self.assertEqual({}, self.box.read('sources.json')['radio']['settings']['stations'])
+
+    def test_tried_then_added(self):
+        self.assertEqual('FIP Jazz', self.web.post('liveplay?id=' + IDS[0])['status'])
+        self.assertEqual('_radio', open(self.box.cfg + '/station').read())
+        self.assertNotIn('_radio', [x['k'] for x in self.state()['stations']])
+        self.web.post('liveplay?id=' + IDS[1])
+        self.assertEqual(1, len(self.box.read('sources.json')['radio']['settings']['stations']))  # only the last one tried
+        self.web.post('liveadd?id=' + IDS[1])
+        self.assertEqual('kexp 90.3', open(self.box.cfg + '/station').read().strip())  # it plays on as itself
+        self.assertNotIn('_radio', self.box.read('stations.json'))
+
+    def test_backup_takes_them_along(self):
+        self.web.post('liveadd?id=' + IDS[0])
+        out = self.box.python('''
+import backup, json, sources
+d = backup.load(backup.text(backup.make()))
+sources._change(lambda all_: all_.clear())
+backup.restore(d)
+import source_radio
+print(json.dumps([s['name'] for s in source_radio.stations().values()]))
+bad = backup.make(); bad['radio'] = {'x': {'url': 'file:///etc/passwd', 'name': 'x', 'uuid': 'y'}}
+try:
+    backup.load(backup.text(bad)); print('taken')
+except ValueError as e:
+    print(e)
+''')
+        self.assertIn('["FIP Jazz"]', out)
+        self.assertIn('damaged', out)
+
+    def test_what_is_on_air(self):
+        out = self.box.python('''
+import json, sources
+print(json.dumps([sources.on_air(t) for t in ('Hall & Oates - Maneater', 'A-ha - Take On Me - Live', 'Morning Show', ' - ', 'https://x.y',
+    'Blondie - text="Heart Of Glass" song_spot="M"', '', None, 'Advert: 123')]))''')
+        self.assertEqual([['Hall & Oates', 'Maneater'], ['A-ha', 'Take On Me - Live'], ['', 'Morning Show'], ['', ''], ['', ''],
+                          ['Blondie', 'Heart Of Glass'], ['', ''], ['', ''], ['', '']], json.loads(out))
+
+
+@unittest.skipUnless(os.path.exists(MPV) and shutil.which('ffmpeg'), 'needs mpv and ffmpeg')
+class Playing(Base):
+    @classmethod
+    def setUpClass(cls):
+        cls.sound = subprocess.run(['ffmpeg', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=frequency=300:duration=20', '-b:a', '128k', '-f', 'mp3', '-'],
+                                   capture_output=True, check=True).stdout
+
+    def until(self, what, secs=20):
+        end = time.time() + secs
+        while time.time() < end:
+            s = self.state()
+            if what(s):
+                return s
+            time.sleep(.3)
+        self.fail(f"waited for nothing: {json.dumps({k: s.get(k) for k in ('title', 'artist', 'live', 'paused', 'radio', 'error')})}")
+
+    def test_live(self):
+        self.web.post('liveadd?id=' + IDS[0])
+        self.web.post('liveadd?id=' + IDS[1])
+        open(self.box.cfg + '/station', 'w').write('fip jazz')
+        self.box.stub('mpv', f'#!/bin/sh\nexec {MPV} --no-config --ao=null "$@"\n')
+        open(self.box.cfg + '/listen', 'w').close()
+        p = subprocess.Popen([sys.executable, self.box.app + '/radio.py'], env=self.box.env, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT, start_new_session=True)
+        self.addCleanup(lambda: (os.killpg(p.pid, signal.SIGTERM), p.wait()))
+        on = lambda s: (s.get('live') or {}).get('on')
+        s = self.until(lambda s: on(s) and s['title'] == 'Long Song')
+        self.assertEqual(('Bea', None, None), (s['artist'], s['pos'], s['dur']))
+        self.assertEqual(['FIP Jazz'], s['rows']['Album:'])
+        self.assertEqual(['KEXP 90.3'], s['rows']['Next up:'])
+        self.net.title = 'Cid - Other Song'
+        self.until(lambda s: s['title'] == 'Other Song')
+        for a in ('fwd10', 'seekto/5', 'shuffle', 'repeat'):  # nothing to wind through, shuffle or repeat
+            self.assertTrue(self.web.post(a)['status'], a)
+        # the station drops: it is opened again, less and less often, and says so meanwhile
+        self.net.up, n = False, len(self.net.opened)
+        self.until(lambda s: s.get('live') and s['live']['tries'] >= 3 and not s['live']['on'], 40)
+        self.assertLess(len(self.net.opened) - n, 8)
+        self.net.up = True
+        self.until(on, 40)
+        self.assertIsNone(p.poll())
+        self.assertIsNone(self.state()['skipped'])  # no song was skipped
+        # stopped for a while: it goes on with what is on air then, not with what was kept
+        n = len(self.net.opened)
+        self.web.post('pause')
+        self.until(lambda s: s['paused'])
+        time.sleep(1.5)
+        self.web.post('pause')
+        self.until(lambda s: on(s) and not s['paused'])
+        self.assertGreater(len(self.net.opened), n)
+        self.assertEqual('Station: KEXP 90.3', self.web.post('next')['status'])
+        self.assertEqual('kexp 90.3', open(self.box.cfg + '/station').read().strip())
+
+
+if __name__ == '__main__':
+    unittest.main()

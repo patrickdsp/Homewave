@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Back up and restore the settings: stations and groups, schedule, playback, speakers, podcasts and colours.
+"""Back up and restore the settings: stations and groups, schedule, playback, speakers, podcasts, internet radio and colours.
 
 A backup holds only what is listed here, so it never holds the Plex token, a password or a sign-in, nor what
 belongs to one server: its address, network, libraries and Plex playlists. Podcast addresses that carry a
@@ -90,6 +90,10 @@ def _shows():
     return ((sources.load().get('podcasts') or {}).get('settings') or {}).get('shows') or {}
 
 
+def _radio():
+    return ((sources.load().get('radio') or {}).get('settings') or {}).get('stations') or {}
+
+
 def make(every=False):
     """The settings as they are now. every: for the undo copy, which stays on this server: no podcast left out."""
     c = radiocfg.load()
@@ -108,6 +112,7 @@ def make(every=False):
         'lists': {k: v for k, v in lists.items() if v},
         'speakers': _read(CFG + '/speakers.json', {}),
         'podcasts': [s for s in shows if every or not private(s['url'])],
+        'radio': _radio(),
         'left_out': 0 if every else sum(private(s['url']) for s in shows),
     }
     try:
@@ -176,11 +181,19 @@ def load(raw):
         if not sources.list_path(i) or not isinstance(v, dict) or not _texts_long(v.get('files')) \
                 or not all(isinstance(v.get(k, {}), dict) for k in ('titles', 'rk')):
             raise bad
+    radio = d.get('radio') or {}
+    if not isinstance(radio, dict):
+        raise bad
+    for i, s in radio.items():
+        if not re.fullmatch(r'[0-9a-f]{10}', i) or not isinstance(s, dict) or not all(_text(s.get(k), 2000) for k in ('url', 'name', 'uuid')) \
+                or not re.match(r'https?://[^/]', s['url']) \
+                or not all(v is None or isinstance(v, (int, float)) or isinstance(v, str) and len(v) <= 2000 for v in s.values()):
+            raise bad
     css = d.get('colours')
     if css is not None and (not isinstance(css, str) or len(css) > 500000):
         raise bad
     return {'made': d['made'] if _text(d.get('made'), 20) else '', 'config': {k: v for k, v in conf.items() if k in KEEP},
-            'stations': st, 'station-opts': opts, 'stations-generated': gen, 'speakers': sp, 'podcasts': shows,
+            'stations': st, 'station-opts': opts, 'stations-generated': gen, 'speakers': sp, 'podcasts': shows, 'radio': radio,
             'lists': lists, 'libraries': libs, 'colours': css}
 
 
@@ -240,6 +253,8 @@ def restore(d, exact=False):
         s['settings']['shows'] = new if exact else {**new, **old}
     if d['podcasts'] or exact and _shows():
         sources._change(put)
+    if d['radio'] or exact and _radio():
+        sources.kinds()['radio'].put_all(d['radio'], exact)
 
 
 def speakers(d, exact=False):

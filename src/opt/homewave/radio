@@ -21,7 +21,8 @@ SOCK = '/tmp/radio-mpv.sock'
 CFG = os.path.expanduser('~/Homewave')
 
 def pretty(s):
-    return radiocfg.title(radiocfg.st_name(s).lstrip('_'))
+    n = radiocfg.st_name(s).lstrip('_')
+    return sources.live_names().get(n) or radiocfg.title(n)
 
 def full(k):
     """A station's name where its group is not shown: the group is added when the name is used twice."""
@@ -88,6 +89,43 @@ def switch(name):
         pass
     subprocess.run(['systemctl', '--user', 'restart', 'homewave'])
     return "Station: " + full(name)
+
+def live():
+    """The id of the internet radio station picked, or None."""
+    try:
+        return sources.live_id(json.load(open(CFG + '/stations.json')).get(current()))
+    except (OSError, ValueError):
+        return None
+
+def on_live():
+    """Is a live stream on air? Not while a song that was picked plays in between."""
+    if not live():
+        return False
+    try:
+        path = q('path')
+    except OSError:
+        return True
+    return not path or sources.live(path)
+
+def live_near(d):
+    """The internet radio station after (1) or before (-1) the one picked, or None when there is no other."""
+    try:
+        st = json.load(open(CFG + '/stations.json'))
+        ks = [k for k in names() if sources.live_id(st.get(k))]
+    except (OSError, ValueError):
+        return None
+    cur = current()
+    if cur not in ks:  # one that is only being tried
+        return ks[0 if d > 0 else -1] if ks else None
+    return ks[(ks.index(cur) + d) % len(ks)] if len(ks) > 1 else None
+
+def skip(d):
+    """To the next song, or back; with internet radio, to the next station."""
+    if not on_live():
+        send(["playlist-next"] if d > 0 else ["playlist-prev"])
+        return None
+    k = live_near(d)
+    return switch(k) if k else 'No other internet radio station added'
 
 def do_start():
     subprocess.run(['systemctl', '--user', 'start', 'homewave'])
@@ -490,6 +528,12 @@ def render():
     gain = q('volume-gain')
     prv = q(f"playlist/{pl - 1}/filename") if pl else None
     nxt = q(f"playlist/{(pl + 1) % cnt}/filename") if pl is not None and cnt else None
+    onair = other and other.get('live')
+    if onair:  # internet radio: the song is what the station says it is, and nothing has a length
+        a, b = sources.on_air(m.get('icy-title'))
+        m = {'artist': a, 'title': b or other['title'], 'album': other['title']}
+        pos = dur = pl = cnt = None
+        prv, nxt = live_near(-1), live_near(1)
     tr, dk = m.get('track'), m.get('disc')
     out = []
     def row(name, value):
@@ -511,11 +555,11 @@ def render():
         bar = '[' + '=' * filled + ('>' if filled < 30 else '') + ' ' * (29 - filled) + ']'
     else:
         bar = ''
-    row('Position', f"{t(pos)} / {t(dur)}" + ("  (paused)" if paused else "") + "  " + bar)
+    row('Position', 'Live' + ("  (stopped)" if paused else "") if onair else f"{t(pos)} / {t(dur)}" + ("  (paused)" if paused else "") + "  " + bar)
     row('Left', t(dur - pos) if pos is not None and dur else None)
     out.append('')
-    row('Previous', label(prv) if prv else None)
-    row('Next up', label(nxt) if nxt else None)
+    row('Previous', (full if onair else label)(prv) if prv else None)
+    row('Next up', (full if onair else label)(nxt) if nxt else None)
     row('Playlist', f"{pl + 1} of {cnt}" if pl is not None and cnt else None)
     out.append('')
     row('Station', plabel())
@@ -604,11 +648,13 @@ def seek_hold(fwd, again):
             break
         held = True
         wait = 0.25
-        if time.time() - last >= 0.2:
+        if time.time() - last >= 0.2 and not on_live():
             send(["seek", step, "relative"])
             last = time.time()
     if not held:
-        send(["playlist-next"] if fwd else ["playlist-prev"])
+        m = skip(1 if fwd else -1)
+        if m:
+            say(m)
 
 def arrow(key):
     def again():
@@ -620,6 +666,8 @@ LABELS = {'Artist:', 'Title:', 'Album:', 'Album by:', 'Track:', 'Year:', 'Genre:
 
 def plabel():
     cur = current()
+    if cur == sources.TRY and live():
+        return sources.track(sources.live_address(live())).get('title') or pretty(cur)
     fn = {'_playlist': 'list-name', '_artist': 'artist-name', '_label': 'label', '_genre': 'genre', '_style': 'style', '_mood': 'mood', '_album': 'album-name', '_year': 'year'}.get(cur)
     if fn:
         try:
@@ -779,6 +827,8 @@ if len(sys.argv) > 1:
         print(scheduled())
     elif a in names():
         print(switch(a))
+    elif a in ('next', 'prev'):
+        print(skip(1 if a == 'next' else -1) or 'Done')
     else:
         sys.exit("unknown station: " + a)
     sys.exit(0)

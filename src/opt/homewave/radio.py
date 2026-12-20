@@ -168,6 +168,13 @@ if len(spec) == 1 and spec[0].startswith('ordered:hw-'):  # a list kept by Homew
         cached = json.load(open(sources.list_path(spec[0][8:])))
     except (OSError, ValueError, TypeError):
         sys.exit("this list is not there any more")
+LIVE = spec[0][5:] if len(spec) == 1 and spec[0].startswith('live:') else None  # internet radio: one stream, without an end
+if LIVE:
+    import sources
+    _a = sources.live_address(LIVE)
+    if not sources.track(_a):
+        sys.exit("this radio station is not there any more")
+    ordered, cached = True, {'files': [_a], 'titles': {_a: sources.track(_a)['title']}, 'rk': {}}
 if SHOWS and not spec:
     cached = {'files': [], 'titles': {}, 'rk': {}}  # only shows
 EPS = {}
@@ -517,6 +524,9 @@ def ask(cmd):
 
 def send(cmd):
     print("send", cmd, flush=True)
+    if LIVE and cmd[0] in ('playlist-next', 'playlist-prev'):  # the speaker's buttons go to the next internet station
+        subprocess.Popen(['/opt/homewave/radio', cmd[0][9:]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return
     try:
         ask(cmd)
     except OSError:
@@ -582,6 +592,8 @@ def listen():
 PREAMP = 0.0
 
 def gain_for(path):
+    if LIVE and path.startswith('homewave://radio/'):
+        return sources.kinds()['radio'].gain(LIVE)
     k = rk_cache.get(path)
     if not k:
         try:
@@ -809,4 +821,4 @@ if DECKS:
     sys.exit(deck.run(SOCK, ['--no-video', SCRIPT, '--really-quiet', '--audio-device=' + SINK, '--audio-samplerate=%d' % RATE0], '/tmp/radio.m3u', files,
                       first, gain_cached, radiocfg.crossfade, skip=lambda p: p in SPOTSEEK, solo=lambda p: p.startswith('homewave://') and _talk(p),
                       log=lambda m: print(m, flush=True)))
-subprocess.run(['mpv', '--no-video', SCRIPT, '--really-quiet', '--audio-device=' + SINK, '--audio-samplerate=%d' % RATE0, '--input-ipc-server=' + SOCK, '--playlist=/tmp/radio.m3u', '--loop-playlist=inf', '--playlist-start=' + str(first), '--volume-gain=' + str(round(gain_cached(files[first]), 2))])
+subprocess.run(['mpv', '--no-video', SCRIPT, '--really-quiet', '--audio-device=' + SINK, '--audio-samplerate=%d' % RATE0, '--input-ipc-server=' + SOCK, '--playlist=/tmp/radio.m3u', '--ytdl=no', '--loop-playlist=' + ('force' if LIVE else 'inf'), '--playlist-start=' + str(first), '--volume-gain=' + str(round(gain_cached(files[first]), 2))])
