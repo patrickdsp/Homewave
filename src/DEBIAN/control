@@ -1,5 +1,5 @@
 Package: homewave
-Version: 2.0.1
+Version: 2.1.0
 Section: sound
 Priority: optional
 Architecture: all
@@ -11,8 +11,8 @@ Homepage: https://github.com/patrickdsp/Homewave
 Description: radio for your Plex music, with a web player and Bluetooth speakers
  Homewave turns your Plex music libraries into genre and decade
  stations built from your own tags, played through mpv on the server's
- Bluetooth speakers or listened to in a browser. It has a web player, a
- terminal screen, a schedule, night mode, and separate libraries (audiobooks,
- DJ sets) that continue where you left off.
+ speakers or listened to in a browser. It has a web player, a terminal screen,
+ podcasts, a schedule, night mode, and libraries (audiobooks, DJ sets) that
+ continue where you left off.
  .
  After installing, run homewave-setup as the user who should run the radio.
