@@ -46,6 +46,35 @@ class Home(unittest.TestCase):
         self.box.write('resume-tales.json', {'station': 'tales', 'path': self.files[1], 'pos': 70, 'ts': 9e9})
         self.assertEqual(go(), ['tales'])
 
+    def test_songs_that_could_not_be_played(self):
+        import time
+        web, d, now = WebPlayer(self.box), self.box.dir, time.time()
+        self.addCleanup(web.close)
+        self.assertNotIn('skipped', {k for k, v in json.loads(web.get('/api/state')).items() if v})
+        os.makedirs(d + '/music/Ann')
+        open(d + '/music/Ann/bad.flac', 'w').write('no music')
+        old, bad, away = '/old/a/b.flac', d + '/music/Ann/bad.flac', '/nowhere/share/Ann/One/far.flac'
+        gone = d + '/music/Ann/gone.flac'
+        with open(d + '/radio-skipped', 'w') as f:
+            for ts, p in ((now - 4000, old), (now - 30, bad), (now - 20, gone), (now - 10, away), (now - 5, 'homewave://podcasts/x/y')):
+                f.write(json.dumps({'ts': int(ts), 'path': p}) + '\n')
+            f.write('{"ts": 1, "pa')  # cut short
+        for _ in range(50):
+            k = json.loads(web.get('/api/state')).get('skipped')
+            if k:
+                break
+            time.sleep(0.1)
+        self.assertEqual(k['n'], 4)  # not the one of over an hour ago
+        self.assertEqual([w for _, w in k['songs']], ['could not be opened', 'the music folder cannot be reached', 'the file is gone'])
+        with open(d + '/radio-skipped', 'w') as f:
+            f.write(json.dumps({'ts': int(now), 'path': bad}) + '\n')
+        for _ in range(50):
+            k = json.loads(web.get('/api/state')).get('skipped')
+            if k and k['n'] == 1:
+                break
+            time.sleep(0.1)
+        self.assertEqual(k['songs'][0][1], 'the file cannot be played')
+
     def test_damaged_files_do_not_break_the_page(self):
         self.box.write('resume-tales.json', ['x'])
         open(self.box.cfg + '/recent.json', 'w').write('{broken')

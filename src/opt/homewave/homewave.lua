@@ -18,3 +18,19 @@ mp.add_hook('on_load', 5, function()
     if d.start and d.start > 0 then mp.set_property('file-local-options/start', tostring(d.start)) end
     mp.set_property('stream-open-filename', d.link)
 end)
+
+-- What could not be played is written down, one line each, for the web page to tell (skipped() in radio-gui).
+local LIST = '/tmp/radio-skipped'
+local now = nil
+
+mp.register_event('start-file', function() now = mp.get_property('path') end)
+mp.register_event('end-file', function(e)
+    if e.reason ~= 'error' or not now then return end
+    local f = io.open(LIST, 'r')
+    local big = f and f:seek('end') > 60000
+    if f then f:close() end
+    f = io.open(LIST, big and 'w' or 'a')  -- a music folder that is away fails song after song: start over
+    if not f then return end
+    f:write(utils.format_json({ts = os.time(), path = now}) .. '\n')
+    f:close()
+end)

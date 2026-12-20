@@ -185,6 +185,8 @@ deck.run({sock!r}, ['--no-video', '--really-quiet', '--script={self.box.app}/hom
         for secret in ('key-of', 'ticket', self.service.url):
             self.assertNotIn(secret, shown + out)
         self.assertIn('could not open homewave://demo/Other/9', out)
+        noted = {json.loads(l)['path'] for l in open(d + '/radio-skipped')}
+        self.assertEqual(noted, {files[2]})  # only what failed is written down, for the page to tell
 
 
 if __name__ == '__main__':

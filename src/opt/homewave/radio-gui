@@ -1478,6 +1478,10 @@ def state():
         _sp = st_load()
     except (OSError, ValueError):
         _sp = {}
+    try:
+        d['skipped'] = skipped()
+    except Exception as e:  # never in the way of the page
+        print('skipped:', type(e).__name__, flush=True)
     _ns = R['names']()
     full = {s: R['pretty'](radiocfg.st_label(s, _ns)) for s in _ns}
     d['stations'] = [{'n': i + 1, 'k': s, 'name': full[s], 's': R['pretty'](s), 'cur': s == cur, 'g': R['group'](s), 'e': st_editable(_sp.get(s), s), 'o': st_has_opts(s, _sp.get(s))} for i, s in enumerate(R['names']())]
@@ -3193,6 +3197,7 @@ button:focus-visible{outline:2px solid var(--lab);outline-offset:2px}
 .nx div{display:grid;gap:10px 14px;padding:1.5px 0}
 .nx .k{color:var(--mut)}
 .nxr{cursor:pointer}
+.nxs span:last-child{color:var(--lab);overflow-wrap:anywhere}
 .nxr:hover span:last-child{text-decoration:underline}
 @media (min-width:560px){
   .art{flex-basis:150px;height:150px}
@@ -4570,6 +4575,7 @@ body .ntabs>button{flex:1;height:40px!important}
 .srcr .ok{color:var(--ok)}
 .srcr .bad{color:var(--yel)}
 body .tr .rb:disabled::after{display:none}
+body #msg{width:max-content;max-width:min(520px,calc(100vw - 32px));border-radius:20px;box-sizing:border-box}
 /* a button that cannot be used now: grey, and neither the mouse nor a finger does anything */
 body button:disabled:not(#_d#_d#_d#_d#_d#_d#_d#_d){color:var(--off)!important;opacity:1;cursor:default;pointer-events:none}
 body button:disabled:not(#_d#_d#_d#_d#_d#_d#_d#_d) svg{fill:var(--off)!important}
@@ -4889,6 +4895,8 @@ if(L.air){const a=L.air;x+='<div class="chip btc air" title="AirPlay speaker on 
  /* cpu in chip */{const cp=(s.link||{}).cpu,d=$('chips').querySelector('.dot'),c=d&&d.parentNode;if(cp!=null&&c)c.insertAdjacentHTML('beforeend','<span class="bsep">\u00b7</span><span class="cpuv" title="CPU use of the player (100% = one full core)"><svg class="nic" viewBox="0 0 24 24"><path d="M15 9H9v6h6V9zm-2 4h-2v-2h2v2zm8-2V9h-2V7c0-1.1-.9-2-2-2h-2V3h-2v2h-2V3H9v2H7c-1.1 0-2 .9-2 2v2H3v2h2v2H3v2h2v2c0 1.1.9 2 2 2h2v2h2v-2h2v2h2v-2h2c1.1 0 2-.9 2-2v-2h2v-2h-2v-2h2zm-4 6H7V7h10v10z"/></svg>'+cp.toFixed(1)+'%</span>');}
  /* listen in chip */{const d=$('chips').querySelector('.dot');const w=s.listen?'<svg class="nic" viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2zm0 5v9h16V9H4zm1.5-3a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm3 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm3 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2z" fill-rule="evenodd"/></svg>'+((s.lid&&s.lid!==LID)?'other':(BR||'this browser')):((s.scur)?'<svg class="nic" viewBox="0 0 24 24"><path d="'+(({airplay:ICW,aes67:ICE,line:ICL})[(s.spkk||{})[s.scur]]||ICB)+'"/></svg>'+esc(s.scur):'');if(w&&d){d.insertAdjacentHTML('afterend','<span class="lsn">'+w+'</span><span class="bsep">\u00b7</span>');const nc=d.parentNode.querySelector('.ncx'),ls=d.parentNode.querySelector('.lsn');if(nc&&ls){ls.appendChild(nc);}}}
  $('nx').innerHTML=[['Previous','Previous:'],['Next up','Next up:']].filter(x=>r[x[1]]||!s.radio).map(x=>'<div class="nxr" data-a="'+(x[0]==='Previous'?'prev':'next')+'"><span class="k">'+x[0]+'</span><span>'+esc((r[x[1]]||['\u00a0']).join(' '))+'</span></div>').join('');
+ {const k=s.skipped;if(k){$('nx').insertAdjacentHTML('beforeend',k.songs.map(x=>'<div class="nxs"><span class="k">Skipped</span><span>'+esc(x[0])+': '+esc(x[1])+'</span></div>').join('')+(k.n>k.songs.length?'<div class="nxs"><span class="k"></span><span>and '+(k.n-k.songs.length)+' more in the last hour</span></div>':''));
+  if(skTs!==null&&k.ts>skTs){const m=k.n>1?k.n+' songs could not be played. The latest: ':'Skipped ';$('msg').textContent=m+k.songs[0][0]+': '+k.songs[0][1];clearTimeout(msgT);msgT=setTimeout(()=>{$('msg').textContent='';},8000);}skTs=k.ts;}else skTs=0;}
  $('radio').querySelector('.tl').textContent='Radio';$('ngt').classList.toggle('on',!!s.night);groupNames(s.groups);if(document.activeElement!==$('djs'))$('djs').value=s.dj||'off';$('djs').parentNode.classList.toggle('off',(s.dj||'off')==='off');$('radio').classList.toggle('off',!s.radio);
  $('bt').querySelector('.tl').textContent=on?'Bluetooth: on':'Bluetooth: off';$('bt').classList.toggle('off',!on);/* out switch */{window._lis=!!s.listen;const e=$("osw"),ot=!want&&!!s.listen&&!!s.lid&&s.lid!==LID,h=!!want||!!s.listen,b=!s.listen&&on,k=[h,b,ot].join();if(e._k!==k){e._k=k;const tt=ot?'Playing in another browser, tap to play here':'Play in this browser'+(BR?' ('+BR+')':'');e.innerHTML='<button data-o="here" title="'+tt+'" aria-label="'+tt+'" class="'+(h?'on':'')+'"><svg viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2zm0 5v9h16V9H4zm1.5-3a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm3 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm3 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2z" fill-rule="evenodd"/></svg><span class="sn">Browser</span></button>';}}{const e=$("spsw"),N=s.spks||[],lis=!!want||!!s.listen,k=JSON.stringify([N,s.scur,on,s.spkk,lis]);if(e._k!==k){e._k=k;e.classList.toggle('off',!on);e.innerHTML=N.map(n=>'<button data-n="'+esc(n)+'" title="Play on '+esc(n)+' (to disconnect it, use Settings > Speakers)" class="'+(on&&!lis&&n===s.scur?'on':'')+'"><svg viewBox="0 0 24 24"><path d="'+(({airplay:ICW,aes67:ICE,line:ICL})[(s.spkk||{})[n]]||ICB)+'"/></svg><span class="sn">'+esc(n)+'</span></button>').join('');}}
  /* playlist list follows the song, and loads again when another list starts */{const pr=r['Playlist:']&&String(r['Playlist:'][0]).match(/^(\d+)\D+(\d+)/);const sig=(s.cur||'')+'|'+(s.plabel||'')+'|'+(s.qcnt!=null?s.qcnt:(pr?pr[2]:''));const open=$('qbox').style.display!=='none';if(open&&Q.sig!==undefined&&sig!==Q.sig&&!Q.busy){Q.sig=sig;qOpen();}else{Q.sig=sig;if(pr&&open&&+pr[1]-1!==Q.pos)qMark(+pr[1]-1);}}
@@ -4912,7 +4920,7 @@ if(L.air){const a=L.air;x+='<div class="chip btc air" title="AirPlay speaker on 
   GN.forEach(g=>{const b=document.createElement('button');b.type='button';b.className='stb stnew';b.innerHTML='<span>+ New '+(['Playlists','Decades'][g.i]===g.n?one(g.n):'station')+'</span>';b.onclick=()=>openEd(null,g.i===1?'decade':null,g.i);bx[g.i].appendChild(b);});}
 }
 async function refresh(){try{const r=await fetch('/api/state');show(await r.json());}catch(e){}}
-let msgT=null;
+let msgT=null,skTs=null;
 async function act(a,quiet){
  if(!quiet)$('msg').textContent='...';
  try{const r=await fetch('/api/'+a,{method:'POST'});const j=await r.json();
@@ -6126,6 +6134,55 @@ def plays_watch():
 
 
 RECENT = CFG + '/recent.json'
+
+
+SKIPPED = '/tmp/radio-skipped'  # written by homewave.lua
+
+
+SKIP = {'sig': None, 'said': None}
+
+
+def skipped():
+    """What skipped_read() last found. It looks at the music files, and a share that is away can keep that
+    waiting, so it runs on the side and the page never waits for it."""
+    try:
+        t = os.stat(SKIPPED)
+    except OSError:
+        return None
+    sig = (t.st_mtime_ns, t.st_size)
+    if sig != SKIP['sig']:
+        SKIP['sig'] = sig
+        threading.Thread(target=lambda: SKIP.update(said=skipped_read()), daemon=True).start()
+    d = SKIP['said']
+    return d if d and time.time() - d['ts'] <= 3600 else None
+
+
+def skipped_read():
+    """Songs the player could not play in the last hour, newest first: how many, when last, and up to 3 with why."""
+    try:
+        lines = open(SKIPPED, encoding='utf-8', errors='replace').read().splitlines()
+    except OSError:
+        return None
+    last = {}
+    for l in lines:
+        try:
+            x = json.loads(l)
+            if time.time() - x['ts'] <= 3600:
+                last[x['path']] = x['ts']
+        except (ValueError, KeyError, TypeError):
+            pass
+    if not last:
+        return None
+
+    def why(p):
+        if sources.parts(p):
+            return 'could not be opened'
+        if os.path.exists(p):
+            return 'the file cannot be played'
+        top = '/'.join(p.split('/')[:3])  # /mnt/music: the share, when the files are on another machine
+        return 'the file is gone' if os.path.isdir(top) and os.listdir(top) else 'the music folder cannot be reached'
+    new = sorted(last, key=lambda p: -last[p])
+    return {'n': len(new), 'ts': last[new[0]], 'songs': [[R['label'](p), why(p)] for p in new[:3]]}
 
 
 def recent_load():

@@ -28,7 +28,8 @@ button. Anyone at home can change the station from a phone or computer.
 - Stations in different groups can have the same name. Where no groups are shown, such as the schedule and Home
   Assistant, the group is added to the name.
 - Save anything that plays as a station: a mix, a Sonic Adventure, an album, an artist, a genre.
-- Tap Playlist to see what's coming up and jump to any song.
+- Tap **Queue** to see what's coming up and jump to any song. A song that can't be played is skipped, and the page says
+  which one and why.
 
 ### Discover
 - **Guest DJ:** six DJs, as in Plexamp, that slip songs between the station's songs: the closest sounding song,
