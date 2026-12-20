@@ -1,0 +1,237 @@
+#!/usr/bin/python3
+"""Homewave: where music comes from.
+
+Plex is the built-in source, and its songs are known by their file, as always. A song from any other source is
+known by an address of its own that never changes and holds no link or sign-in:
+
+    homewave://SOURCE/GROUP/ITEM      SOURCE: one of sources.json; GROUP: its album or show; ITEM: the song
+
+Playlists, saved places and the queue carry that address like any file name. Only when the player opens it does
+homewave.lua ask this module for the real link ('sources.py open ADDRESS').
+
+A kind of source is one file, source_KIND.py, next to this one, with:
+    TITLE                         its name, as shown
+    CAN                           what it can do, from the list below; only what has been shown to work
+    FIELDS                        what connecting asks: [(key, label, secret?)]
+    connect(answers)              tries them: (settings, secrets) to save; ValueError says what is wrong
+    check(settings, secrets)      raises SignIn when a new sign-in is needed, any other error when out of reach
+    track(settings, secrets, group, item)    {title, artist, album, duration, art, year}, whatever it knows
+    stream(settings, secrets, group, item)   (link, {header: value})
+
+Settings are in ~/Homewave/sources.json. Secrets are apart, in ~/Homewave/secrets/ID.json, for this user only;
+nothing here prints them or hands them to the web page."""
+import fcntl, glob, importlib, json, os, re, sys, time, urllib.parse
+sys.path.insert(0, '/opt/homewave')
+import radiocfg
+
+SCHEME = 'homewave://'
+PATH = radiocfg.CFG + '/sources.json'
+SECRETS = radiocfg.CFG + '/secrets'
+# search: find songs; library: the account's own music; playlists: its playlists; play: songs play in the
+# radio's own player, unattended; mix: the service allows its songs between those of other sources
+ABILITIES = ('search', 'library', 'playlists', 'play', 'mix')
+
+
+class SignIn(Exception):
+    """The source needs a new sign-in."""
+
+
+# ---------------------------------------------------------------- addresses
+
+def address(source, group, item):
+    return SCHEME + '/'.join(urllib.parse.quote(str(x), safe='') for x in (source, group, item))
+
+
+def parts(path):
+    """(source, group, item) of an address; None for a file, which is Plex's."""
+    if not isinstance(path, str) or not path.startswith(SCHEME):
+        return None
+    p = [urllib.parse.unquote(x) for x in path[len(SCHEME):].split('/')]
+    return tuple(p) if len(p) == 3 and all(p) else None
+
+
+# ---------------------------------------------------------------- kinds and connected sources
+
+def kinds():
+    """The kinds of source this Homewave can connect: {kind: module}."""
+    out = {}
+    for f in sorted(glob.glob(os.path.dirname(os.path.abspath(__file__)) + '/source_*.py')):
+        k = os.path.basename(f)[7:-3]
+        try:
+            out[k] = importlib.import_module('source_' + k)
+        except Exception as e:  # one broken kind does not take the others along
+            print(f'source {k}: {type(e).__name__}', file=sys.stderr, flush=True)
+    return out
+
+
+def load():
+    try:
+        d = json.load(open(PATH))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def secrets(sid):
+    try:
+        return json.load(open(f'{SECRETS}/{sid}.json'))
+    except (OSError, ValueError):
+        return {}
+
+
+def _write(path, data):
+    tmp = path + '.tmp'
+    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as f:
+        json.dump(data, f, indent=2)
+    os.replace(tmp, path)
+
+
+def _change(fn):
+    """Change sources.json, one program at a time."""
+    os.makedirs(SECRETS, mode=0o700, exist_ok=True)
+    os.chmod(SECRETS, 0o700)
+    with open(SECRETS + '/.lock', 'w') as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)
+        d = load()
+        r = fn(d)
+        _write(PATH, d)
+        return r
+
+
+def add(kind, answers, name='', sid=None):
+    """Connect a source, or sign in again to one (sid). Saved only when the sign-in works; returns its id."""
+    m = kinds().get(kind)
+    if not m:
+        raise ValueError('Homewave cannot connect this kind of source')
+    settings, sec = m.connect({k: str(answers.get(k) or '').strip() for k, _, _ in m.FIELDS})
+    def put(d):
+        i = sid
+        if i:
+            if d.get(i, {}).get('kind') != kind:
+                raise ValueError('That source is no longer there')
+        else:
+            n = 1
+            while (i := kind if n == 1 else f'{kind}{n}') in d:
+                n += 1
+        d[i] = {'kind': kind, 'name': ' '.join(str(name or '').split())[:40] or d.get(i, {}).get('name') or m.TITLE,
+                'settings': settings}
+        _write(f'{SECRETS}/{i}.json', sec)
+        return i
+    i = _change(put)
+    _seen.pop(i, None)
+    return i
+
+
+def remove(sid):
+    """Disconnect a source and forget its sign-in."""
+    def drop(d):
+        if sid in d:
+            del d[sid]
+            try:
+                os.remove(f'{SECRETS}/{sid}.json')
+            except OSError:
+                pass
+    _change(drop)
+    _seen.pop(sid, None)
+
+
+def _of(path):
+    """What an address needs: (module, settings, secrets, group, item)."""
+    p = parts(path)
+    s = load().get(p[0]) if p else None
+    m = kinds().get(s.get('kind')) if s else None
+    if not m:
+        raise LookupError('its source is not connected')
+    return m, s.get('settings') or {}, secrets(p[0]), p[1], p[2]
+
+
+# ---------------------------------------------------------------- songs
+
+_info = {}
+
+
+def track(path):
+    """What is known of a song of another source, remembered for an hour; {} when the source does not answer."""
+    c = _info.get(path)
+    if not c or time.time() - c[0] > (3600 if c[1] else 60):
+        try:
+            m, st, sec, g, i = _of(path)
+            c = (time.time(), m.track(st, sec, g, i) or {})
+        except Exception:
+            c = (time.time(), {})
+        if len(_info) > 500:
+            _info.clear()
+        _info[path] = c
+    return c[1]
+
+
+def name_of(path):
+    """The source a song comes from, as shown."""
+    p = parts(path)
+    if not p:
+        return 'Plex'
+    return (load().get(p[0]) or {}).get('name') or 'Not connected'
+
+
+def stream(path):
+    """The real link to play, and the headers to send along."""
+    m, st, sec, g, i = _of(path)
+    link, headers = m.stream(st, sec, g, i)
+    if not re.match(r'https?://', link):
+        raise ValueError('not a web address')
+    return link, {k: v for k, v in (headers or {}).items() if not re.search(r'[\r\n]', f'{k}{v}')}
+
+
+# ---------------------------------------------------------------- for the web page
+
+_seen = {}  # source -> (when, state)
+
+
+def _state(sid, test):
+    c = _seen.get(sid)
+    if not c or time.time() - c[0] > 60:
+        try:
+            test()
+            st = 'connected'
+        except SignIn:
+            st = 'signin'
+        except Exception:
+            st = 'unreachable'
+        c = _seen[sid] = (time.time(), st)
+    return c[1]
+
+
+def _plex_test():
+    import urllib.error, urllib.request
+    if not radiocfg.token():
+        raise SignIn
+    try:
+        urllib.request.urlopen(f'{radiocfg.plex()}/library/sections?X-Plex-Token={radiocfg.token()}', timeout=4).read()
+    except urllib.error.HTTPError as e:
+        raise SignIn if e.code == 401 else OSError
+
+
+def listing():
+    """Every source with its state, and the kinds that can be added. Never a setting, link or sign-in."""
+    out = [{'id': 'plex', 'kind': 'plex', 'name': 'Plex', 'builtin': True, 'can': list(ABILITIES),
+            'state': _state('plex', _plex_test), 'libraries': len(radiocfg.fresh().get('libraries') or [])}]
+    ks = kinds()
+    for sid, s in load().items():
+        m = ks.get(s.get('kind'))
+        out.append({'id': sid, 'kind': s.get('kind'), 'name': s.get('name'), 'builtin': False,
+                    'can': [a for a in ABILITIES if m and a in m.CAN],
+                    'state': _state(sid, lambda: m.check(s.get('settings') or {}, secrets(sid))) if m else 'unsupported'})
+    return {'sources': out, 'kinds': [{'kind': k, 'title': m.TITLE, 'can': [a for a in ABILITIES if a in m.CAN],
+                                       'fields': [{'key': a, 'label': b, 'secret': bool(c)} for a, b, c in m.FIELDS]}
+                                      for k, m in ks.items()]}
+
+
+if __name__ == '__main__':
+    if len(sys.argv) != 3 or sys.argv[1] != 'open':
+        sys.exit('usage: sources.py open ADDRESS')
+    try:
+        link, headers = stream(sys.argv[2])
+    except Exception as e:  # the kind of error only: its text could hold the link
+        print(f"could not open {sys.argv[2]}: {e if isinstance(e, LookupError) else type(e).__name__}", file=sys.stderr, flush=True)
+        sys.exit(1)
+    print(json.dumps({'link': link, 'headers': [f'{k}: {v}' for k, v in headers.items()]}))

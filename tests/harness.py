@@ -69,6 +69,8 @@ class Plex:
             return '<MediaContainer>' + ''.join(f'<Directory title="{g}" key="{i}"/>' for i, g in enumerate(genres)) + '</MediaContainer>'
         if u.path in ('/library/sections/1/style', '/library/sections/1/mood'):
             return '<MediaContainer/>'
+        if u.path == '/library/sections':
+            return '<MediaContainer><Directory key="1" type="artist" title="Music"/></MediaContainer>'
         if u.path == '/library/sections/1/all':
             ids = (qs.get('track.genre') or qs.get('album.genre') or [None])[0]
             want = [genres[int(i)] for i in ids.split(',')] if ids else genres

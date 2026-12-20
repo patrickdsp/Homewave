@@ -351,7 +351,7 @@ if ordered and root is not None:
                 rank.setdefault(p.get('file'), len(rank))
         files.sort(key=lambda f: rank.get(f, len(rank)))
 if LIBPATHS:
-    files = [f for f in files if f.startswith(LIBPATHS)]
+    files = [f for f in files if f.startswith(LIBPATHS + ('homewave://',))]  # other sources: see sources.py
 if OPT['order'] == 'album' and root is None and not spec[0].startswith('ordered:'):
     files.sort()  # album by album: the folders keep each album's tracks together and in order
 print("station", name, "-", len(files), "tracks", flush=True)
@@ -749,10 +749,11 @@ def spot_seek():
 
 if SPOTSEEK:
     threading.Thread(target=spot_seek, daemon=True).start()
+SCRIPT = '--script=/opt/homewave/homewave.lua'  # opens the songs of sources other than Plex
 if DECKS:
     # stations play on two decks, so songs of different albums can crossfade (deck.py)
     import deck
-    sys.exit(deck.run(SOCK, ['--no-video', '--really-quiet', '--audio-device=' + SINK, '--audio-samplerate=%d' % RATE0], '/tmp/radio.m3u', files,
+    sys.exit(deck.run(SOCK, ['--no-video', SCRIPT, '--really-quiet', '--audio-device=' + SINK, '--audio-samplerate=%d' % RATE0], '/tmp/radio.m3u', files,
                       first, gain_cached, radiocfg.crossfade, skip=lambda p: p in SPOTSEEK,
                       log=lambda m: print(m, flush=True)))
-subprocess.run(['mpv', '--no-video', '--really-quiet', '--audio-device=' + SINK, '--audio-samplerate=%d' % RATE0, '--input-ipc-server=' + SOCK, '--playlist=/tmp/radio.m3u', '--loop-playlist=inf', '--playlist-start=' + str(first), '--volume-gain=' + str(round(gain_cached(files[first]), 2))])
+subprocess.run(['mpv', '--no-video', SCRIPT, '--really-quiet', '--audio-device=' + SINK, '--audio-samplerate=%d' % RATE0, '--input-ipc-server=' + SOCK, '--playlist=/tmp/radio.m3u', '--loop-playlist=inf', '--playlist-start=' + str(first), '--volume-gain=' + str(round(gain_cached(files[first]), 2))])

@@ -3,7 +3,7 @@ import json, os, re, select, socket, ssl, subprocess, sys, termios, textwrap, th
 import urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 sys.path.insert(0, '/opt/homewave')
-import radiocfg
+import radiocfg, sources
 PLEX = radiocfg.plex()
 
 def mac():
@@ -240,6 +240,9 @@ def label(path):
     n = names_map().get(path)
     if n:
         return n
+    if sources.parts(path):  # a song of another source
+        i = sources.track(path)
+        return ' - '.join(x for x in (i.get('artist'), i.get('title')) if x) or sources.name_of(path)
     parts = path.split('/')
     name = os.path.splitext(parts[-1])[0]
     name = re.sub(r'^\d+(-\d+)?\s+', '', name)
@@ -478,6 +481,9 @@ def render():
     meta = q('metadata') or {}
     m = {k.lower(): v for k, v in meta.items()}
     path = q('path') or '-'
+    other = sources.parts(path) and sources.track(path)  # another source knows its songs better than the stream does
+    if other:
+        m.update({k: str(other[v]) for k, v in (('artist', 'artist'), ('title', 'title'), ('album', 'album'), ('date', 'year')) if other.get(v)})
     pos, dur, paused = q('time-pos'), q('duration'), q('pause')
     pl, cnt = q('playlist-pos'), q('playlist-count')
     codec = q('audio-codec-name')

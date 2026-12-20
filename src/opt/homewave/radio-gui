@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HOME = os.path.expanduser('~')
 import sys
 sys.path.insert(0, '/opt/homewave')
-import netports, radiocfg
+import netports, radiocfg, sources
 PLEX = radiocfg.plex()
 HEAD = open('/opt/homewave/radio').read().split('\nif len(sys.argv) > 1:')[0]
 tree = ast.parse(HEAD)
@@ -1215,9 +1215,11 @@ def airplay_info(key):
             continue
         spec = x.get('sample_specification') or ''
         m = re.match(r'(\w+) (\d+)ch (\d+)Hz', spec)
-        fmt = ''
+        fmt, tx = '', None
         if m:
             bits = re.search(r'(\d+)', m.group(1))
+            # sent without compression, so the format gives the rate; nothing is sent while the speaker rests
+            tx = int(m.group(2)) * int(m.group(3)) * int(bits.group(1)) if bits and x.get('state') == 'RUNNING' else 0
             fmt = f"{int(m.group(3)) / 1000:g} kHz" + (f" · {bits.group(1)}-bit" if bits else '')
         vol = None
         try:
@@ -1225,7 +1227,7 @@ def airplay_info(key):
         except Exception:
             pass
         return {'found': True, 'ip': radiocfg.raop_addr(x.get('name'), p)[0], 'fmt': fmt, 'state': x.get('state', ''),
-                'enc': p.get('raop.encryption.type') or '', 'vol': vol}
+                'enc': p.get('raop.encryption.type') or '', 'vol': vol, 'tx': tx}
     return {'found': False}
 
 
@@ -1276,6 +1278,19 @@ def aes67_info():
             'offset': AESC['ptp'].get('offset'), 'tx': rate / frames * (frames * 6 + 12 + 8 + 20) * 8 if playing else 0}
 
 
+def bt_sent(text):
+    """Bytes the Bluetooth adapter has sent, for every player together, from what hciconfig prints. The
+    counter has 32 bits and is printed with a sign: past 2 GB it reads as negative, past 4 GB it starts over."""
+    m = re.search(r'TX bytes:(-?\d+)', text)
+    return int(m.group(1)) % 2 ** 32 if m else None
+
+
+def bt_rate(seen):
+    """Bits a second over the (time, bytes) samples, also when the counter started over in between."""
+    n = (seen[-1][1] - seen[0][1]) % 2 ** 32
+    return (n if n < 2 ** 31 else 0) * 8 / (seen[-1][0] - seen[0][0])  # more than that: the adapter was reset
+
+
 def link_watch():
     last, n, lastb, lastp = None, 0, None, None
     hc = []
@@ -1323,7 +1338,7 @@ def link_watch():
                         LINK['airtx'] = (ha[-1][1] - ha[0][1]) * 8 / (t - ha[0][0])
             else:
                 ha = []
-                LINK['airtx'] = None
+                LINK['airtx'] = (LINK.get('air') or {}).get('tx') if radiocfg.is_airplay(dev) else None
             if pid:
                 rc, ticks = 0, 0
                 for one in pids:
@@ -1349,11 +1364,11 @@ def link_watch():
             lastb = (t, STRB[0])
         try:
             # Bluetooth bytes sent: only asked for while a Bluetooth speaker is playing
-            m = LINK.get('codec') and re.search(r'TX bytes:(\d+)', subprocess.run(['hciconfig', 'hci0'], capture_output=True, text=True, timeout=2).stdout)
-            if m:
-                hh = [x for x in hh if t - x[0] <= 3.5] + [(t, int(m.group(1)))]
+            sent = bt_sent(subprocess.run(['hciconfig', 'hci0'], capture_output=True, text=True, timeout=2).stdout) if LINK.get('codec') else None
+            if sent is not None:
+                hh = [x for x in hh if t - x[0] <= 3.5] + [(t, sent)]
                 if len(hh) > 1:
-                    LINK['bttx'] = max(0, hh[-1][1] - hh[0][1]) * 8 / (t - hh[0][0])
+                    LINK['bttx'] = bt_rate(hh)
             else:
                 hh = []
                 LINK['bttx'] = None
@@ -1492,6 +1507,7 @@ def state():
             d['shuf'] = shuffled_now()
             path = R['q']('path')
             if path:
+                d['src'] = sources.name_of(path)
                 d['rk'] = R['rk_map']().get(path)
                 if d['rk']:
                     try:
@@ -3490,6 +3506,8 @@ html{--tc:var(--bg);--tc2:var(--bg);transition:--tc 2s ease,--tc2 2s ease}
 #stinfo.err{color:var(--red)}
 .sbtn{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .sbtn .sp{flex:1}
+/* a new station has nothing to duplicate: Cancel is then the first of the joined buttons, without a line before it */
+body .btng>#stdp[style*="none"]+#stcn:not(#_z#_z#_z#_z#_z#_z){box-shadow:none!important}
 .sbtn button{height:36px;padding:0 16px;border-radius:10px;border:1px solid transparent;background:rgba(var(--ink),.045);color:var(--key);font:600 13px -apple-system,system-ui,sans-serif;cursor:pointer}
 .sbtn button:hover{background:rgba(var(--ink),.09)}
 .sbtn .pri{color:var(--teal);border-color:var(--teal)}
@@ -4330,7 +4348,7 @@ body :is(.djw .dji,#_d#_d#_d){gap:8px!important}
  <div id="stpw"><div class="stl">Group</div><div class="stopt"><div class="stseg" id="stgrp"><button type="button" data-v="0">Playlists</button><button type="button" data-v="1">Decades</button><button type="button" data-v="2">Stations</button></div><span id="stpfx">Always in the first group</span></div></div>
  <div id="stpx"><div class="stl">Plex</div><div class="stpr"><button type="button" id="stpl">Add to Plex playlists</button><span id="stpn"></span></div></div>
  <div id="stinfo"></div>
- <div class="sbtn"><button type="button" id="stdl" class="dang">Delete</button><button type="button" id="stdp">Duplicate</button><span class="sp"></span><span class="btng"><button type="button" id="stcn">Cancel</button><button type="button" id="stsv" class="pri">Save</button></span></div>
+ <div class="sbtn"><button type="button" id="stdl" class="dang">Delete</button><span class="sp"></span><span class="btng"><button type="button" id="stdp">Duplicate</button><button type="button" id="stcn">Cancel</button><button type="button" id="stsv" class="pri">Save</button></span></div>
 </div></div>
 <script>
 const $=id=>document.getElementById(id);
@@ -5269,6 +5287,8 @@ class H(BaseHTTPRequestHandler):
             except ValueError:
                 d = {'firewall': 'unknown', 'rows': [], 'error': out}
             self.out(json.dumps(d), 'application/json')
+        elif self.path == '/api/sources':
+            self.out(json.dumps(sources.listing()), 'application/json')
         elif self.path == '/api/out':
             mode = radiocfg.output_mode()
             c = radiocfg.fresh()
