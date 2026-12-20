@@ -4252,9 +4252,9 @@ body :is(.bk.lbox .trl,#_j#_j#_j){margin-top:-4px!important;box-shadow:inset 0 1
    a soft shadow below) and presses in when held ---- */
 :root{--keyhi:rgba(255,255,255,.06);--keylo:rgba(0,0,0,.35)}
 html[data-look=light]{--keyhi:rgba(255,255,255,.75);--keylo:rgba(20,30,50,.16)}
-body :is(.seg,.stseg,.btng,.brw .tabs,.ctl #lnw,.tgs .spsw,.vmid,.rf,.tg,.sha:not(#lnw),.stb,.bkb,.bko,.tlg>button,.scha>button,.sbtn>button,#qsb,.btr button:not(.schx):not(.hdl),#ngp .ngg button,.pb,.srab,#stpl,.mx,.jr .dtl,#_r#_r#_r#_r#_r#_r){box-shadow:inset 0 1px 0 var(--keyhi),0 1px 2px var(--keylo)!important;transition:background-color .12s,color .12s,box-shadow .08s,transform .08s}
+body :is(.seg,.stseg,.btng,.brw .tabs,.ctl #lnw,.tgs .spsw,.vmid,.rf,.tg,.sha:not(#lnw),.stb,.bkb,.bko,.tlg>button,.scha>button,.sbtn>button,#qsb,.btr button:not(.schx):not(.hdl),#ngp .ngg button,.pb,.srab,#stpl,.mx,.jr .dtl,.hs,.hc,.pbv,.epp,.srcp,#_r#_r#_r#_r#_r#_r){box-shadow:inset 0 1px 0 var(--keyhi),0 1px 2px var(--keylo)!important;transition:background-color .12s,color .12s,box-shadow .08s,transform .08s}
 body :is(.jr .dtl,.mx,#_r#_r#_r#_r#_r#_r){box-shadow:none!important}
-body :is(.tg,.sha:not(#lnw),.stb,.bkb,.bko,.tlg>button,.scha>button,.sbtn>button,#qsb,.btr button:not(.schx):not(.hdl),#ngp .ngg button,.pb,.srab,#stpl,.mx,.jr .dtl,#_r#_r#_r#_r#_r#_r):active{transform:translateY(1px);box-shadow:inset 0 1px 3px var(--keylo)!important}
+body :is(.tg,.sha:not(#lnw),.stb,.bkb,.bko,.tlg>button,.scha>button,.sbtn>button,#qsb,.btr button:not(.schx):not(.hdl),#ngp .ngg button,.pb,.srab,#stpl,.mx,.jr .dtl,.hs,.hc,.pbv,.epp,.srcp,#_r#_r#_r#_r#_r#_r):active{transform:translateY(1px);box-shadow:inset 0 1px 3px var(--keylo)!important}
 body :is(.seg>button,.stseg>button,.btng>button,.brw .tabs>button,#lnw>button,.spsw>button,.vmid>.vb,.rf>#fav,#_r#_r#_r#_r#_r#_r):active{background:rgba(var(--shade),.14)!important}
 body :is(.seg,.stseg,.btng,.brw .tabs,.ctl #lnw,.tgs .spsw,.vmid,.rf,#_r#_r#_r#_r#_r#_r):has(>button:active,>.vb:active,>#fav:active){box-shadow:inset 0 1px 0 var(--keyhi),0 0 1px var(--keylo)!important}
 /* a station with an edit part is a two-key pad: play on the left, edit on the right, each lights up on its own */
@@ -4290,9 +4290,8 @@ body .gh .ghc{display:inline-flex;align-items:center;justify-content:center;widt
 .gh.shut.has>span{color:var(--acc)}
 .gh.edit>:not(.gin),.gadd.edit>:not(.gin){display:none!important}
 .gin{display:flex;flex-wrap:wrap;gap:6px;align-items:center;cursor:default;text-transform:none;letter-spacing:0;text-decoration:none!important}
-.gin input{font:inherit;height:32px;text-transform:none;color:var(--hi);background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:0 10px!important;width:13em}
-.gin .hs{height:32px;font-size:var(--f-s)!important}
-.gin [data-x=del]{color:var(--bad,#c8473c)!important}
+.gin input{font:inherit;height:var(--h);text-transform:none;color:var(--hi);background:var(--card2);border:1px solid var(--line);border-radius:var(--r);padding:0 12px!important;width:13em}
+.gin .btng{display:inline-flex}
 .gadd{margin-top:18px}
 .djw .dji{display:inline-flex;align-items:center;gap:6px}
 .djw .djt{font-weight:600;font-size:var(--f-m)}
@@ -4383,7 +4382,9 @@ body[data-view=now] .pbar{display:none}
 .ht>*,.hr>b,.hr>span:last-child{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ht span,.hr>span:last-child{font-size:var(--f-s);color:var(--lab)}
 .hst{display:flex;flex-wrap:wrap;gap:8px}
-.hs{height:40px;padding:0 14px;border-radius:var(--r);background:var(--ctl);color:var(--hi)!important;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hst .hs,#pfind .hs{height:40px;background:var(--ctl)}
+@media (hover:hover){.hst .hs:hover,#pfind .hs:hover{background:var(--ctlh)}}
+.hs{height:var(--h);padding:0 14px;border-radius:var(--r);background:var(--btn);color:var(--hi)!important;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hs.cur{color:var(--acc)!important}
 .hs.all{color:var(--lab)!important}
 .hre{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px 12px}
@@ -4393,10 +4394,11 @@ body[data-view=now] .pbar{display:none}
 /* while searching, the results take the place of the Home page */
 #srcc:has(#q:not(:placeholder-shown))~.homec{display:none}
 /* Podcasts */
-.srcp{margin-left:auto;height:30px;padding:0 12px!important;border-radius:8px;background:var(--btn)!important;color:var(--acc)!important;font-size:var(--f-s)!important}
+.srcp{margin-left:auto;height:var(--h);padding:0 14px!important;border-radius:var(--r)!important;background:var(--btn);color:var(--hi)!important}
+@media (hover:hover){.srcp:hover{background:var(--ctlh)}}
 #podc{scroll-margin-top:84px}
 .pfind{display:flex;gap:8px;margin-bottom:12px}
-.pfind input{flex:1;min-width:0;height:40px;border-radius:var(--r);padding:0 13px!important}
+.pfind input{flex:1;min-width:0;margin:0;height:40px;border-radius:var(--r);padding:0 13px!important}
 .homec .hs:disabled{color:var(--lab)!important;cursor:default}
 #podc .hid{display:none}
 #pshows .ha{position:relative}
@@ -4411,20 +4413,20 @@ body[data-view=now] .pbar{display:none}
 .psh .ht>b{white-space:normal;font-size:var(--f-l)}
 .psb{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
 .pab{margin:0 2px 12px;color:var(--lab);font-size:var(--f-s)}
-.ep{display:flex;align-items:flex-start;gap:11px;padding:11px;border-radius:var(--r);background:var(--ctl);margin-bottom:6px}
+.ep{display:flex;flex-wrap:wrap;align-items:flex-start;gap:10px 11px;padding:11px;border-radius:var(--r);background:var(--ctl);margin-bottom:6px}
 .epp{width:38px;height:38px;flex:none;display:grid;place-items:center;border-radius:50%;background:var(--btn);color:var(--hi)}
 .epp svg{width:20px;height:20px;fill:currentColor}
-.ept{flex:1;min-width:0}
+.ept{flex:1 1 calc(100% - 60px);min-width:0}
 .ept>b{display:block;overflow-wrap:anywhere}
 .ept>span{font-size:var(--f-s);color:var(--lab)}
 .ept p{margin:3px 0 0;font-size:var(--f-s);color:var(--mut);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .epg{display:block;height:3px;margin-top:8px;border-radius:2px;background:var(--ctlh);overflow:hidden}
 .epg i{display:block;height:100%;background:var(--acc)}
-.epa{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0 -2px}
-.epm{flex:none;height:30px;padding:0 10px!important;background:var(--btn)!important;border-radius:8px;color:var(--lab);font-size:var(--f-s)!important}
+.epa{margin:0 0 0 49px;max-width:100%}
+@media (max-width:600px){.epa{margin-left:0;width:100%}body #pshow .epa.btng>button{flex:1 1 auto;padding:0 6px!important;white-space:nowrap}}
 .ep.done .ept{opacity:.6}
 .ep.cur .ept>b,.ep.cur .epp{color:var(--acc)}
-@media (hover:hover){.epp:hover,.epm:hover{background:var(--ctlh)}}
+@media (hover:hover){.epp:hover{background:var(--ctlh)}}
 /* talk: jump 10 seconds back or ahead */
 body.talk :is(#rew,#ff){display:grid}
 @media (max-width:600px){body.talk .nowc .tr{gap:2px}}
@@ -4590,7 +4592,7 @@ body .ntabs>button{flex:1;height:40px!important}
 <div id="mixb" class="pick hid"><div class="mixh">Mix</div><div class="chs" id="mixl"></div><div class="mixa"><div class="stseg" id="mixs"><button type="button" data-v="0">Only these</button><button type="button" data-v="1" class="on">With similar artists</button></div><span class="sp"></span><span class="btng"><button type="button" id="mixc">Clear</button><button type="button" id="mixp" class="pri">Play mix</button></span></div></div>
 <div id="sab" class="pick hid"><div class="mixh">Sonic Adventure</div><div class="chs" id="sal"></div><div class="mixa"><span class="sp"></span><span class="btng"><button type="button" id="sac">Clear</button><button type="button" id="sago" class="pri">Play adventure</button></span></div></div></div>
 <div class="card grp1 homec" data-page="library" id="podc"><section><h2>Podcasts</h2>
-<form class="pfind" id="pfind"><input id="pq" class="lsq" type="text" placeholder="Find a podcast, or paste a feed address" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Find a podcast"><button type="submit" class="hs">Find</button></form>
+<form class="pfind" id="pfind"><input id="pq" class="lsq" type="search" placeholder="Find a podcast, or paste a feed address" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Find a podcast"><button type="submit" class="hs">Find</button></form>
 <div id="pres"></div><div class="hre" id="pshows"></div><div id="pshow" class="hid"></div></section></div>
 <div class="card grp1 homec" data-page="home">
 <section id="h-st" class="hid"><h2>Your stations</h2><div class="hst" id="hst"></div></section>
@@ -4672,27 +4674,29 @@ let PSH=null,PSN=40;
 async function loadPods(){const d=await podGet('/api/podcasts');if(d.error)return;
  $('pshows').innerHTML=d.map(x=>'<button type="button" class="hr" data-id="'+esc(x.id)+'" title="'+esc(x.title)+'"><span class="ha">'+artImg(null,'/api/srcart?show='+x.id)+(x.new?'<i class="pnew">'+x.new+' new</i>':'')+'</span><b>'+esc(x.title)+'</b><span>'+esc(x.author||x.n+' episodes')+'</span></button>').join('')||($('pres').childNodes.length?'':'<div class="ngn pnone">Podcasts you follow show here. Names are looked up in Apple\u2019s podcast directory, which gets the words you search for.</div>');}
 $('pshows').onclick=e=>{const b=e.target.closest('.hr');if(b)openShow(b.dataset.id);};
-$('pfind').onsubmit=async e=>{e.preventDefault();const q=$('pq').value.trim();if(!q){$('pres').innerHTML='';loadPods();return;}closeShow();$('pres').innerHTML='<div class="ngn">Looking…</div>';
+$('pfind').onsubmit=async e=>{e.preventDefault();const q=$('pq').value.trim();if(!q)return;closeShow();$('pshows').classList.add('hid');$('pres').innerHTML='<div class="ngn">Looking…</div>';
  const d=await podGet('/api/podfind?q='+encodeURIComponent(q));if($('pq').value.trim()!==q)return;
- $('pres').innerHTML=d.error?'<div class="ngn">'+esc(d.error)+'</div>':(d.length?d.map((x,i)=>'<div class="pr"><span class="ha">'+artImg(null,/^https:/.test(x.art)?x.art:'')+'</span><span class="ht"><b>'+esc(x.title)+'</b><span>'+esc(x.author)+(x.n?' \u00b7 '+x.n+' episodes':'')+'</span></span><button type="button" class="hs" data-i="'+i+'"'+(x.mine?' disabled':'')+'>'+(x.mine?'Following':'Follow')+'</button></div>').join(''):'<div class="ngn">No podcasts found</div>')+'<button type="button" class="hs all" data-x="1">Close results</button>';
- $('pres').onclick=async ev=>{const b=ev.target.closest('button');if(!b)return;if(b.dataset.x){$('pres').innerHTML='';$('pq').value='';loadPods();return;}
+ $('pres').innerHTML=d.error?'<div class="ngn">'+esc(d.error)+'</div>':(d.length?d.map((x,i)=>'<div class="pr"><span class="ha">'+artImg(null,/^https:/.test(x.art)?x.art:'')+'</span><span class="ht"><b>'+esc(x.title)+'</b><span>'+esc(x.author)+(x.n?' \u00b7 '+x.n+' episodes':'')+'</span></span><button type="button" class="hs" data-i="'+i+'"'+(x.mine?' disabled':'')+'>'+(x.mine?'Following':'Follow')+'</button></div>').join(''):'<div class="ngn">No podcasts found</div>');
+ $('pres').onclick=async ev=>{const b=ev.target.closest('button');if(!b)return;
   const x=d[+b.dataset.i];b.disabled=true;b.textContent='Adding…';await act('podfollow?u='+encodeURIComponent(x.url)+'&art='+encodeURIComponent(x.art||''));await loadPods();
   const ok=/^Following /.test($('msg').textContent);b.textContent=ok?'Following':'Follow';b.disabled=ok;};};
+/* an empty box: back to the podcasts followed */
+$('pq').addEventListener('input',()=>{if($('pq').value||!$('pres').childNodes.length)return;$('pres').innerHTML='';if(!PSH)$('pshows').classList.remove('hid');loadPods();});
 function closeShow(){PSH=null;$('pshow').classList.add('hid');$('pshows').classList.remove('hid');}
-async function openShow(id){if(!PSH||PSH.id!==id){PSN=40;$('pres').innerHTML='';$('pshows').classList.add('hid');$('pshow').classList.remove('hid');$('pshow').innerHTML='<div class="ngn">Opening…</div>';PSH={id};}
+async function openShow(id){if(!PSH||PSH.id!==id){PSN=40;$('pres').innerHTML='';$('pq').value='';$('pshows').classList.add('hid');$('pshow').classList.remove('hid');$('pshow').innerHTML='<div class="ngn">Opening…</div>';PSH={id};}
  const d=await podGet('/api/podcast?id='+encodeURIComponent(id));if(!PSH||PSH.id!==id)return;
  if(d.error){$('pshow').innerHTML='<div class="ngn">'+esc(d.error)+'</div><button type="button" class="hs all" data-b="back">Back to podcasts</button>';return;}PSH=d;drawShow();}
 const podDay=t=>t?new Date(t*1000).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'}):'';
 function drawShow(){const d=PSH,cur=(window.S||{}).art||'';if(!d||!d.episodes)return;
- $('pshow').innerHTML='<div class="psh"><span class="ha">'+artImg(null,'/api/srcart?show='+d.id)+'</span><span class="ht"><b>'+esc(d.title)+'</b><span>'+esc(d.author)+'</span><span>'+d.episodes.length+' episodes</span></span></div><div class="psb"><button type="button" class="hs" data-b="back">Back to podcasts</button><button type="button" class="hs all" data-b="stop">Stop following</button></div>'
- +(d.about?'<p class="pab">'+esc(d.about)+'</p>':'')+d.episodes.slice(0,PSN).map((x,i)=>'<div class="ep'+(x.done?' done':'')+(cur.endsWith('='+encodeURIComponent(x.p))?' cur':'')+'"><button type="button" class="epp" data-b="play" data-i="'+i+'" aria-label="Play '+esc(x.t)+'"><svg viewBox="0 0 24 24">'+PLAY+'</svg></button><div class="ept"><b>'+esc(x.t)+'</b><span>'+[podDay(x.when),x.done?'Played':x.pos>15&&x.dur?mins(x.dur-x.pos)+' left':x.dur?mins(x.dur):''].filter(Boolean).join(' \u00b7 ')+'</span>'+(x.about?'<p>'+esc(x.about)+'</p>':'')+(x.pos>15&&x.dur?'<i class="epg"><i style="width:'+Math.min(100,x.pos/x.dur*100)+'%"></i></i>':'')+'<div class="epa"><button type="button" class="epm" data-b="next" data-i="'+i+'">Play next</button><button type="button" class="epm" data-b="end" data-i="'+i+'">Add to queue</button><button type="button" class="epm" data-b="mark" data-i="'+i+'">'+(x.done?'Mark unplayed':'Mark played')+'</button></div></div></div>').join('')
+ $('pshow').innerHTML='<div class="psh"><span class="ha">'+artImg(null,'/api/srcart?show='+d.id)+'</span><span class="ht"><b>'+esc(d.title)+'</b><span>'+esc(d.author)+'</span><span>'+d.episodes.length+' episodes</span></span></div><div class="psb"><div class="btng"><button type="button" data-b="back">Back to podcasts</button><button type="button" data-b="stop">Stop following</button></div></div>'
+ +(d.about?'<p class="pab">'+esc(d.about)+'</p>':'')+d.episodes.slice(0,PSN).map((x,i)=>'<div class="ep'+(x.done?' done':'')+(cur.endsWith('='+encodeURIComponent(x.p))?' cur':'')+'"><button type="button" class="epp" data-b="play" data-i="'+i+'" aria-label="Play '+esc(x.t)+'"><svg viewBox="0 0 24 24">'+PLAY+'</svg></button><div class="ept"><b>'+esc(x.t)+'</b><span>'+[podDay(x.when),x.done?'Played':x.pos>15&&x.dur?mins(x.dur-x.pos)+' left':x.dur?mins(x.dur):''].filter(Boolean).join(' \u00b7 ')+'</span>'+(x.about?'<p>'+esc(x.about)+'</p>':'')+(x.pos>15&&x.dur?'<i class="epg"><i style="width:'+Math.min(100,x.pos/x.dur*100)+'%"></i></i>':'')+'</div><div class="btng epa"><button type="button" data-b="next" data-i="'+i+'">Play next</button><button type="button" data-b="end" data-i="'+i+'">Add to queue</button><button type="button" data-b="mark" data-i="'+i+'">'+(x.done?'Mark unplayed':'Mark played')+'</button></div></div>').join('')
  +(d.episodes.length>PSN?'<button type="button" class="hs all" data-b="more">Show more</button>':'');}
 $('pshow').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.b,x=PSH&&PSH.episodes&&PSH.episodes[+b.dataset.i];
  if(k==='back'){closeShow();loadPods();}else if(k==='more'){PSN+=60;drawShow();}
  else if(k==='play'){await act('podplay?p='+encodeURIComponent(x.p)+(x.done?'&again=1':''));setTimeout(()=>PSH&&openShow(PSH.id),4000);}
  else if(k==='next'||k==='end')act('podqueue?p='+encodeURIComponent(x.p)+(k==='end'?'&end=1':''));
  else if(k==='mark'){await act('podmark?p='+encodeURIComponent(x.p)+'&v='+(x.done?0:1));openShow(PSH.id);}
- else if(k==='stop'){if(b.dataset.sure){await act('podunfollow?id='+encodeURIComponent(PSH.id));closeShow();loadPods();}else{b.dataset.sure='1';b.textContent='Stop, and forget what was played?';}}};
+ else if(k==='stop'){if(b.dataset.sure){await act('podunfollow?id='+encodeURIComponent(PSH.id));closeShow();loadPods();}else{b.dataset.sure='1';b.textContent='Stop and forget?';}}};
 /* Settings, Audio Sources: what Homewave plays from, and what each source can do */
 const SRCST={ready:['Ready','ok'],connected:['Connected','ok'],signin:['Sign in again','bad'],unreachable:['Not answering','bad'],unsupported:['Not supported by this version','bad']};
 const SRCAB={search:'search',library:'library',playlists:'playlists',play:'play',mix:'mix with other sources'};
@@ -4896,7 +4900,7 @@ function gFold(i,on){gShut(i);GSH=GSH.filter(x=>x!==i);if(on)GSH.push(i);try{loc
 const one=n=>{n=String(n||'').toLowerCase();return /[^s]s$/.test(n)?n.slice(0,-1):n;};
 function groupNames(g){if(!g||JSON.stringify(g)===JSON.stringify(GN))return;GN=g;lastSt='';if(ED)drawGrp();}
 /* the name of a group, typed in place: at its heading, or below them for a new one */
-function gName(box,val,save,del){const w=document.createElement('span');w.className='gin';w.innerHTML='<input type="text" maxlength="30" aria-label="Group name" placeholder="Group name"><button type="button" class="hs" data-x="ok">'+(val?'Save':'Add')+'</button>'+(del?'<button type="button" class="hs" data-x="del">Remove group</button>':'');
+function gName(box,val,save,del){const w=document.createElement('span');w.className='gin';w.innerHTML='<input type="text" maxlength="30" aria-label="Group name" placeholder="Group name"><span class="btng"><button type="button" data-x="ok">'+(val?'Save':'Add')+'</button>'+(del?'<button type="button" class="dang" data-x="del">Remove group</button>':'')+'</span>';
  box.appendChild(w);box.classList.add('edit');const inp=w.querySelector('input');inp.value=val;inp.focus();inp.select();let done=false;
  const fin=async a=>{if(done)return;done=true;const v=inp.value.trim();w.remove();box.classList.remove('edit');lastSt='';if(a==='del')await del();else if(a==='ok'&&v!==val&&(v||val))await save(v);else refresh();};
  w.addEventListener('pointerdown',e=>{if(e.target.closest('button'))e.preventDefault();});
@@ -5012,10 +5016,10 @@ function wireTabs(row){const bs=[...row.querySelectorAll('button')];
  bs.forEach(b=>{const d=$(b.dataset.d);d.addEventListener('toggle',()=>b.classList.toggle('on',d.open));
   b.addEventListener('click',()=>{const o=!d.open;document.querySelectorAll('.brw .tabs button').forEach(x=>{const xd=x.dataset.d&&$(x.dataset.d);if(x!==b&&xd)xd.open=false;});d.open=o;});});}
 document.querySelectorAll('.tabs').forEach(wireTabs);
-function wrapQ(id){const i=$(id),w=document.createElement('span');w.className='qw'+(id==='q'?' qf':'');i.parentNode.insertBefore(w,i);w.appendChild(i);
+function wrapQ(id){const i=$(id),w=document.createElement('span');w.className='qw'+(['q','pq','stq'].includes(id)?' qf':'');i.parentNode.insertBefore(w,i);w.appendChild(i);
  const x=document.createElement('button');x.type='button';x.className='qx';x.setAttribute('aria-label','Clear search');x.innerHTML='&times;';w.appendChild(x);
  x.addEventListener('click',()=>{i.value='';i.dispatchEvent(new Event('input'));i.focus();});}
-wrapQ('q');
+['q','pq','stq'].forEach(wrapQ);
 const ICB='M17.71 7.71 12 2h-1v7.59L6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 11 14.41V22h1l5.71-5.71-4.3-4.29 4.3-4.29zM13 5.83l1.88 1.88L13 9.59V5.83zm1.88 10.46L13 18.17v-3.76l1.88 1.88z',ICW='M1 9l2 2c4.97-4.97 13.03-4.97 18 0l2-2C16.93 2.93 7.08 2.93 1 9zm8 8 3 3 3-3c-1.65-1.66-4.34-1.66-6 0zm-4-4 2 2c2.76-2.76 7.24-2.76 10 0l2-2C15.14 9.14 8.87 9.14 5 13z';
 const ICL='M17 2H7c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-5 2c1.1 0 2 .9 2 2s-.9 2-2 2-2-.9-2-2 .9-2 2-2zm0 16c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z';
 const ICE='M13 22h8v-7h-3v-4h-5V9h3V2H8v7h3v2H6v4H3v7h8v-7H8v-2h8v2h-3z';  /* AES67: a network */
