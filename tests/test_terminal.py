@@ -1,17 +1,19 @@
 """The terminal screen, run in a terminal of its own."""
-import fcntl, os, pty, re, select, struct, subprocess, sys, termios, time, unittest
+import fcntl, http.server, json, os, pty, re, select, struct, subprocess, sys, termios, threading, time, unittest
 
 import harness
 
 
 class Terminal(unittest.TestCase):
+    web = 'http://127.0.0.1:9/api/'  # no web page: never the one that is in use
+
     def setUp(self):
         self.box = harness.Sandbox(stations={'funk': ['Funk'], "ann's mix": ['Soul']})
         self.addCleanup(self.box.close)
         src = open(self.box.app + '/radio').read()
         with open(self.box.app + '/radio', 'w') as f:  # no radio to talk to: the station is not started after 10 s
             f.write(src.replace("/tmp/radio-mpv.sock", self.box.dir + '/none.sock').replace('opened, auto = time.time(), True', 'opened, auto = time.time(), False')
-                    .replace('WEB = radiocfg.web_url()', "WEB = 'http://127.0.0.1:9/api/'"))  # nor a web page: never the one that is in use
+                    .replace('WEB = radiocfg.web_url()', f'WEB = {self.web!r}'))
         self.m, s = pty.openpty()
         fcntl.ioctl(s, termios.TIOCSWINSZ, struct.pack('HHHH', 60, 110, 0, 0))
         self.p = subprocess.Popen([sys.executable, self.box.app + '/radio'], env=dict(self.box.env, TERM='xterm'), stdin=s, stdout=s,
@@ -79,6 +81,40 @@ class Terminal(unittest.TestCase):
         s = self.keys('i')
         self.assertIn('Count as played after', s)
         self.assertEqual(1, s.count('Forget resume spots'))
+
+
+class Page(http.server.BaseHTTPRequestHandler):
+    """A web page that follows one radio station and one podcast."""
+    said = {'radios': [{'id': 'r1', 'name': 'Test FM', 'about': 'Canada', 'p': 'x', 'fol': 1}],
+            'podcasts': [{'id': 'p1', 'title': 'Test Talk', 'author': 'Someone', 'n': 1, 'new': 0}]}
+
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(json.dumps(self.said.get(self.path.rsplit('/', 1)[-1], {})).encode())
+
+    def log_message(self, *a):
+        pass
+
+
+class Followed(unittest.TestCase):
+    stop, keys = Terminal.stop, Terminal.keys
+
+    def setUp(self):
+        web = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Page)
+        threading.Thread(target=web.serve_forever, daemon=True).start()
+        self.addCleanup(web.server_close)
+        self.addCleanup(web.shutdown)
+        self.web = f'http://127.0.0.1:{web.server_port}/api/'
+        Terminal.setUp(self)
+
+    def test_at_the_bottom_of_stations(self):
+        self.keys()
+        s = self.keys('t')
+        at = [s.find(x) for x in ("Ann's Mix", 'Internet radio', 'Test FM', 'Podcasts', 'Test Talk')]
+        self.assertNotIn(-1, at, s)
+        self.assertEqual(sorted(at), at)
+        self.assertIn('Test Talk', self.keys('/\n'))  # and on the Search page, as before
 
 
 if __name__ == '__main__':

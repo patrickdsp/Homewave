@@ -4694,8 +4694,10 @@ body[data-view=now] .pbar{display:none}
 .pnew{position:absolute;right:5px;top:5px;padding:1px 7px;border-radius:8px;background:var(--acc);color:#fff;font-style:normal;font-size:11px;font-weight:600}
 .pnone{grid-column:1/-1}
 #pods:not(:empty),#rads:not(:empty){margin-top:12px}
-.srrad .brw,.srpick~.homec[data-page=library]{display:none!important}
-.rfw{position:relative;min-width:0}.rfw .hr{width:100%}.rfw .hcx.sure{width:auto;padding:0 8px;background:var(--btn);color:var(--red);font-size:12px!important}.rfw .hr.on b{color:var(--acc)}
+.srrad .brw,.srpick:not(.off-v)~:is(#radfc,#podc){display:none!important}
+/* on the Stations page they show once something is followed */
+body[data-view=stations] :is(#radfc,#podc):not(:has(.hr)){display:none}
+.rfw{position:relative;min-width:0}.rfw .hr{width:100%}.rfw .hcx:not(.sure){background:var(--card2)!important;color:var(--hi)!important;border-radius:8px}.rfw .hcx.sure{width:auto;padding:0 8px;background:var(--btn);color:var(--red);font-size:12px!important}.rfw .hr.on b{color:var(--acc)}
 @media (max-width:420px){body .srch .seg>button{flex:1 1 auto;min-width:0!important;padding:0 1px!important;font-size:12px!important}}
 #pods .ngn,#rads .ngn{margin:6px 2px}
 #rads .btng{flex:none}
@@ -5011,15 +5013,15 @@ body button:disabled:not(#_d#_d#_d#_d#_d#_d#_d#_d) svg{fill:var(--off)!important
 <input id="sq" type="search"><div class="bk" id="songs"></div>
 <div id="mixb" class="pick hid"><div class="mixh">Mix</div><div class="chs" id="mixl"></div><div class="mixa"><div class="stseg" id="mixs"><button type="button" data-v="0">Only these</button><button type="button" data-v="1" class="on">With similar artists</button></div><span class="sp"></span><span class="btng"><button type="button" id="mixc">Clear</button><button type="button" id="mixp" class="pri">Play mix</button></span></div></div>
 <div id="sab" class="pick hid"><div class="mixh">Sonic Adventure</div><div class="chs" id="sal"></div><div class="mixa"><span class="sp"></span><span class="btng"><button type="button" id="sac">Clear</button><button type="button" id="sago" class="pri">Play adventure</button></span></div></div></div>
-<div class="card grp1 homec" data-page="library" id="radfc"><section><h2>Internet radio</h2><div class="hre" id="rshows"></div></section></div>
-<div class="card grp1 homec" data-page="library" id="podc"><section><h2>Podcasts</h2>
-<div class="hre" id="pshows"></div><div id="pshow" class="hid"></div></section></div>
 <div class="card grp1 homec" data-page="home">
 <section id="h-st" class="hid"><h2>Recent stations</h2><div class="hst" id="hst"></div></section>
 <section id="h-go" class="hid"><div class="hrh"><h2>Continue listening</h2><span class="btng hrb"><button type="button" data-d="-1" aria-label="Scroll back"><svg viewBox="0 0 24 24"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z"/></svg></button><button type="button" data-d="1" aria-label="Scroll on"><svg viewBox="0 0 24 24"><path d="M8.6 16.6 10 18l6-6-6-6-1.4 1.4 4.6 4.6z"/></svg></button></span></div><div class="hgo hrow" id="hgo"></div></section>
 <section id="h-re" class="hid"><div class="hrh"><h2>Recently played</h2><span class="btng hrb"><button type="button" data-d="-1" aria-label="Scroll back"><svg viewBox="0 0 24 24"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z"/></svg></button><button type="button" data-d="1" aria-label="Scroll on"><svg viewBox="0 0 24 24"><path d="M8.6 16.6 10 18l6-6-6-6-1.4 1.4 4.6 4.6z"/></svg></button></span></div><div class="hre hrow" id="hre"></div></section></div>
 <div class="card grp1" data-page="stations"><div id="stations"></div>
 <div class="gadd"><button type="button" id="gnew" class="hs">+ New group</button></div></div>
+<div class="card grp1 homec" data-page="library stations" id="radfc"><section><h2>Internet radio</h2><div class="hre" id="rshows"></div></section></div>
+<div class="card grp1 homec" data-page="library stations" id="podc"><section><h2>Podcasts</h2>
+<div class="hre" id="pshows"></div><div id="pshow" class="hid"></div></section></div>
 <div id="lb"><img id="lbi" alt=""></div>
 <div id="mfp" class="fpop hid" role="dialog" aria-modal="true" aria-labelledby="mfph"><div class="stedc">
  <h2 id="mfph">Add a music folder</h2>
@@ -5082,7 +5084,7 @@ function setView(){let v=location.hash.slice(1);if(!VIEWS.includes(v))v='home';i
  const tab=v==='now'?VPREV:v;  // the player has no tab of its own: the page it was opened from stays lit
  document.querySelectorAll('.nav a[data-go]').forEach(a=>{const on=a.dataset.go===tab;a.classList.toggle('on',on);if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
  const st=v==='settings';$('chips').classList.toggle('hid',!st);$('setl').classList.toggle('hid',!st);if(st){loadSums();loadSources();loadBk();}
- if(v==='home')loadHome();if(v==='library'){loadPods();loadRads();}
+ if(v==='home')loadHome();if(v==='library'||v==='stations'){loadPods();loadRads();}
  ctlTo(v);pbShow();if(v==='now'||v==='home')window.dispatchEvent(new Event('resize'));}
 const go=v=>{location.hash=v;};
 /* on Home the play bar shows once the player's own buttons are out of view; a tap goes back up to them */
@@ -6114,7 +6116,7 @@ $('pbp').onclick=()=>act('prev');$('pbn').onclick=()=>act('next');$('pbm').oncli
 $('volr').addEventListener('input',()=>{volHold=1;const v=$('volr').value;$('vol').textContent=v+'%';$('volr').style.setProperty('--v',v+'%');});
 $('volr').addEventListener('change',()=>{act('volset/'+$('volr').value,true).finally(()=>setTimeout(()=>{volHold=0;},1200));$('volr').blur();});
 window.addEventListener('hashchange',setView);setView();
-setInterval(()=>{if(document.hidden)return;if(VIEW==='home')loadHome();if(VIEW==='library'){loadRads();if(!PSH)loadPods();}},20000);
+setInterval(()=>{if(document.hidden)return;if(VIEW==='home')loadHome();if(VIEW==='library'||VIEW==='stations'){loadRads();if(!PSH)loadPods();}},20000);
 refresh();setInterval(refresh,1000);
 setInterval(()=>{const dt=document.querySelector('details[data-k="spk"]');if(dt&&dt.open&&!document.hidden)loadBt();},3000);
 setInterval(()=>{const dt=document.querySelector('details[data-k="spk"]');if(dt&&dt.open&&!document.hidden&&!$('aesrow').classList.contains('hid'))loadOut();},5000);

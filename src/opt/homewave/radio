@@ -945,7 +945,7 @@ def _poll_state():
             NET['queue'] = get(queue_path())
         if UI['view'] == 'home':
             NET['home'] = get('home')
-        if UI['view'] == 'search' and not NET.get('search'):
+        if UI['view'] == 'stations' or UI['view'] == 'search' and not NET.get('search'):
             NET['radios'], NET['podcasts'] = get('radios'), get('podcasts')
         time.sleep(5)
 
@@ -1164,6 +1164,7 @@ def draw_stations(s):
             else:
                 s.text('  No stations in this group yet', 'dim')
         s.gap()
+    draw_followed(s)
 
 
 def mins(sec):
@@ -1239,6 +1240,23 @@ def radio_row(s, x):
                ('Added' if x.get('mine') else 'Add to your stations', None if x.get('mine') else ('liveadd', x['id']), False)])
 
 
+def draw_followed(s, empty=False):
+    """The internet radio stations and podcasts followed; with empty, also a line where there are none."""
+    if NET.get('radios') or empty:
+        s.head('Internet radio')
+        for x in NET.get('radios') or []:
+            radio_row(s, x)
+        if not NET.get('radios'):
+            s.text('  Radio stations you follow show here', 'dim')
+        s.gap()
+    if NET.get('podcasts') or empty:
+        s.head('Podcasts')
+        for x in NET.get('podcasts') or []:
+            s.item(x['title'], x['author'], ('show', x['id']))
+        if not NET.get('podcasts'):
+            s.text('  Podcasts you follow show here', 'dim')
+
+
 def draw_search(s):
     """The Search page: what was found, kind by kind, as on the web page."""
     r = NET.get('search')
@@ -1247,17 +1265,7 @@ def draw_search(s):
         s.gap()
         s.text('Press / and type a song, an album, an artist, a podcast or a radio station.', 'dim')
         s.gap()
-        s.head('Internet radio')
-        for x in NET.get('radios') or []:
-            radio_row(s, x)
-        if not NET.get('radios'):
-            s.text('  Radio stations you follow show here', 'dim')
-        s.gap()
-        s.head('Podcasts')
-        for x in NET.get('podcasts') or []:
-            s.item(x['title'], x['author'], ('show', x['id']))
-        if not NET.get('podcasts'):
-            s.text('  Podcasts you follow show here', 'dim')
+        draw_followed(s, True)
         return
     s.gap()
     if not r.get('done') and 'mine' not in r:
@@ -1314,7 +1322,7 @@ def draw_search(s):
 def draw_show(s):
     """One podcast with its episodes."""
     d = NET.get('show')
-    s.buttons([('Back', 'search', False)])
+    s.buttons([('Back', UI.get('back', 'search'), False)])
     if not d or d.get('error'):
         s.text((d or {}).get('error') or ('Opening\u2026' if 'show' not in NET else 'Web page server not reachable'), 'dim')
         return
@@ -1334,8 +1342,9 @@ def build(width, running, rows, status_auto):
     s = Screen(width)
     s.add()
     view = UI['view'] if UI['view'] in VIEWS else 'stations'
-    s.buttons([('Home', 'home', view == 'home'), ('Search', 'search', view in ('search', 'show')),
-               ('Stations', 'stations', view == 'stations'), ('Settings', 'tools', False)])
+    tab = UI.get('back', 'search') if view == 'show' else view
+    s.buttons([('Home', 'home', tab == 'home'), ('Search', 'search', tab == 'search'),
+               ('Stations', 'stations', tab == 'stations'), ('Settings', 'tools', False)])
     s.gap()
     paused = running and bool(q('pause'))
     if running:
@@ -1509,6 +1518,8 @@ def act(a):
             in_background(web, a[1])
         elif a[0] == 'show':
             NET.pop('show', None)
+            if UI['view'] != 'show':
+                UI['back'] = UI['view']
             UI['view'] = 'show'
             JUMP[0] = True
             threading.Thread(target=lambda: NET.__setitem__('show', get('podcast?id=' + urllib.parse.quote(a[1]))), daemon=True).start()
@@ -1574,6 +1585,8 @@ def act(a):
         JUMP[0] = True
         if a == 'home':
             load('home')
+        else:
+            load('radios', 'podcasts')
     elif a == 'radio':
         running = subprocess.run(['systemctl', '--user', 'is-active', '--quiet', 'homewave']).returncode == 0
         say(do_stop() if running else do_start())

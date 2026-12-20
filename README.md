@@ -105,8 +105,8 @@ button. Anyone at home can change the station from a phone or computer.
 - Live stations from all over the world, without an account. Pick **Radio** on the **Search** page and type a name or a
   genre, or pick a country or genre: the menu has the genres that country's stations give, such as MPB for Brazil. For
   many countries you can pick a state or province too. For a city, pick the country and type its name.
-- The play button plays a station straight away. **Follow** keeps it on the **Search** page, next to your podcasts, and
-  **Add** puts it in your stations. The × on a followed station stops following it.
+- The play button plays a station straight away. **Follow** keeps it on the **Search** page and at the bottom of
+  the **Stations** page, next to your podcasts, and **Add** puts it in your stations. The × on a followed station stops following it.
 - Stations are looked up in the free directory [Radio Browser](https://www.radio-browser.info), which gets the words you
   search for, but only when you press Enter, tap **Find** or pick a country or genre.
 - An added station is a station like any other: it has a group (**Internet Radio** to start with), and works in the
@@ -219,6 +219,7 @@ Lyrics from Plex's online service need Plex Pass; lyric files (`.lrc`) next to y
 ## Changelog
 - **2.3.3** (2026-12-20):
   - **Menu:** the page you opened the player from stays highlighted while the player is open.
+  - **Stations:** the internet radio stations and podcasts you follow show at the bottom of the page, also in the terminal.
 - **2.3.2** (2026-12-20):
   - **Terminal:** text pasted into the terminal screen by accident is ignored, so a command meant for the shell can't press
     its keys. The search box still takes pasted text.
