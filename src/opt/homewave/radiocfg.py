@@ -25,11 +25,11 @@ DEFAULTS = {
     'lan_nets': [],
     'schedule': [],
     'pinned': [],
-    # names of the three station groups in the web player (empty: Playlists, Decades, Stations)
+    # names of the station groups, in order (empty: Playlists, Decades, Stations); null: a group taken away
     'groups': ['', '', ''],
     # stations pinned to the top before 2.0.1; moved into st_groups (group 0) on load
     'pins': [],
-    # the group each station is shown in (0, 1 or 2), set with Group in the station editor; stations not
+    # the group each station is shown in (its place in groups), set with Group in the station editor; stations not
     # listed go by their kind: decades in group 1, the rest in group 2
     'st_groups': {},
     # the web page's colours: 'default' (colours-default.css) or 'user' (colours-user.css in ~/Homewave)
@@ -178,6 +178,29 @@ def st_opts_write(d):
     os.makedirs(CFG, exist_ok=True)
     json.dump(d, open(OPTS + '.tmp', 'w'), indent=1, ensure_ascii=False)
     os.replace(OPTS + '.tmp', OPTS)
+
+
+GROUPS = ('Playlists', 'Decades', 'Stations')  # the standard station groups; the last one cannot go
+GROUPS_MAX = 20
+
+
+def st_groups(c=None):
+    """The station groups there are, as [(id, name)]. An id is a place in the settings' list and never moves."""
+    g = list((c if c is not None else fresh()).get('groups') or [])
+    g += [''] * (len(GROUPS) - len(g))
+    g[2] = g[2] or ''
+    return [(i, str(n or (GROUPS[i] if i < 3 else 'Group'))) for i, n in enumerate(g[:GROUPS_MAX]) if n is not None]
+
+
+def st_group(k, c=None):
+    """The group a station is shown in: the one picked in the station editor, else decades in the second and
+    the rest in the third. Stations Homewave always keeps first stay in the first. The third takes over
+    from groups that were taken away."""
+    c = c if c is not None else fresh()
+    have = {i for i, _ in st_groups(c)}
+    g = (c.get('st_groups') or {}).get(k)
+    want = 0 if k in c.get('pinned', []) else g if g in have else 1 if re.fullmatch(r'\d{4}s|\d{4}(-\d{4})?', k) else 2
+    return want if want in have else 2
 
 
 SPOTS = CFG + '/spots.json'

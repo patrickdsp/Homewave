@@ -22,7 +22,9 @@ button. Anyone at home can change the station from a phone or computer.
 - Create, edit, duplicate and delete stations; your changes stay when stations are updated.
 - Filter by genre, style and mood, and by year and rating rules like Plex's smart playlists.
 - Plex playlists as stations, and any station as a Plex smart playlist.
-- Three station groups you can rename and fold away; move any station to any group.
+- Station groups: add your own (one for each person at home, say), click a name to rename or remove it, and move any
+  station to any group in the station editor. Each group folds away with its arrow; every phone or computer
+  remembers for itself which ones are folded. Removing a group keeps its stations.
 - Save anything that plays as a station: a mix, a Sonic Adventure, an album, an artist, a genre.
 - Tap Playlist to see what's coming up and jump to any song.
 

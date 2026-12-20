@@ -1457,8 +1457,7 @@ def state():
     d['link'] = dict(LINK)
     d['night'] = os.path.exists(CFG + '/night')
     d['dj'] = radiocfg.C.get('dj') or 'off'
-    g = (list(radiocfg.C.get('groups') or []) + ['', '', ''])[:3]
-    d['groups'] = [g[i] or GROUPS[i] for i in range(3)]
+    d['groups'] = [{'i': i, 'n': n} for i, n in radiocfg.st_groups()]
     try:
         d['qcnt'] = R['q']('playlist-count')  # read live, so the playlist view sees songs put in (Guest DJ)
     except Exception:
@@ -1904,9 +1903,10 @@ def group_set(k, g):
         g = int(g)
     except ValueError:
         return 'Unknown group'
-    if not 0 <= g < 3 or k not in R['names']():
-        return 'Unknown station'
     c = radiocfg.load()
+    groups = dict(radiocfg.st_groups(c))
+    if g not in groups or k not in R['names']():
+        return 'Unknown station or group'
     if k in c.get('pinned', []):
         return ''
     sg = dict(c.get('st_groups') or {})
@@ -1916,29 +1916,77 @@ def group_set(k, g):
     c['st_groups'] = sg
     radiocfg.save(c)
     radiocfg.fresh()
-    names = (list(c.get('groups') or []) + ['', '', ''])[:3]
-    return R['pretty'](k) + ' moved to ' + (names[g] or GROUPS[g])
-
-
-GROUPS = ('Playlists', 'Decades', 'Stations')
+    return R['pretty'](k) + ' moved to ' + groups[g]
 
 
 def group_name(i, name):
-    """Rename one of the three station groups; an empty name goes back to the standard one."""
+    """Rename a station group; an empty name gives a standard one its own name back."""
     try:
         i = int(i)
     except ValueError:
         return 'Unknown group'
-    if not 0 <= i < 3:
+    c = radiocfg.load()
+    have = dict(radiocfg.st_groups(c))
+    if i not in have:
         return 'Unknown group'
     name = ' '.join(name.split())[:30]
-    c = radiocfg.load()
-    g = (list(c.get('groups') or []) + ['', '', ''])[:3]
-    g[i] = '' if name == GROUPS[i] else name
+    std = radiocfg.GROUPS[i] if i < 3 else ''
+    if not name and not std:
+        return 'Give the group a name'
+    if any(n.lower() == (name or std).lower() for k, n in have.items() if k != i):
+        return 'There is already a group with that name'
+    g = list(c.get('groups') or [])
+    g += [''] * (3 - len(g))
+    g[i] = '' if name == std else name
     c['groups'] = g
     radiocfg.save(c)
     radiocfg.fresh()
-    return 'Group renamed to ' + (name or GROUPS[i])
+    return 'Group renamed to ' + (name or std)
+
+
+def group_add(name):
+    """A new station group, after the others. A standard one that was taken away comes back by its name."""
+    name = ' '.join(name.split())[:30]
+    if not name:
+        return 'Give the group a name'
+    c = radiocfg.load()
+    if name.lower() in (n.lower() for _, n in radiocfg.st_groups(c)):
+        return 'There is already a group with that name'
+    g = list(c.get('groups') or [])
+    g += [''] * (3 - len(g))
+    back = next((i for i in range(2) if g[i] is None and name.lower() == radiocfg.GROUPS[i].lower()), None)
+    free = next((i for i in range(3, len(g)) if g[i] is None), None)
+    if back is not None:
+        g[back] = ''
+    elif free is not None:
+        g[free] = name
+    elif len(g) < radiocfg.GROUPS_MAX:
+        g.append(name)
+    else:
+        return 'There are as many groups as there can be'
+    c['groups'] = g
+    radiocfg.save(c)
+    radiocfg.fresh()
+    return 'Added the group ' + name
+
+
+def group_del(i):
+    """Take a group away; its stations stay, in the Stations group. That one always stays."""
+    c = radiocfg.load()
+    have = dict(radiocfg.st_groups(c))
+    if not str(i).isdigit() or int(i) not in have:
+        return 'Unknown group'
+    i = int(i)
+    if i == 2:
+        return 'This group stays: stations without another group are shown in it'
+    g = list(c.get('groups') or [])
+    g += [''] * (3 - len(g))
+    g[i] = None
+    c['groups'] = g
+    c['st_groups'] = {k: v for k, v in (c.get('st_groups') or {}).items() if v != i}
+    radiocfg.save(c)
+    radiocfg.fresh()
+    return f'Removed the group {have[i]}. Its stations are in {have[2]}'
 
 
 def sched_rename(old, new):
@@ -4236,8 +4284,16 @@ body .gh .ghc{display:inline-flex;align-items:center;justify-content:center;widt
 .gh .ghc svg{width:18px;height:18px;fill:currentColor;transition:transform .15s}
 .gh.shut .ghc svg{transform:rotate(-90deg)}
 @media (hover:hover){body .gh .ghc:hover{background:var(--ctlh)!important;color:var(--hi)}}
-.stshut .st,.stshut .gh:not([data-g="0"]){display:none!important}
-.stshut .gh[data-g="0"]{margin-bottom:0}
+.gh.shut+.st{display:none!important}
+#stations .gh em{font-style:normal;font-weight:400;letter-spacing:0;color:var(--mut)}
+#stations .gh.shut{margin-bottom:0}
+.gh.shut.has>span{color:var(--acc)}
+.gh.edit>:not(.gin),.gadd.edit>:not(.gin){display:none!important}
+.gin{display:flex;flex-wrap:wrap;gap:6px;align-items:center;cursor:default;text-transform:none;letter-spacing:0;text-decoration:none!important}
+.gin input{font:inherit;height:32px;text-transform:none;color:var(--hi);background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:0 10px!important;width:13em}
+.gin .hs{height:32px;font-size:var(--f-s)!important}
+.gin [data-x=del]{color:var(--bad,#c8473c)!important}
+.gadd{margin-top:18px}
 .djw .dji{display:inline-flex;align-items:center;gap:6px}
 .djw .djt{font-weight:600;font-size:var(--f-m)}
 /* Similar albums | Similar songs: one pad, like Lyrics | Night */
@@ -4540,12 +4596,8 @@ body .ntabs>button{flex:1;height:40px!important}
 <section id="h-st" class="hid"><h2>Your stations</h2><div class="hst" id="hst"></div></section>
 <section id="h-go" class="hid"><h2>Continue listening</h2><div class="hgo" id="hgo"></div></section>
 <section id="h-re" class="hid"><h2>Recently played</h2><div class="hre" id="hre"></div></section></div>
-<div class="card grp1" data-page="stations"><h2 class="gh" data-g="0"><span title="Click to rename">Playlists</span><button type="button" class="ghc" aria-label="Show or hide the stations"><svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5z"/></svg></button></h2>
-<div class="st" id="stations"></div>
-<h2 class="gh" data-g="1"><span title="Click to rename">Decades</span></h2>
-<div class="st" id="decades"></div>
-<h2 class="gh" data-g="2"><span title="Click to rename">Stations</span></h2>
-<div class="st" id="genres"></div></div>
+<div class="card grp1" data-page="stations"><div id="stations"></div>
+<div class="gadd"><button type="button" id="gnew" class="hs">+ New group</button></div></div>
 <div id="lb"><img id="lbi" alt=""></div>
 <div id="sted" class="hid" role="dialog" aria-modal="true" aria-labelledby="stedh"><div class="stedc">
  <h2 id="stedh">Edit station</h2>
@@ -4564,7 +4616,7 @@ body .ntabs>button{flex:1;height:40px!important}
  <div id="stlw"><div class="stl">Libraries</div><div class="stseg stmulti" id="stlibs"></div></div>
  <div class="stl">Play</div><div class="stopt"><div class="stseg" id="stord"><button type="button" data-v="shuffle">Shuffle</button><button type="button" data-v="album">In order</button></div></div>
  <div class="stl">Resume</div><div class="stopt"><div class="stseg" id="stres"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></div></div>
- <div id="stpw"><div class="stl">Group</div><div class="stopt"><div class="stseg" id="stgrp"><button type="button" data-v="0">Playlists</button><button type="button" data-v="1">Decades</button><button type="button" data-v="2">Stations</button></div><span id="stpfx">Always in the first group</span></div></div>
+ <div id="stpw"><div class="stl">Group</div><div class="stopt"><div class="stseg stmulti" id="stgrp"></div><span id="stpfx">Always in the first group</span></div></div>
  <div id="stpx"><div class="stl">Plex</div><div class="stpr"><button type="button" id="stpl">Add to Plex playlists</button><span id="stpn"></span></div></div>
  <div id="stinfo"></div>
  <div class="sbtn"><button type="button" id="stdl" class="dang">Delete</button><span class="sp"></span><span class="btng"><button type="button" id="stdp">Duplicate</button><button type="button" id="stcn">Cancel</button><button type="button" id="stsv" class="pri">Save</button></span></div>
@@ -4766,12 +4818,11 @@ if(L.air){const a=L.air;x+='<div class="chip btc air" title="AirPlay speaker on 
  if(s.error)$('msg').textContent=s.error;
  bar(s);
  const js=JSON.stringify(s.stations);
- if(js!==lastSt){lastSt=js;const bx=[$('stations'),$('decades'),$('genres')];bx.forEach(x=>x.textContent='');
+ if(js!==lastSt&&!$('stations').querySelector('.gh input')){lastSt=js;$('stations').textContent='';const bx={};GN.forEach(g=>{const n=s.stations.filter(x=>x.g===g.i).length,c=s.stations.some(x=>x.g===g.i&&x.cur);
+   $('stations').insertAdjacentHTML('beforeend','<h2 class="gh'+(gShut(g.i)?' shut':'')+(c?' has':'')+'" data-g="'+g.i+'"><span title="Click to rename or remove">'+esc(g.n)+'</span><em>'+n+'</em><button type="button" class="ghc" aria-expanded="'+!gShut(g.i)+'" aria-label="Show or hide '+esc(g.n)+'"><svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5z"/></svg></button></h2><div class="st"></div>');bx[g.i]=$('stations').lastElementChild;});
   s.stations.forEach(x=>{const box=bx[x.g]||bx[2];const b=document.createElement('button');const xe=x.e||x.o;b.className='stb'+(x.cur?' cur':'')+(xe?' hased':'');
    b.innerHTML=(xe?'<span class="stm">':'')+'<i>'+x.n+'</i><span>'+(x.name==='Favourites'?'<svg viewBox="0 0 24 24" style="width:14px;height:14px;fill:var(--teal);margin-right:6px;vertical-align:-2px"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.6 4.5 7.1 4.5c2 0 3.6 1.1 4.9 2.9 1.3-1.8 2.9-2.9 4.9-2.9 3.5 0 5.7 3.5 4.4 6.8-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg>':'')+esc(x.name).replace(/\//g,'/<wbr>')+'</span>'+(xe?'</span><span class="ed" role="button" aria-label="Edit station" title="Edit station"><svg viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></span>':'');b.onclick=ev=>{if(ev.target.closest('.ed')){ev.stopPropagation();openEd(x.k);return;}act('station/'+x.n);};box.appendChild(b);});
-  const nb=document.createElement('button');nb.className='stb stnew';nb.innerHTML='<span>+ New '+esc(one(GN[2]))+'</span>';nb.onclick=()=>openEd(null);bx[2].appendChild(nb);
-  const nd=document.createElement('button');nd.className='stb stnew';nd.innerHTML='<span>+ New '+esc(one(GN[1]))+'</span>';nd.onclick=()=>openEd(null,'decade');bx[1].appendChild(nd);
-  const n0=document.createElement('button');n0.className='stb stnew';n0.innerHTML='<span>+ New '+esc(one(GN[0]))+'</span>';n0.onclick=()=>openEd(null,null,0);bx[0].appendChild(n0);}
+  GN.forEach(g=>{const b=document.createElement('button');b.type='button';b.className='stb stnew';b.innerHTML='<span>+ New '+(['Playlists','Decades'][g.i]===g.n?one(g.n):'station')+'</span>';b.onclick=()=>openEd(null,g.i===1?'decade':null,g.i);bx[g.i].appendChild(b);});}
 }
 async function refresh(){try{const r=await fetch('/api/state');show(await r.json());}catch(e){}}
 let msgT=null;
@@ -4837,20 +4888,25 @@ $('djs').addEventListener('change',e=>act('dj/'+e.target.value));
 const lookDraw=()=>[...$('look').children].forEach(b=>b.classList.toggle('on',b.dataset.v===hwLookGet()));lookDraw();
 $('look').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;hwLook(b.dataset.v);lookDraw();if(typeof drawWave==='function')drawWave(wvF);});
 
-/* the arrow beside the first group's name folds all the stations away; kept per device */
-(function(){const card=$('stations').closest('.card'),h0=card.querySelector('.gh');let shut=false;try{shut=localStorage.getItem('hw-shut2')==='1';}catch(e){}
- const set=on=>{card.classList.toggle('stshut',on);h0.classList.toggle('shut',on);};set(shut);
- h0.querySelector('.ghc').addEventListener('click',()=>{shut=!shut;set(shut);try{localStorage.setItem('hw-shut2',shut?'1':'0');}catch(e){}});})();
-/* group headings: click one to rename it in place, like a speaker */
-let GN=['Playlists','Decades','Stations'];
+/* station groups: the arrow folds one away, which each device remembers for itself; a click on the name renames it */
+let GN=[{i:0,n:'Playlists'},{i:1,n:'Decades'},{i:2,n:'Stations'}],GSH=null;
+function gShut(i){if(!GSH){try{GSH=JSON.parse(localStorage.getItem('hw-gshut'));if(!GSH&&localStorage.getItem('hw-shut2')==='1')GSH=[0,1,2];}catch(e){}if(!Array.isArray(GSH))GSH=[];}return GSH.includes(i);}
+function gFold(i,on){gShut(i);GSH=GSH.filter(x=>x!==i);if(on)GSH.push(i);try{localStorage.setItem('hw-gshut',JSON.stringify(GSH));}catch(e){}}
 /* one of a group, for its + New button: Decades gives decade */
 const one=n=>{n=String(n||'').toLowerCase();return /[^s]s$/.test(n)?n.slice(0,-1):n;};
-function groupNames(g){if(!g)return;if(JSON.stringify(g)!==JSON.stringify(GN)){GN=g;lastSt='';}document.querySelectorAll('.gh').forEach(h=>{const sp=h.querySelector('span');if(sp&&!h.querySelector('input'))sp.textContent=g[+h.dataset.g];});}
-document.querySelectorAll('.gh span').forEach(sp=>sp.addEventListener('click',()=>{const h=sp.closest('.gh');if(h.querySelector('input'))return;
- const inp=document.createElement('input');inp.type='text';inp.maxLength=30;inp.value=sp.textContent;inp.setAttribute('aria-label','Group name');sp.style.display='none';h.appendChild(inp);inp.focus();inp.select();
- let done=false;const fin=async save=>{if(done)return;done=true;const v=inp.value.trim();inp.remove();sp.style.display='';
-  if(save&&v!==sp.textContent){sp.textContent=v||'…';await act('groupname?i='+h.dataset.g+'&n='+encodeURIComponent(v));}};
- inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();fin(true);}else if(e.key==='Escape')fin(false);});inp.addEventListener('blur',()=>fin(true));}));
+function groupNames(g){if(!g||JSON.stringify(g)===JSON.stringify(GN))return;GN=g;lastSt='';if(ED)drawGrp();}
+/* the name of a group, typed in place: at its heading, or below them for a new one */
+function gName(box,val,save,del){const w=document.createElement('span');w.className='gin';w.innerHTML='<input type="text" maxlength="30" aria-label="Group name" placeholder="Group name"><button type="button" class="hs" data-x="ok">'+(val?'Save':'Add')+'</button>'+(del?'<button type="button" class="hs" data-x="del">Remove group</button>':'');
+ box.appendChild(w);box.classList.add('edit');const inp=w.querySelector('input');inp.value=val;inp.focus();inp.select();let done=false;
+ const fin=async a=>{if(done)return;done=true;const v=inp.value.trim();w.remove();box.classList.remove('edit');lastSt='';if(a==='del')await del();else if(a==='ok'&&v!==val&&(v||val))await save(v);else refresh();};
+ w.addEventListener('pointerdown',e=>{if(e.target.closest('button'))e.preventDefault();});
+ w.addEventListener('click',e=>{e.stopPropagation();const b=e.target.closest('button');if(!b)return;if(b.dataset.x==='del'&&!b.dataset.sure){b.dataset.sure='1';const z=GN.find(x=>x.i===2);b.textContent='Remove? Its stations go to '+z.n;return;}fin(b.dataset.x);});
+ inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();fin('ok');}else if(e.key==='Escape')fin('');});
+ inp.addEventListener('blur',()=>fin(val?'ok':''));}
+$('stations').addEventListener('click',e=>{const h=e.target.closest('.gh');if(!h||h.classList.contains('edit'))return;const i=+h.dataset.g;
+ if(e.target.closest('.ghc')){const on=!gShut(i);gFold(i,on);h.classList.toggle('shut',on);h.querySelector('.ghc').setAttribute('aria-expanded',!on);return;}
+ const sp=e.target.closest('.gh>span');if(sp)gName(h,sp.textContent,v=>act('groupname?i='+i+'&n='+encodeURIComponent(v)),i===2?null:()=>act('groupdel?i='+i));});
+$('gnew').onclick=e=>{const box=e.target.parentNode;if(!box.classList.contains('edit'))gName(box,'',v=>act('groupadd?n='+encodeURIComponent(v)));};
 let MIX=[];
 const mixHas=(t,k)=>MIX.some(m=>m.t===t&&m.k===k);
 function mixBtn(t,k,name){return '<span class="mx'+(mixHas(t,k)?' on':'')+'" role="button" title="'+(mixHas(t,k)?'In the mix: click to take it out':'Add to the mix')+'" aria-label="Add '+esc(name)+' to the mix">'+(mixHas(t,k)?'\u2713 Mix':'+ Mix')+'</span>';}
@@ -4917,7 +4973,7 @@ function lib(id,url,qid,play,start,post){const L={data:[],open:new Set(),seeded:
    d.appendChild(w);box.appendChild(d);});
   if(post)post(box,q.trim());};
  $(qid).addEventListener('input',L.draw);L.load();setInterval(L.load,30000);}
-document.addEventListener('click',e=>{const b=e.target.closest('#stations button,.bk button');if(!b)return;document.querySelectorAll('details').forEach(d=>{if(!d.contains(b))d.open=false;});});
+document.addEventListener('click',e=>{const b=e.target.closest('#stations .stb,.bk button');if(!b)return;document.querySelectorAll('details').forEach(d=>{if(!d.contains(b))d.open=false;});});
 function reveal(){const m=RV[(window.S||{}).kind];if(!m)return false;go('library');
  const d=$(m[0]);d.open=true;const names=[S.aa,S.artist].filter(Boolean).map(x=>x.toLowerCase());
  const g=[...$(m[1]).querySelectorAll('details.bkg')].find(x=>names.includes(x.querySelector('summary').firstChild.textContent.toLowerCase()));
@@ -5036,7 +5092,7 @@ $('stlibs').addEventListener('click',e=>{const b=e.target.closest('button');if(!
  if(id==='all')o.libs='all';else{let l=o.libs==='all'?[]:o.libs.slice();l=l.includes(id)?l.filter(x=>x!==id):l.concat(id);o.libs=l.length?l:'all';}drawOpts();});
 $('stord').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!ED)return;ED.opts.order=b.dataset.v;drawOpts();});
 /* Group: which of the three station groups the station is shown in, named as the groups are */
-function drawGrp(){[...$('stgrp').children].forEach((b,i)=>{b.textContent=GN[i];b.classList.toggle('on',+b.dataset.v===ED.grp);});}
+function drawGrp(){$('stgrp').innerHTML=GN.map(g=>'<button type="button" data-v="'+g.i+'" class="'+(g.i===ED.grp?'on':'')+'">'+esc(g.n)+'</button>').join('');}
 $('stgrp').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||!ED)return;ED.grp=+b.dataset.v;drawGrp();if(ED.old)await act('groupset?n='+encodeURIComponent(ED.old)+'&g='+ED.grp);lastSt='';});
 $('stres').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!ED)return;ED.opts.resume=b.dataset.v==='1';drawOpts();});
 $('stmode').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;EDM=b.dataset.m;[...$('stmode').children].forEach(x=>x.classList.toggle('on',x===b));});
@@ -5878,6 +5934,10 @@ class H(BaseHTTPRequestHandler):
             elif a.startswith('groupname?'):
                 qs = urllib.parse.parse_qs(a.split('?', 1)[1])
                 msg = group_name(qs.get('i', [''])[0], qs.get('n', [''])[0])
+            elif a.startswith('groupadd?'):
+                msg = group_add(urllib.parse.parse_qs(a.split('?', 1)[1]).get('n', [''])[0])
+            elif a.startswith('groupdel?'):
+                msg = group_del(urllib.parse.parse_qs(a.split('?', 1)[1]).get('i', [''])[0])
             elif a.startswith('listsave?'):
                 qs = urllib.parse.parse_qs(a.split('?', 1)[1])
                 msg = list_save(qs.get('n', [''])[0])

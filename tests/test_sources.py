@@ -137,7 +137,10 @@ assert sources.load() == {}''')
 
 @unittest.skipUnless(os.path.exists(MPV) and shutil.which('ffmpeg'), 'needs mpv and ffmpeg')
 class Playing(Base):
-    def test_mixed_list(self):
+    def test_talk_is_not_crossfaded(self):
+        self.test_mixed_list(solo=True)
+
+    def test_mixed_list(self, solo=False):
         """Plex, outside, missing, outside, Plex: in order, crossfading, the missing one skipped, nothing secret shown."""
         self.connect()
         d = self.box.dir
@@ -153,7 +156,7 @@ class Playing(Base):
 import sys; sys.path.insert(0, {self.box.app!r})
 import deck
 deck.run({sock!r}, ['--no-video', '--really-quiet', '--script={self.box.app}/homewave.lua'], {d + '/list.m3u'!r}, {files!r}, 0,
-         lambda p: 0.0, lambda: 1.0, log=lambda m: print(m, flush=True))'''], env=self.box.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+         lambda p: 0.0, lambda: 1.0, log=lambda m: print(m, flush=True), solo=lambda p: {solo} and p.startswith('homewave:'))'''], env=self.box.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         seen, shown, end = [], '', time.time() + 40
         try:
             while time.time() < end and not (len(seen) > 3 and seen[-1] == files[4]):
@@ -178,7 +181,7 @@ deck.run({sock!r}, ['--no-video', '--really-quiet', '--script={self.box.app}/hom
             p.terminate()
             out = p.communicate(timeout=20)[0]
         self.assertEqual(seen, [files[0], files[1], files[3], files[4]], out)
-        self.assertIn('crossfade: one.flac -> 1 over', out)
+        self.assertIn('crossfade: one.flac -> 1 over', out) if not solo else self.assertNotIn('crossfade', out)
         for secret in ('key-of', 'ticket', self.service.url):
             self.assertNotIn(secret, shown + out)
         self.assertIn('could not open homewave://demo/Other/9', out)

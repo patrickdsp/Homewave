@@ -24,18 +24,10 @@ def pretty(s):
     return s.lstrip('_').title().replace('Mpb', 'MPB').replace('Idm', 'IDM').replace('0S', '0s').replace('Dj ', 'DJ ')
 
 def names():
-    return sorted((k for k in json.load(open(CFG + '/stations.json')) if not k.startswith('_')), key=lambda k: (group(k), k))
+    return sorted((k for k in json.load(open(CFG + '/stations.json')) if not k.startswith('_')), key=lambda k, c=radiocfg.fresh(): (radiocfg.st_group(k, c), k))
 
 def group(k):
-    """The station group a station is shown in: the one picked in the station editor, else decades in the
-    second group and the rest in the third. Stations Homewave always keeps first stay in the first."""
-    c = radiocfg.fresh()
-    if k in c.get('pinned', []):
-        return 0
-    g = (c.get('st_groups') or {}).get(k)
-    if g in (0, 1, 2):
-        return g
-    return 1 if re.fullmatch(r'\d{4}s|\d{4}(-\d{4})?', k) else 2
+    return radiocfg.st_group(k)
 
 def current():
     try:
@@ -975,8 +967,7 @@ def build(width, running, rows, status_auto):
                 s.add()
     else:
         ns, cur = names(), current()
-        gn = (radiocfg.fresh().get('groups') or ['', '', '']) + ['', '', '']
-        for g, head in ((0, gn[0] or 'Playlists'), (1, gn[1] or 'Decades'), (2, gn[2] or 'Stations')):
+        for g, head in radiocfg.st_groups():
             cells = [(i + 1, pretty(k), ('station', k), k == cur) for i, k in enumerate(ns) if group(k) == g]
             if cells:
                 s.add([('  ' + head, 'head')])
