@@ -44,7 +44,7 @@ button. Anyone at home can change the station from a phone or computer.
 - **Home:** Guest DJ, similar music, Queue, Lyrics, Details and Night for what plays; search; the stations you used
   last; go on where you left off (stations with Resume on; the × takes one off the list and keeps its place); and the
   songs played last. **Search**, **Stations** and **Settings** have pages of their own.
-- The bar under the menu shows what plays, on every page. Tap it for **Now Playing** (tap its
+- The bar under the menu shows what plays, on every page. Click or drag its blue line to move through the song. Tap it for **Now Playing** (tap its
   top to close it): the waveform, volume, speakers, repeat, Guest DJ, similar music, queue, lyrics and night mode. Year, genre, label and your rating are by
   the title; **Details** has the styles, moods, critic rating and file. A song without a cover shows its own sound
   as a moving wave, flat when paused.
@@ -173,7 +173,7 @@ Lyrics from Plex's online service need Plex Pass; lyric files (`.lrc`) next to y
 - **2.1.0** (2026-12-20):
   - **Pages:** Home, Search, Stations, Settings and Now Playing are separate pages, with a bar at the top that shows
     what plays. Home has the player's controls, the stations you used last, where you left off and the songs
-    played last.
+    played last. The bar's blue line can be dragged to move through the song.
   - **Podcasts:** find, follow and play them, with every episode's place kept. Stations and queues can mix podcasts
     with your music.
   - **One search box** for artists, albums, songs and podcasts at once.
