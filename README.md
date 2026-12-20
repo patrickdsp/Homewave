@@ -219,14 +219,25 @@ The AES67 stream itself only goes out (multicast, UDP 5004), so it needs no open
 Bluetooth needs no network ports. PipeWire uses ports 6001 and 6002 first, and moves up one port only if one is
 already in use.
 
-If UFW is enabled, setup offers to open them for your local network; `homewave-setup ports` does it again at any
-time, and **System details > Maintenance > Check ports** shows which are open. By hand, with `<local-network>` replaced by your own
-network:
+If UFW is enabled, setup shows the networks this server is on and asks which ones to let in. Press Enter for your
+local network, or type others, such as a VLAN with speakers or a VPN, separated by commas. It then adds only the
+rules that are missing and says which; your other rules are never changed or removed. `homewave-setup ports` does
+it again at any time, and **System details > Maintenance > Check ports** shows which ports those networks can
+reach. By hand, with `<local-network>` replaced by your own network:
 
 ```bash
 sudo ufw allow from <local-network> to any port 7682 proto tcp
-sudo ufw allow from <local-network> to any port 5353,6001:6002,319,320,9875,6011,6012 proto udp
+sudo ufw allow from <local-network> to any port 5353,6001:6002,319:320,9875,6011:6012 proto udp
 ```
+
+Homewave uses IPv4 only, so it needs no IPv6 rules.
+
+The web player has no login: anyone on the networks you let in can use it, so do not open it to the internet. Other
+websites open in a browser on your network cannot control it.
+
+**Other names:** over plain `http`, the player answers to addresses and to names on a home network (`plex`,
+`plex.local`, `plex.lan`). If you reach it by a name of your own, for example through a reverse proxy, add that name
+to `web` in `~/Homewave/config.json`: `"names": ["radio.example.com"]`. Over `https` any name works.
 
 ### AirPlay 2 speakers
 The packages for Ubuntu 26.04 and Debian 13 include AirPlay 2 support, ready to use. It is built on

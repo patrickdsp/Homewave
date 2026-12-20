@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-import ast, json, os, random, re, shutil, socket, ssl, subprocess, threading, time
+import ast, ipaddress, json, os, random, re, shutil, socket, ssl, subprocess, threading, time
 import urllib.error, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HOME = os.path.expanduser('~')
 import sys
 sys.path.insert(0, '/opt/homewave')
-import radiocfg
+import netports, radiocfg
 PLEX = radiocfg.plex()
 HEAD = open('/opt/homewave/radio').read().split('\nif len(sys.argv) > 1:')[0]
 tree = ast.parse(HEAD)
@@ -4799,14 +4799,14 @@ $('tlp').querySelector('.tlg').addEventListener('click',async e=>{const b=e.targ
 $('tpc').addEventListener('click',async()=>{$('porto').classList.remove('hid');$('porth').textContent='Checking...';let d;
  try{d=await (await fetch('/api/ports')).json();}catch(e){$('porth').textContent='Could not check';return;}
  const R=d.rows||[],shut=R.filter(r=>!r.open);
- $('porth').textContent=d.firewall==='ufw'?(shut.length?'Blocked: '+shut.map(r=>r.port+'/'+r.proto).join(', ')+'. Run homewave-setup ports on the server to open them':'Nothing blocked: every port Homewave uses is open'):d.firewall==='off'?'Firewall (ufw) is off: nothing blocked here':'No ufw firewall on this server';
- $('portl').innerHTML=R.map(r=>'<div class="pr"><span class="dot'+(r.open?' on':' bad')+'"></span><span class="mac">'+esc(r.port)+'/'+r.proto+'</span><span>'+esc(r.what)+'</span></div>').join('')+'<div class="pr pn">Firewalls elsewhere (your router, another network) are not checked.</div>';});
+ $('porth').textContent=d.firewall==='ufw'?(shut.length?'Blocked: '+shut.map(r=>r.port+'/'+r.proto).join(', ')+' from '+[...new Set(shut.flatMap(r=>r.blocked||[]))].join(', ')+'. Run homewave-setup ports on the server to open them':(d.nets||[]).length?'Nothing blocked: every port Homewave uses is open to '+d.nets.join(', '):'Could not tell which network is yours. Run homewave-setup ports on the server'):d.firewall==='unknown'?'Could not read the firewall':d.firewall==='off'?'Firewall (ufw) is off: nothing blocked here':'No ufw firewall on this server';
+ $('portl').innerHTML=R.map(r=>'<div class="pr"><span class="dot'+(r.open?' on':' bad')+'"></span><span class="mac">'+esc(r.port)+'/'+r.proto+'</span><span>'+esc(r.what)+(r.anyone?' \u00b7 open to every network, not only yours':'')+'</span></div>').join('')+'<div class="pr pn">Firewalls elsewhere (your router, another network) are not checked.</div>';});
 $('portt').addEventListener('click',()=>{$('portt').classList.toggle('open',!$('portl').classList.toggle('hid'));});
 const BTN={};  // names typed for speakers not added yet, kept while the list redraws
 const btRow=(x,kind,parent)=>'<div class="btr'+(parent?' sub':'')+'"'+(kind==='sp'?' data-k="'+esc(x.mac)+'"'+(x.group?' data-grp="1"':'')+(x.kind==='airplay'&&x.v2&&!x.group?' data-a2="1"':'')+(parent?' data-in="'+esc(parent)+'"':''):'')+'>'+(kind==='sp'?'<span class="hdl" title="Drag to move'+(x.group?'':', or onto a group')+'" aria-label="Move '+esc(x.name)+'">\u283F</span>':'')+(kind==='sp'?'<span class="dot'+(x.connected?' on':'')+'" title="'+(x.connected?'Connected':x.paired?'Paired, not connected':'Not paired')+'"></span>':'')+
  '<span class="kic"><svg viewBox="0 0 24 24"><path d="'+(x.kind==='aes67'?ICE:x.kind==='line'?ICL:x.kind==='airplay'||String(x.mac).startsWith('airplay:')?ICW:ICB)+'"/></svg></span>'+
  (kind==='sp'?'<span class="nm" role="button" tabindex="0" data-r="'+esc(x.mac)+'" data-n="'+esc(x.name)+'" title="Tap to rename">'+esc(x.name)+'</span>':'<input type="text" maxlength="24" value="'+esc(BTN[x.mac]??x.name)+'" data-m="'+esc(x.mac)+'" aria-label="Short name">')+
- (x.group?'<span class="mac air grp" title="AirPlay 2 speakers played in sync">Group \u00b7 '+((x.members||[]).length?esc(x.members.join(', ')):'no speakers')+'</span>':x.kind==='line'?'<span class="mac air" title="'+esc(x.desc||'')+'">Line out on the server</span>'+(kind==='sp'&&x.connected?'<select class="lrate" data-k="'+esc(x.mac)+'" aria-label="Sample rate">'+[0].concat(x.rates||[]).map(r=>'<option value="'+r+'"'+(r===(x.rate||0)?' selected':'')+'>'+(r?(r/1000)+' kHz':'Auto')+'</option>').join('')+(x.rate&&!(x.rates||[]).includes(x.rate)?'<option value="'+x.rate+'" selected>'+(x.rate/1000)+' kHz</option>':'')+'</select>':''):x.kind==='aes67'?'<span class="mac air" title="One 2-channel AES67 stream on the network">AES67 \u00b7 '+(x.rate/1000)+' kHz'+(x.connected?'':' \u00b7 not running')+'</span>':x.kind==='airplay'||String(x.mac).startsWith('airplay:')?'<span class="mac air" title="'+(x.v2?'AirPlay 2':'AirPlay')+' speaker on the network'+(x.ip?' at '+esc(x.ip):x.v2?'':', not found right now')+'"><svg viewBox="0 0 24 24"><path d="'+ICW+'"/></svg>'+(x.v2?'AirPlay 2'+(x.ip?' \u00b7 '+esc(x.ip):''):x.ip?esc(x.ip):'not found')+'</span>'+(x.why?'<span class="why">'+esc(x.why)+'</span>':'')+(kind==='sp'&&x.v2?'<span class="apair'+(x.pair?'':' hid')+'"><input type="password" autocomplete="off" placeholder="AirPlay password or PIN" aria-label="AirPlay password or PIN for '+esc(x.name)+'"><button type="button" class="eye" data-eye="1" aria-label="Show the password" title="Show the password">Show</button><button type="button" data-pair="'+esc(x.mac)+'">Pair</button></span>':''):'<span class="mac bt" title="Bluetooth speaker"><svg viewBox="0 0 24 24"><path d="'+ICB+'"/></svg>'+esc(x.mac)+'</span>')+(kind==='sp'?(x.kind==='bt'&&!x.paired?'<button type="button" data-bp="'+esc(x.mac)+'" data-n="'+esc(x.name)+'" title="Not paired with the server. Put the speaker in pairing mode, then press Pair">Pair</button>':'')+(x.v2&&!x.pair?'<button type="button" data-pw="'+esc(x.mac)+'" title="See or change the AirPlay password or PIN">Password</button>':'')+(x.connected&&x.kind!=='line'?'<button type="button" class="schx disc" data-d="'+esc(x.mac)+'" title="Disconnect" aria-label="Disconnect '+esc(x.name)+'"><svg viewBox="0 0 24 24"><path d="M8 7H6a5 5 0 0 0 0 10h2v-2H6a3 3 0 0 1 0-6h2V7zm8 0h-2v2h2a3 3 0 0 1 0 6h-2v2h2a5 5 0 0 0 0-10zM4.4 3 3 4.4 19.6 21l1.4-1.4z"/></svg></button>':'')+'<button type="button" class="schx" data-x="'+esc(x.mac)+'" title="Remove and forget" aria-label="Remove and forget '+esc(x.name)+'">&times;</button>':'<button type="button" data-add="'+esc(x.mac)+'">'+(kind==='new'?'Pair and add':'Add')+'</button>'+(kind==='new'?'<button type="button" class="schx" data-h="'+esc(x.mac)+'" title="Hide until the next scan" aria-label="Hide">&times;</button>':''))+'</div>';
+ (x.group?'<span class="mac air grp" title="AirPlay 2 speakers played in sync">Group \u00b7 '+((x.members||[]).length?esc(x.members.join(', ')):'no speakers')+'</span>':x.kind==='line'?'<span class="mac air" title="'+esc(x.desc||'')+'">Line out on the server</span>'+(kind==='sp'&&x.connected?'<select class="lrate" data-k="'+esc(x.mac)+'" aria-label="Sample rate">'+[0].concat(x.rates||[]).map(r=>'<option value="'+r+'"'+(r===(x.rate||0)?' selected':'')+'>'+(r?(r/1000)+' kHz':'Auto')+'</option>').join('')+(x.rate&&!(x.rates||[]).includes(x.rate)?'<option value="'+x.rate+'" selected>'+(x.rate/1000)+' kHz</option>':'')+'</select>':''):x.kind==='aes67'?'<span class="mac air" title="One 2-channel AES67 stream on the network">AES67 \u00b7 '+(x.rate/1000)+' kHz'+(x.connected?'':' \u00b7 not running')+'</span>':x.kind==='airplay'||String(x.mac).startsWith('airplay:')?'<span class="mac air" title="'+(x.v2?'AirPlay 2':'AirPlay')+' speaker on the network'+(x.ip?' at '+esc(x.ip):x.v2?'':', not found right now')+'"><svg viewBox="0 0 24 24"><path d="'+ICW+'"/></svg>'+(x.v2?'AirPlay 2'+(x.ip?' \u00b7 '+esc(x.ip):''):x.ip?esc(x.ip):'not found')+'</span>'+(x.why?'<span class="why">'+esc(x.why)+'</span>':'')+(kind==='sp'&&x.v2?'<span class="apair'+(x.pair?'':' hid')+'"><input type="password" autocomplete="off" placeholder="AirPlay password or PIN" aria-label="AirPlay password or PIN for '+esc(x.name)+'"><button type="button" class="eye" data-eye="1" aria-label="Show the password" title="Show the password">Show</button><button type="button" data-pair="'+esc(x.mac)+'">Pair</button></span>':''):'<span class="mac bt" title="Bluetooth speaker"><svg viewBox="0 0 24 24"><path d="'+ICB+'"/></svg>'+esc(x.mac)+'</span>')+(kind==='sp'?(x.kind==='bt'&&!x.paired?'<button type="button" data-bp="'+esc(x.mac)+'" data-n="'+esc(x.name)+'" title="Not paired with the server. Put the speaker in pairing mode, then press Pair">Pair</button>':'')+(x.v2&&!x.pair?'<button type="button" data-pw="'+esc(x.mac)+'" title="Change the AirPlay password or PIN">Password</button>':'')+(x.connected&&x.kind!=='line'?'<button type="button" class="schx disc" data-d="'+esc(x.mac)+'" title="Disconnect" aria-label="Disconnect '+esc(x.name)+'"><svg viewBox="0 0 24 24"><path d="M8 7H6a5 5 0 0 0 0 10h2v-2H6a3 3 0 0 1 0-6h2V7zm8 0h-2v2h2a3 3 0 0 1 0 6h-2v2h2a5 5 0 0 0 0-10zM4.4 3 3 4.4 19.6 21l1.4-1.4z"/></svg></button>':'')+'<button type="button" class="schx" data-x="'+esc(x.mac)+'" title="Remove and forget" aria-label="Remove and forget '+esc(x.name)+'">&times;</button>':'<button type="button" data-add="'+esc(x.mac)+'">'+(kind==='new'?'Pair and add':'Add')+'</button>'+(kind==='new'?'<button type="button" class="schx" data-h="'+esc(x.mac)+'" title="Hide until the next scan" aria-label="Hide">&times;</button>':''))+'</div>';
 async function loadBt(foundOnly,force){let d;try{d=await (await fetch('/api/bt')).json();}catch(e){return;}window.BTD=d;
  // never redraw over something being typed: a new name, a rename in progress, a password
  const typing=id=>{const a=document.activeElement;return !!(a&&a.tagName==='INPUT'&&$(id).contains(a));},renaming=()=>!!$('btl').querySelector('.btr > input');
@@ -5096,7 +5096,61 @@ def app_version():
 VERSION = app_version()
 PAGE = PAGE.replace('@@VERSION@@', 'Homewave' + (' v' + VERSION if VERSION else '') + ' by Patrick DSP')
 
+def port_nets():
+    """The networks Check ports looks from: those given to homewave-setup, or the local network as found."""
+    return radiocfg.fresh().get('lan_nets') or list(dict.fromkeys(n['net'] for n in netports.networks() if n['main']))
+
+
+LOCAL_NAMES = ('.local', '.lan', '.home', '.internal', '.localdomain', '.home.arpa', '.fritz.box', '.ts.net')
+
+
+def own_name(name):
+    """Whether a page opened under this name can be Homewave's own: an address, a name that only exists on a
+    home network, or one set in config.json (web, names)."""
+    try:
+        ipaddress.ip_address(name.strip('[]').split('%')[0])
+        return True
+    except ValueError:
+        pass
+    name = name.rstrip('.')
+    if '.' not in name or name.endswith(LOCAL_NAMES) or name == socket.gethostname().lower():
+        return True
+    try:
+        search = [d for l in open('/etc/resolv.conf') if l.startswith(('search ', 'domain ')) for d in l.lower().split()[1:]]
+    except OSError:
+        search = []
+    if any(len(d) > 1 and name.endswith('.' + d.strip('.')) for d in search):
+        return True
+    return name in [str(x).lower() for x in radiocfg.fresh()['web'].get('names') or []]
+
+
+def refused(method, headers, tls):
+    """Why a request is not answered, or ''. The player has no login, so other websites open in a browser on this
+    network must not reach it. Programs (Home Assistant, the homewave command) send no Origin and are let in."""
+    host = (headers.get('Host') or '').strip().lower()
+    # a website that points its own name at this server; over https its name does not fit the certificate
+    if not tls and host and not own_name(re.sub(r':\d+$', '', host)):
+        return 'Homewave does not know this address. Open it with https, or add the name to its settings (see Other names in the guide)'
+    if method in ('GET', 'HEAD'):
+        return ''
+    site, origin = headers.get('Sec-Fetch-Site'), headers.get('Origin')
+    if site:
+        own = site.lower() in ('same-origin', 'none')
+    else:  # plain http, or an older browser
+        own = not origin or re.sub(r'^https?://', '', origin.strip().lower()) == host
+    return '' if own else 'Refused: sent by another website'
+
+
 class H(BaseHTTPRequestHandler):
+    def parse_request(self):
+        if not super().parse_request():
+            return False
+        why = refused(self.command, self.headers, isinstance(self.connection, ssl.SSLSocket))
+        if why:
+            self.close_connection = True
+            self.send_error(403, why)
+        return not why
+
     def log_message(self, *a):
         pass
 
@@ -5209,7 +5263,7 @@ class H(BaseHTTPRequestHandler):
                 d = {'pos': None, 'count': 0, 'items': []}
             self.out(json.dumps(d), 'application/json')
         elif self.path == '/api/ports':
-            rc, out = radiocfg.aes67_helper('ports', str(radiocfg.C['web']['port']), timeout=20)
+            rc, out = radiocfg.aes67_helper('ports', str(radiocfg.C['web']['port']), *port_nets(), timeout=20)
             try:
                 d = json.loads(out)
             except ValueError:

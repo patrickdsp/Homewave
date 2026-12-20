@@ -18,8 +18,11 @@ DEFAULTS = {
     #               "role": "grouped" or "separate", "paths": ["/media/Music/"]}
     # grouped: mixed into the stations and search; separate: its own tab, album by album, resuming
     'libraries': [],
+    # names: other names the web player is reached by over plain http, e.g. behind a reverse proxy
     'web': {'host': '0.0.0.0', 'port': 7682},
     'iface': '',
+    # the networks homewave-setup opened the firewall to; empty: the local network, as found
+    'lan_nets': [],
     'schedule': [],
     'pinned': [],
     # names of the three station groups in the web player (empty: Playlists, Decades, Stations)

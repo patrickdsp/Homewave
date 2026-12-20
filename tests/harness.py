@@ -92,7 +92,8 @@ class Sandbox:
                     continue
                 if s.startswith('#!'):
                     os.chmod(p, 0o755)  # as the package does
-                open(p, 'w', encoding='utf-8').write(s.replace('/opt/homewave', self.app).replace('/tmp/radio', self.dir + '/radio'))
+                open(p, 'w', encoding='utf-8').write(s.replace('/opt/homewave', self.app).replace('/tmp/radio', self.dir + '/radio')
+                                                       .replace('/etc/ufw/', self.dir + '/etc-ufw/'))
         os.makedirs(self.cfg)
         os.makedirs(self.dir + '/bin')
         for s in STUBS:
@@ -112,6 +113,12 @@ class Sandbox:
 
     def read(self, name):
         return json.load(open(f'{self.cfg}/{name}'))
+
+    def stub(self, name, text):
+        """Put a stand-in program of the test's own first on the PATH."""
+        with open(f'{self.dir}/bin/{name}', 'w') as f:
+            f.write(text)
+        os.chmod(f'{self.dir}/bin/{name}', 0o755)
 
     def python(self, code):
         """Run a piece of Python with the copy's radiocfg at hand."""

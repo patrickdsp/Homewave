@@ -3,18 +3,15 @@
   mode aes67 IFACE   ptp4l on IFACE takes the PTP ports; AirPlay 2's clock (homewave-airptpd) stops
   mode airplay       ptp4l stops; AirPlay 2's clock starts again
   status             the PTP clock as ptp4l sees it, as JSON
-  ports              whether the firewall lets AES67 in, as JSON (the installer's note)"""
+  ports              whether the firewall lets AES67 in, as JSON (the installer's note)
+  ports WEB NET...   whether these networks reach every port Homewave uses (Check ports)"""
 import json, os, re, subprocess, sys
+sys.dont_write_bytecode = True  # run as root: leave no files of root's in the program's folder
+import netports
 
 ENV = '/etc/homewave/ptp.env'
 PTP, AIRPTP = 'homewave-ptp.service', 'homewave-airptpd.service'
-PORTS = ('319/udp', '320/udp', '9875/udp')   # incoming: PTP event, PTP general, SAP (the stream itself only goes out)
-# every incoming port Homewave uses, for Check ports in Maintenance (the web player's port is added from the call)
-ALL_PORTS = [('5353', 'udp', 'Finding AirPlay speakers, AES67 streams; Home Assistant (mDNS)'),
-             ('6001-6002', 'udp', 'AirPlay control and timing'),
-             ('319-320', 'udp', 'AirPlay 2 or AES67 clock (PTP)'),
-             ('9875', 'udp', 'AES67 stream announcements (SAP)')]
-A2_PORTS = [('6011-6012', 'udp', 'AirPlay 2 control and timing')]
+PORTS = ('319-320', '9875')   # incoming, UDP: the PTP clock, SAP (the stream itself only goes out)
 
 
 def run(*cmd, timeout=30):
@@ -69,40 +66,24 @@ def status():
     print(json.dumps({'state': val('portState') or 'STARTING', 'gm': val('grandmasterIdentity'), 'offset': off}))
 
 
-def ufw_active():
-    rc, out = run('ufw', 'status')
-    return rc == 0 and 'Status: active' in out, out
-
-
-def ports(web=None):
-    rows = ([(str(web), 'tcp', 'Web player and Home Assistant')] if web else []) + ALL_PORTS \
-        + (A2_PORTS if os.path.exists('/opt/homewave/airplay2/bin/pw-airplayd') else [])
+def ports(web=None, nets=()):
+    """The firewall as JSON. With networks: whether each can reach every port Homewave uses. Without: only
+    which AES67 ports no network at all can reach."""
+    rows = netports.needed(web)
     try:
-        active, out = ufw_active()
-    except OSError:
-        active, out = None, ''
-    if not active:
-        print(json.dumps({'firewall': 'none' if active is None else 'off',
-                          'rows': [{'port': p, 'proto': pr, 'what': w, 'open': True} for p, pr, w in rows]}))
+        rc, out = run('ufw', 'status', 'verbose')
+    except (OSError, subprocess.TimeoutExpired):
+        rc, out = 1, None
+    fw = netports.parse_ufw(out or '')
+    if not fw[0]:
+        kind = 'none' if out is None else 'off' if rc == 0 else 'unknown'
+        print(json.dumps({'firewall': kind, 'rows': [{'port': p, 'proto': pr, 'what': w, 'open': True} for p, pr, w in rows]}))
         return
-    def allowed(p):
-        port, proto = p.split('/')
-        for line in out.splitlines():
-            m = re.match(r'^(\S+)\s+(?:\(v6\)\s+)?ALLOW', line)
-            if not m or m.group(1).endswith('/' + ('udp' if proto == 'tcp' else 'tcp')):
-                continue
-            ports = m.group(1).split('/')[0]
-            for part in ports.split(','):
-                lo, _, hi = part.partition(':')
-                if lo.isdigit() and int(lo) <= int(port) <= int(hi or lo):
-                    return True
-        return False
-    closed = [p for p in PORTS if not allowed(p)]
-    def range_open(port, proto):
-        lo, _, hi = port.partition('-')
-        return all(allowed(f'{n}/{proto}') for n in range(int(lo), int(hi or lo) + 1))
-    print(json.dumps({'firewall': 'ufw', 'closed': closed,
-                      'rows': [{'port': p, 'proto': pr, 'what': w, 'open': range_open(p, pr)} for p, pr, w in rows]}))
+    some = {str(r['net']) for r in fw[2] if r['allow'] and not r['v6']} | {'0.0.0.0/0'}
+    closed = [p + '/udp' for p in PORTS if not any(netports.lets_in(fw, p, 'udp', n) for n in some)]
+    devs = {n['net']: n['dev'] for n in netports.networks()}
+    print(json.dumps({'firewall': 'ufw', 'closed': closed, 'nets': list(nets),
+                      'rows': netports.report(fw, rows, nets, devs)}))
 
 
 if __name__ == '__main__':
@@ -111,7 +92,10 @@ if __name__ == '__main__':
         mode(a[1], a[2] if len(a) == 3 else None)
     elif a == ['status']:
         status()
-    elif a[:1] == ['ports'] and len(a) <= 2 and all(x.isdigit() for x in a[1:]):
-        ports(int(a[1]) if len(a) == 2 else None)
+    elif a[:1] == ['ports'] and all(x.isdigit() for x in a[1:2]):
+        try:
+            ports(int(a[1]) if len(a) > 1 else None, [netports.parse_net(x) for x in a[2:]])
+        except ValueError as e:
+            sys.exit(str(e))
     else:
         sys.exit(__doc__)

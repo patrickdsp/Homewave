@@ -12,7 +12,7 @@ keep it. Sections can be skipped, so an update only changes what you want.
 import json, os, re, shutil, subprocess, sys, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 sys.path.insert(0, '/opt/homewave')
-import radiocfg
+import netports, radiocfg
 
 HOME = radiocfg.HOME
 CFG = radiocfg.CFG
@@ -92,7 +92,8 @@ def setup_plex():
             print('  No token, so setup cannot read your libraries.')
             return False
         os.makedirs(CFG, exist_ok=True)
-        open(CFG + '/token', 'w').write(t)
+        with open(os.open(CFG + '/token', os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as f:  # private from the start
+            f.write(t)
         os.chmod(CFG + '/token', 0o600)
 
 
@@ -306,20 +307,6 @@ def addresses():
         return []
 
 
-def subnets():
-    """Local networks this server is on, e.g. 192.168.1.0/24."""
-    import ipaddress
-    try:
-        dev = re.search(r'\bdev (\S+)', subprocess.run(['ip', '-4', 'route', 'show', 'default'],
-                        capture_output=True, text=True).stdout)  # the card that reaches the network
-        out = subprocess.run(['ip', '-4', '-o', 'addr'] + (['show', 'dev', dev.group(1)] if dev else []),
-                             capture_output=True, text=True).stdout
-        nets = [str(ipaddress.ip_interface(m.group(1)).network) for m in re.finditer(r'inet (\d+\.\d+\.\d+\.\d+/\d+)', out)]
-        return [n for n in dict.fromkeys(nets) if not n.startswith('127.')]
-    except Exception:
-        return []
-
-
 def ufw_on():
     try:
         return any(l.strip().lower() == 'enabled=yes' for l in open('/etc/ufw/ufw.conf'))
@@ -327,34 +314,109 @@ def ufw_on():
         return False
 
 
+def ufw_status():
+    """What the firewall lets in, read with sudo; None when it cannot be read."""
+    r = subprocess.run(['sudo', 'ufw', 'status', 'verbose'], stdout=subprocess.PIPE, text=True)
+    fw = netports.parse_ufw(r.stdout or '')
+    return fw if r.returncode == 0 and fw[0] else None
+
+
+def ask_nets():
+    """The networks to let in: shown as found, confirmed or typed by the user. Empty: none."""
+    found = netports.networks()
+    if found:
+        print("  This server's networks:")
+    for n in found:
+        what = 'your local network' if n['main'] else {'lan': 'another network', 'vpn': 'VPN',
+                                                       'virtual': 'containers or virtual machines'}[n['kind']]
+        print(f"    {n['net']:<20}{n['dev']}, {n['ip']}  {D}{what}{X}")
+    dflt = C.get('lan_nets') or list(dict.fromkeys(n['net'] for n in found if n['main']))
+    if not dflt:
+        print('  Homewave could not tell which one is your local network, so type it.')
+    print(f"  {D}Only the networks you give here are let in. Add others, such as a VLAN with speakers or a VPN, with a comma.{X}")
+    while True:
+        a = ask('  Networks to let in (none to skip)', ', '.join(dflt))
+        if a.lower() in ('', 'none'):
+            return []
+        try:
+            return list(dict.fromkeys(netports.parse_net(x) for x in a.split(',') if x.strip()))
+        except ValueError as e:
+            print(f"    {e}.")
+
+
 def ports_note():
     w = C['web']
+    rows = netports.needed(w['port'])
     print(f"\n{B}Ports{X}  {D}(incoming, on this server){X}")
-    print(f"  {w['port']}/tcp        player page")
-    print('  5353/udp        finding AirPlay speakers and AES67 (RAVENNA) streams, Home Assistant (mDNS)')
-    print('  6001-6002/udp   AirPlay control and timing, sent back by the speaker')
-    a2 = os.path.exists('/opt/homewave/airplay2/bin/pw-airplayd')
-    print('  319-320/udp     AirPlay 2 or AES67 clock (PTP)')
-    if a2:
-        print('  6011-6012/udp   AirPlay 2 control and timing, sent back by the speaker')
-    print('  9875/udp        AES67: other streams\' announcements (SAP), for the Auto rate')
+    for port, proto, what in rows:
+        print(f"  {port + '/' + proto:<16}{what}")
     print(f"  {D}Bluetooth needs no ports. Outgoing traffic to the speakers must be allowed (it is by default).{X}")
-    if ufw_on():
-        nets = subnets()
-        udp = '5353,6001:6002,319,320,9875' + (',6011,6012' if a2 else '')
-        cmds = [['ufw', 'allow', 'from', n, 'to', 'any', 'port', p, 'proto', pr, 'comment', 'Homewave']
-                for n in nets for p, pr in ((str(w['port']), 'tcp'), (udp, 'udp'))]
-        print("  The firewall (ufw) is on.")
-        if cmds and yes(f"  Open these ports to your local network ({', '.join(nets)}) now? It asks for your password.", True):
-            ok = all(subprocess.run(['sudo', *c]).returncode == 0 for c in cmds)
-            print('  Opened.' if ok else '  Some ports could not be opened; the commands are below.')
-            if ok:
-                print(f"  {D}AirPlay speakers or AES67 gear on another network (VLAN) need that network's range as well.{X}")
-                return
-        print("  To open them to your local network, run:")
-        for n in nets or ['YOUR.LAN.0/24']:
-            print(f"    sudo ufw allow from {n} to any port {w['port']} proto tcp && sudo ufw allow from {n} to any port {udp} proto udp")
-        print(f"  {D}AirPlay speakers or AES67 gear on another network (VLAN) need that network's range as well.{X}")
+    if not ufw_on():
+        return
+    print('  The firewall (ufw) is on.')
+    nets = ask_nets()
+    if not nets:
+        print('  Firewall not changed.')
+        return
+    C['lan_nets'] = nets  # Check ports on the web page looks at these too
+    radiocfg.save(C)
+
+    def rule(net, ports, proto):
+        return ['ufw', 'allow', 'from', net, 'to', 'any', 'port', ports, 'proto', proto, 'comment', 'Homewave']
+    def every(net):
+        return [rule(net, ','.join(p.replace('-', ':') for p, pr, _ in rows if pr == proto), proto) for proto in ('tcp', 'udp')]
+    def by_hand():
+        print('  To open them yourself, run:')
+        for n in nets:
+            for c in every(n):
+                print('    sudo ' + ' '.join(c))
+    if not yes('  Check the firewall and open what is missing? It asks for your password.', True):
+        by_hand()
+        return
+    fw = ufw_status()
+    if not fw:
+        print('  The firewall could not be read, so nothing was changed.')
+        by_hand()
+        return
+    devs = {n['net']: n['dev'] for n in netports.networks()}
+    def shut(fw):
+        return [(n, p, pr) for n in nets for p, pr, _ in rows if not netports.lets_in(fw, p, pr, n, devs.get(n, ''))]
+    todo = shut(fw)
+    if not todo:
+        print('  Everything is open already; nothing was changed.')
+    for n in nets:
+        for proto in ('tcp', 'udp'):
+            ps = [p.replace('-', ':') for m, p, pr in todo if m == n and pr == proto]
+            if ps:
+                ok = subprocess.run(['sudo', *rule(n, ','.join(ps), proto)], stdout=subprocess.DEVNULL).returncode == 0
+                print(f"  {'Opened' if ok else 'Could not open'} {', '.join(ps)}/{proto} for {n}")
+    if todo:
+        fw = ufw_status() or fw
+        for n, p, pr in shut(fw):
+            print(f"  {p}/{pr} is still blocked for {n}: look for a deny rule above it in: sudo ufw status numbered")
+    notes(fw, rows, nets)
+
+
+def notes(fw, rows, nets):
+    """Point out, without touching them, openings Homewave does not need."""
+    wide = [f"{r['port']}/{r['proto']}" for r in netports.report(fw, rows, []) if r['anyone']]
+    if wide:
+        print(f"  Open to every network, not only yours: {', '.join(wide)}. A rule of your own does this; it was left as it is.")
+    want = {(pr, p) for port, pr, _ in rows for p in netports.span(port)}
+    old = [r for r in fw[2] if r['comment'] == 'Homewave' and (str(r['net']) not in nets or not any(
+        (r['proto'], p) in want for a, b in r['ports'] for p in range(a, b + 1)))]
+    for r in old:
+        print(f"  No longer needed: {r['to']} from {r['net']}. To remove it:")
+        print(f"    sudo ufw delete allow from {r['net']} to any port {r['to'].split('/')[0]} proto {r['proto']}")
+    if not ufw_ipv6():
+        print('  ufw is set to leave IPv6 alone (IPV6=no in /etc/default/ufw), so the clock ports 319-320 are open over IPv6.')
+
+
+def ufw_ipv6():
+    try:
+        return not re.search(r'^\s*IPV6\s*=\s*"?no', open('/etc/default/ufw').read(), re.M | re.I)
+    except OSError:
+        return True
 
 
 def setup_network():
