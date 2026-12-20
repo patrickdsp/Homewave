@@ -237,8 +237,8 @@ appear by themselves; nothing else needs installing.
 Open **System details > Speakers** on the web player. AirPlay 2 speakers are listed as "AirPlay 2". Add one: the
 radio sends it a few seconds of a tone too quiet to hear, to test it. If it asks to be paired, a field for its
 password or PIN appears next to it. Enter it and press **Pair**, and accept on the speaker if it asks. This is
-needed once per speaker, and only for speakers that ask. To see or change a saved password or PIN later, press
-**Password** next to the speaker.
+needed once per speaker, and only for speakers that ask. To change a saved password or PIN later, press
+**Password** next to the speaker; the saved one is not shown. To clear it, remove the speaker and add it again.
 - **A Mac:** in System Settings > General > AirDrop & Handoff, turn on AirPlay Receiver, set "Allow AirPlay for"
   to "Anyone on the same network" or "Everyone", turn on **Require password** and enter that password in
   Homewave. A Mac is set to NTP timing automatically.
@@ -400,6 +400,12 @@ docker run --rm -v "$PWD:/src" -w /src ubuntu:26.04 bash packaging/build-airplay
 
 On GitHub, publishing a release builds all packages and attaches them to the release by itself.
 
+The tests run against a made-up Plex server and a throwaway copy of the program, never the radio you are using:
+
+```bash
+python3 -W ignore::ResourceWarning -m unittest discover -s tests
+```
+
 ### Layout
 - `src/opt/homewave/` - the program
 - `src/usr/lib/systemd/user/` - user services and timers
@@ -408,6 +414,7 @@ On GitHub, publishing a release builds all packages and attaches them to the rel
 - `src/opt/homewave/airplay2/` - Homewave's changes to pw-airplay and the default AirPlay 2 settings
 - `src/opt/homewave/ptp/` - Homewave's change to linuxptp's ptp4l, for AES67
 - `src/etc/linuxptp/` - the AES67 clock settings
+- `tests/` - the tests
 - `packaging/build-airplay2.sh` - builds a package with AirPlay 2 for one system
 - `vendor/` - the source of pw-airplay, OwnTone and linuxptp that the AirPlay 2 and AES67 programs are built
   from, so builds do not depend on those projects being online

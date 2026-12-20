@@ -963,7 +963,10 @@ def dj_watch():
             if dj not in DJS:
                 last = None
                 continue
-            path = R['q']('path')
+            try:
+                path = R['q']('path')
+            except OSError:  # the radio is off or starting: nothing to add to
+                continue
             if not path or path == last:
                 continue
             last = path
@@ -4778,7 +4781,7 @@ $('btl').addEventListener('keydown',e=>{const nm=e.target.closest('.nm[data-r]')
  if(b.dataset.h){await act('bthide?mac='+encodeURIComponent(b.dataset.h));loadBt();return;}
  if(b.dataset.eye){const i=b.closest('.apair').querySelector('input');const sh=i.type==='password';i.type=sh?'text':'password';b.textContent=sh?'Hide':'Show';b.setAttribute('aria-label',sh?'Hide the password':'Show the password');return;}
  if(b.dataset.pw){const ap=b.closest('.btr').querySelector('.apair');if(!ap.classList.contains('hid')){ap.classList.add('hid');return;}
-  try{const j=await (await fetch('/api/airpass?mac='+encodeURIComponent(b.dataset.pw))).json();ap.querySelector('input').value=j.password||'';}catch(e){}
+  try{const j=await (await fetch('/api/airpass?mac='+encodeURIComponent(b.dataset.pw))).json();const i=ap.querySelector('input');i.value='';if(j.saved)i.placeholder='Saved: type a new one to change it';}catch(e){}
   ap.classList.remove('hid');ap.classList.add('open');ap.querySelector('input').focus();return;}
  if(b.dataset.pair){const pw=b.closest('.apair').querySelector('input').value;b.disabled=true;b.textContent='Pairing...';
   $('msg').textContent='Pairing. Accept on the speaker if it asks; this takes up to a minute.';clearTimeout(msgT);
@@ -5093,7 +5096,7 @@ class H(BaseHTTPRequestHandler):
         elif self.path.startswith('/api/airpass?'):
             dev = urllib.parse.parse_qs(self.path.split('?', 1)[1]).get('mac', [''])[0]
             pw = radiocfg.airplay2_password(dev[8:]) if radiocfg.is_airplay(dev) and radiocfg.is_a2(dev[8:]) else ''
-            self.out(json.dumps({'password': pw}), 'application/json')
+            self.out(json.dumps({'saved': bool(pw)}), 'application/json')  # never the password itself
         elif self.path.startswith('/api/station?'):
             n = urllib.parse.parse_qs(self.path.split('?', 1)[1]).get('name', [''])[0]
             try:
@@ -5244,7 +5247,9 @@ class H(BaseHTTPRequestHandler):
                     r = {'status': 'Only AirPlay 2 speakers are paired here'}
                 else:
                     try:
-                        r = {'status': radiocfg.airplay2_pair(dev[8:], b.get('password') or '')}
+                        # left empty: pair again with the saved one
+                        pw = str(b.get('password') or '').strip() or radiocfg.airplay2_password(dev[8:])
+                        r = {'status': radiocfg.airplay2_pair(dev[8:], pw)}
                     except Exception as e:
                         r = {'status': f'Pairing failed ({type(e).__name__})'}
                 self.out(json.dumps(r), 'application/json')

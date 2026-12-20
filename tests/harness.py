@@ -1,0 +1,128 @@
+"""What the tests share: a private copy of the program, a made-up Plex server, and a throwaway home folder.
+
+The program uses fixed places (/opt/homewave, /tmp/radio...). The copy points them into a temporary folder,
+and stand-ins replace systemctl, pactl, bluetoothctl and the like, so a test never touches a Homewave that is
+running on the same computer.
+"""
+import json, os, re, shutil, subprocess, sys, tempfile, threading, urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from xml.sax.saxutils import quoteattr
+
+SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src/opt/homewave')
+STUBS = ('systemctl', 'pactl', 'bluetoothctl', 'avahi-publish', 'avahi-browse', 'mpv', 'sudo', 'pw-dump',
+         'btmgmt', 'dpkg-query', 'journalctl')
+
+
+def track(key, artist, album, n, year, genre='Jazz'):
+    return {'key': str(key), 'artist': artist, 'album': album, 'n': n, 'year': year, 'genre': genre,
+            'file': f'/music/{artist}/{album}/{n:02d} song{key}.flac'}
+
+
+class Plex:
+    """Just enough of Plex for building stations: one music library, its genres, and playlists."""
+
+    def __init__(self, tracks, playlists=None):
+        self.tracks, self.playlists = tracks, playlists or {}
+        plex = self
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                body = plex.answer(self.path)
+                self.send_response(200 if body is not None else 404)
+                self.end_headers()
+                self.wfile.write((body or '').encode())
+
+        self.srv = ThreadingHTTPServer(('127.0.0.1', 0), H)
+        self.url = 'http://127.0.0.1:%d' % self.srv.server_port
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+
+    def xml(self, tracks, qs=None):
+        start = int((qs or {}).get('X-Plex-Container-Start', ['0'])[0])
+        size = int((qs or {}).get('X-Plex-Container-Size', ['100000'])[0])
+        part = tracks[start:start + size]
+        rows = ''.join(f'<Track ratingKey="{t["key"]}" title="song{t["key"]}" grandparentTitle={quoteattr(t["artist"])} '
+                       f'parentTitle={quoteattr(t["album"])} parentIndex="1" index="{t["n"]}">'
+                       f'<Media><Part file={quoteattr(t["file"])}/></Media></Track>' for t in part)
+        return f'<MediaContainer size="{len(part)}">{rows}</MediaContainer>'
+
+    def answer(self, path):
+        u = urllib.parse.urlsplit(path)
+        qs = urllib.parse.parse_qs(u.query)
+        m = re.fullmatch(r'/playlists/(\d+)/items', u.path)
+        if m:
+            by = {t['key']: t for t in self.tracks}
+            return self.xml([by[str(k)] for k in self.playlists[m.group(1)]])
+        genres = sorted({t['genre'] for t in self.tracks})
+        if u.path == '/library/sections/1/genre':
+            return '<MediaContainer>' + ''.join(f'<Directory title="{g}" key="{i}"/>' for i, g in enumerate(genres)) + '</MediaContainer>'
+        if u.path in ('/library/sections/1/style', '/library/sections/1/mood'):
+            return '<MediaContainer/>'
+        if u.path == '/library/sections/1/all':
+            ids = (qs.get('track.genre') or qs.get('album.genre') or [None])[0]
+            want = [genres[int(i)] for i in ids.split(',')] if ids else genres
+            return self.xml([t for t in self.tracks if t['genre'] in want], qs)
+        return None
+
+
+class Sandbox:
+    """A copy of the program and a home folder of its own, removed afterwards."""
+
+    def __init__(self, plex_url='http://127.0.0.1:9', config=None, stations=None, opts=None, years=None):
+        self.dir = tempfile.mkdtemp(prefix='homewave-test-')
+        self.app, self.home, self.cfg = self.dir + '/app', self.dir + '/home', self.dir + '/home/Homewave'
+        shutil.copytree(SRC, self.app)
+        for root, _, names in os.walk(self.app):
+            for n in names:
+                p = os.path.join(root, n)
+                try:
+                    s = open(p, encoding='utf-8').read()
+                except UnicodeDecodeError:
+                    continue
+                if s.startswith('#!'):
+                    os.chmod(p, 0o755)  # as the package does
+                open(p, 'w', encoding='utf-8').write(s.replace('/opt/homewave', self.app).replace('/tmp/radio', self.dir + '/radio'))
+        os.makedirs(self.cfg)
+        os.makedirs(self.dir + '/bin')
+        for s in STUBS:
+            open(f'{self.dir}/bin/{s}', 'w').write('#!/bin/sh\nexit 1\n')
+            os.chmod(f'{self.dir}/bin/{s}', 0o755)
+        self.env = dict(os.environ, HOME=self.home, PATH=self.dir + '/bin:' + os.environ['PATH'], PYTHONDONTWRITEBYTECODE='1')
+        self.write('config.json', dict({'plex_url': plex_url, 'libraries': [
+            {'type': 'section', 'id': '1', 'title': 'Music', 'role': 'grouped', 'paths': ['/music/']}]}, **(config or {})))
+        self.write('stations.json', stations or {})
+        self.write('station-opts.json', opts or {})
+        self.write('years.json', years or {})
+        open(self.cfg + '/token', 'w').write('test')
+        open(self.cfg + '/station', 'w').write('')
+
+    def write(self, name, data):
+        json.dump(data, open(f'{self.cfg}/{name}', 'w'))
+
+    def read(self, name):
+        return json.load(open(f'{self.cfg}/{name}'))
+
+    def python(self, code):
+        """Run a piece of Python with the copy's radiocfg at hand."""
+        r = subprocess.run([sys.executable, '-c', f'import sys; sys.path.insert(0, {self.app!r})\n' + code],
+                           env=self.env, capture_output=True, text=True, timeout=60)
+        if r.returncode:
+            raise AssertionError(r.stderr)
+        return r.stdout
+
+    def build(self, station):
+        """Build a station's track list, as the nightly refresh does, and return its files in order."""
+        r = subprocess.run([sys.executable, self.app + '/radio.py'], capture_output=True, text=True, timeout=60,
+                           env=dict(self.env, RADIO_STATION=station, RADIO_WARM='1', RADIO_FORCE='1'))
+        if r.returncode:
+            raise AssertionError(r.stdout + r.stderr)
+        return self.read('cache/' + re.sub(r'[^a-z0-9]+', '-', station.lower()).strip('-') + '.json')['files']
+
+    def close(self):
+        shutil.rmtree(self.dir, ignore_errors=True)

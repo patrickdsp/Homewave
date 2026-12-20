@@ -46,6 +46,11 @@ DEFAULTS = {
 ROLES = {'music': 'grouped', 'radio': 'grouped', 'listen': 'separate', 'resumable': 'separate'}
 
 
+class Config(dict):
+    """The settings, with a copy of how they were read: save() writes only what was changed since."""
+    base = None
+
+
 def load():
     try:
         c = json.load(open(PATH))
@@ -80,13 +85,41 @@ def load():
             n['windows'] = [[f"{int(n.get('start', 22)):02d}:00", f"{int(n.get('end', 8)):02d}:00"]]
         n.pop('start', None)
         n.pop('end', None)
+    out = Config(out)
+    out.base = json.loads(json.dumps(out))
     return out
 
 
+def _merge(now, base, new):
+    """Put what changed from base to new into now; groups of settings ({...}) are compared one by one."""
+    for k in [k for k in base if k not in new]:
+        now.pop(k, None)
+    for k, v in new.items():
+        if k in base and base[k] == v:
+            continue
+        if isinstance(v, dict) and isinstance(base.get(k), dict) and isinstance(now.get(k), dict):
+            _merge(now[k], base[k], v)
+        else:
+            now[k] = v
+
+
 def save(c):
+    """Save the settings that were changed since load(). The web page, setup and background jobs all save
+    them, each from its own copy: what another one saved in the meantime is kept."""
+    import fcntl
     os.makedirs(CFG, exist_ok=True)
-    json.dump(c, open(PATH + '.tmp', 'w'), indent=2)
-    os.replace(PATH + '.tmp', PATH)
+    new = json.loads(json.dumps(c))
+    with open(CFG + '/.config-lock', 'w') as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)  # one at a time, between programs and between threads
+        out = new
+        if getattr(c, 'base', None) is not None:
+            out = load()
+            _merge(out, c.base, new)
+        with open(PATH + '.tmp', 'w') as f:
+            json.dump(out, f, indent=2)
+        os.replace(PATH + '.tmp', PATH)
+    if isinstance(c, Config):
+        c.base = new
 
 
 C = load()

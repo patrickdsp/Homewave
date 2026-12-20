@@ -342,11 +342,17 @@ if ordered and root is not None:
             return ((t.get('grandparentTitle') or '').lower(), (t.get('parentTitle') or '').lower(), int(t.get('parentIndex') or 0), int(t.get('index') or 0))
         except ValueError:
             return ('', '', 0, 0)
-    files = [p.get('file') for t in sorted(root.iter('Track'), key=_ok) if not RATING or rated(t)
-             for p in t.iter('Part') if p.get('file')]
+    if spec[0].startswith('ordered:'):  # a saved list plays in its own order, songs that come back included
+        files = [p.get('file') for t in root.iter('Track') for p in t.iter('Part') if p.get('file')]
+    else:  # album by album: only put in order here, so every rule above still counts
+        rank = {}
+        for t in sorted(root.iter('Track'), key=_ok):
+            for p in t.iter('Part'):
+                rank.setdefault(p.get('file'), len(rank))
+        files.sort(key=lambda f: rank.get(f, len(rank)))
 if LIBPATHS:
     files = [f for f in files if f.startswith(LIBPATHS)]
-if OPT['order'] == 'album' and root is None:
+if OPT['order'] == 'album' and root is None and not spec[0].startswith('ordered:'):
     files.sort()  # album by album: the folders keep each album's tracks together and in order
 print("station", name, "-", len(files), "tracks", flush=True)
 if (stylemode or moodmode) and not files:
