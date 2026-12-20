@@ -3,6 +3,8 @@ import fcntl, json, os, pty, re, select, shutil, signal, struct, subprocess, sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from harness import Plex, Sandbox, WebPlayer, track
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src/opt/homewave'))
+
 MPV = '/usr/bin/mpv'
 IDS = [f'{n}' * 8 + '-1111-2222-3333-444444444444' for n in range(1, 4)]
 
@@ -66,7 +68,7 @@ class Net:
 
     def row(self, i):
         return {'stationuuid': IDS[i], 'name': ['\t*** FIP Jazz ***', 'KEXP 90.3', 'FIP Rock'][i], 'url': f'{self.url}/live/{i}', 'url_resolved': f'{self.url}/live/{i}?visit=1',
-                'country': 'The United States Of America', 'countrycode': 'US', 'state': 'Ohio', 'codec': 'MP3', 'bitrate': 128, 'tags': 'jazz,fip' if i == 0 else 'rock', 'favicon': '', 'hls': 0}
+                'country': 'The United States Of America', 'countrycode': 'US', 'state': 'Ohio', 'homepage': ['https://www.fip.example/jazz', '', 'javascript:alert(1)'][i], 'codec': 'MP3', 'bitrate': 128, 'tags': 'jazz,fip' if i == 0 else 'rock', 'favicon': '', 'hls': 0}
 
     def close(self):
         self.stop = True
@@ -276,17 +278,40 @@ class Playing(Base):
         def click(text, what):
             row = next(i for i, l in enumerate(text.split('\n')) if what in l)
             return keys(f"\x1b[<0;{text.split(chr(10))[row].index(what) + 2};{row + 1}M")
-        s = keys()
+        self.assertEqual({'url': 'https://www.fip.example/jazz', 'name': 'fip.example'}, self.state()['site'])
+        d = self.box.read('sources.json')  # a station that was added before its site was kept
+        gid, st = next(iter(d['radio']['settings']['stations'].items()))
+        self.assertEqual('https://www.fip.example/jazz', st.pop('site'))
+        self.box.write('sources.json', d)
+        self.until(lambda s: s.get('site'))
+        self.assertIn('site', self.box.read('sources.json')['radio']['settings']['stations'][gid])
+        s = keys('d')
+        self.assertIn('https://www.fip.example/jazz', s)
+        s = keys('d')
         for x in ('Long Song', 'Bea', '\u25cf Live', '[Previous] [Stop] [Next]', 'FIP Jazz'):
             self.assertIn(x, s)
         self.assertNotIn('Similar songs]', s)
-        s = keys('/kexp\n')
+        keys('/', .5)
+        s = keys('kexp\n')
         s = click(s, 'in internet radio')
         self.assertIn('KEXP 90.3', s)
         s = click(s, 'Add to your stations')
         self.assertIn('[Stations]', s)
         self.assertIn('kexp 90.3', self.box.read('stations.json'))
         self.assertIn('Added', s)
+
+
+class Sites(unittest.TestCase):
+    def test_only_real_websites_are_linked(self):
+        import sources
+        for good in ('https://www.nts.live/', 'http://radio.example.org:8080/a?b=c'):
+            self.assertEqual(good, sources.web_address(good))
+        self.assertEqual('http://www.kexp.org', sources.web_address(' www.kexp.org '))
+        for bad in ('', None, 'javascript:alert(1)', 'data:text/html,x', 'http://localhost/', 'http://192.168.1.5/', 'http://server.lan/', 'https://me:pw@example.org/',
+                    'https://example.org/"onclick=x', 'https://example.org/live.mp3', 'http://[bad', 'https://example.org/' + 'a' * 300):
+            self.assertEqual('', sources.web_address(bad), bad)
+        self.assertEqual({'url': 'http://kexp.org/', 'name': 'kexp.org'}, sources.site('/music/a.mp3', 'http://kexp.org/'))  # what the stream says
+        self.assertIsNone(sources.site('/music/a.mp3', 'http://www.icecast.org/'))
 
 
 class Places(unittest.TestCase):

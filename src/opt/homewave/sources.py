@@ -287,6 +287,39 @@ def live(path):
     return (parts(path) or ('',))[0] == 'radio'
 
 
+def web_address(text):
+    """A website's address as a station, feed or stream gives it, when it can be linked to; else ''."""
+    t = str(text or '').strip()
+    if re.match(r'www\.[\w-]+\.', t, re.I):
+        t = 'http://' + t
+    if len(t) > 300 or not re.match(r'https?://', t, re.I) or re.search(r'[\s"\'<>`\\\x00-\x1f]', t):
+        return ''
+    try:
+        u = urllib.parse.urlsplit(t)
+        host, _ = u.hostname or '', u.port
+    except ValueError:
+        return ''
+    # a name on the internet, not a number, a machine at home or the sound itself
+    if '@' in u.netloc or not re.fullmatch(r'([\w-]+\.)+[^\W\d_][\w-]+', host) or host.endswith(('.local', '.lan', '.home', '.internal', '.localdomain')):
+        return ''
+    return '' if re.search(r'\.(mp3|aac|ogg|m3u8?|pls|xspf)$', u.path, re.I) else t
+
+
+def site(path, said=''):
+    """The website of the station or podcast being played: {url, name}, or None. said is what the stream itself gives."""
+    url = ''
+    try:
+        m, st, _, g, _ = _of(path)
+        url = web_address(m.site(st, g)) if hasattr(m, 'site') else ''
+    except Exception:
+        pass
+    if not url:  # some servers give the address of their software instead
+        url = web_address(said)
+        if re.search(r'//(www\.)?(icecast\.org|shoutcast\.com|example\.\w+|localhost)\b', url, re.I):
+            url = ''
+    return {'url': url, 'name': re.sub(r'^www\.', '', urllib.parse.urlsplit(url).hostname)} if url else None
+
+
 def live_used(tried=False):
     """The live streams that stations play; with tried, also the one that is only being tried."""
     try:

@@ -1550,6 +1550,7 @@ def state():
                 o = sources.parts(path)
                 if o:
                     d['art'] = '/api/srcart?p=' + urllib.parse.quote(path, safe='')
+                    d['site'] = sources.site(path, next((v for k, v in (R['q']('metadata') or {}).items() if k.lower() == 'icy-url'), ''))
                     if sources.live(path):  # internet radio: no length, and what is kept in memory says nothing
                         i, tries = sources.track(path), R['q']('user-data/homewave/tries') or 0
                         d['live'] = {'about': i.get('about') or '', 'name': i.get('title') or '', 'on': d['pos'] is not None and not tries, 'tries': tries,
@@ -3298,6 +3299,7 @@ button:focus-visible{outline:2px solid var(--lab);outline-offset:2px}
 .info{display:grid;grid-template-columns:112px 1fr;gap:3px 14px;font-size:13px;margin-top:14px}
 .info .k{color:var(--mut)}
 .info .v{overflow-wrap:anywhere}
+.info .site{color:var(--acc);text-decoration:underline;text-underline-offset:3px}
 .info .file{opacity:.6;font-size:12px}
 .tech{opacity:.75}
 .sub{color:var(--mut);margin-left:6px}
@@ -5317,7 +5319,7 @@ if(L.air){const a=L.air;x+='<div class="chip btc air" title="AirPlay speaker on 
  const tagsH=s.kind?'':tagRow('Style','style',s.styles)+tagRow('Mood','mood',s.moods),crit=ar?'<span class="k">Critic rating</span><span class="v">'+esc(ar)+(/^[\d.]+$/.test(ar)?' of 10':'')+'</span>':'';
  const khz=v=>v.replace(/(\d+) ?Hz/g,(m,n)=>(+n/1000)+' kHz');
  const techl=[r['Format:']&&khz(r['Format:'].join(' \u00b7 ')).replace(/,\s*/g,' \u00b7 '),r['Gain:']&&r['Gain:'].join(' \u00b7 ').replace(/Loudness:\s*/g,''),s.lib].filter(Boolean).map(esc).join(' \u00b7 ');
- const inf=(s.live&&s.live.about?'<span class="k">Station</span><span class="v">'+esc(s.live.about)+'</span>':'')+tagsH+crit+[['Track','Track:'],['Playing from','Playlist:'],['Comment','Comment:']].filter(x=>r[x[1]]).map(x=>{const tc=['Format','Gain'].includes(x[0])?' tech':'';const pc='';return '<span class="k'+tc+pc+'">'+x[0]+'</span><span class="v'+tc+pc+'">'+esc(r[x[1]].join(' \u00b7 ')).replace(' \u00b7 Disc: ','&nbsp;&nbsp;<span class="sub">Disc</span> ')/* plt */.replace(/^(.*?) in \u0001(.*)$/,(m,a,b)=>'<span class="pln">'+b+'</span>, <span class="plo">'+a.replace('Track','song').replace(/\d{4,}/g,n=>(+n).toLocaleString())+'</span>').replace(/^(Track \d[^<]*)$/,'<span class="plo">$1</span>')+'</span>';}).join('')+(techl?'<span class="techl">'+techl+'</span>':'');
+ const inf=(s.live&&s.live.about?'<span class="k">Station</span><span class="v">'+esc(s.live.about)+'</span>':'')+(s.site?'<span class="k">Website</span><span class="v"><a class="site" href="'+esc(s.site.url)+'" target="_blank" rel="noopener noreferrer" title="Open '+esc(s.site.name)+' in a new tab">'+esc(s.site.name)+'</a></span>':'')+tagsH+crit+[['Track','Track:'],['Playing from','Playlist:'],['Comment','Comment:']].filter(x=>r[x[1]]).map(x=>{const tc=['Format','Gain'].includes(x[0])?' tech':'';const pc='';return '<span class="k'+tc+pc+'">'+x[0]+'</span><span class="v'+tc+pc+'">'+esc(r[x[1]].join(' \u00b7 ')).replace(' \u00b7 Disc: ','&nbsp;&nbsp;<span class="sub">Disc</span> ')/* plt */.replace(/^(.*?) in \u0001(.*)$/,(m,a,b)=>'<span class="pln">'+b+'</span>, <span class="plo">'+a.replace('Track','song').replace(/\d{4,}/g,n=>(+n).toLocaleString())+'</span>').replace(/^(Track \d[^<]*)$/,'<span class="plo">$1</span>')+'</span>';}).join('')+(techl?'<span class="techl">'+techl+'</span>':'');
  /* off placeholders */const inf2=s.radio?inf:'<span class="techl">Nothing is playing</span>';if(inf2!==lastInf){lastInf=inf2;$('info').innerHTML=inf2;}
  /* art dim */$('art').parentNode.classList.toggle('dim',!!s.paused||!s.radio);
  const ak=artOf(s);if(ak!==lastRk&&(ak||s.radio)){lastRk=ak;loadWave(s.rk);const im=$('art');im.style.visibility='hidden';im.parentNode.classList.remove('has');if(ak)im.src=ak;else{im.removeAttribute('src');artTint(null);};}

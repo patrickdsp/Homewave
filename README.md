@@ -1,4 +1,4 @@
-# Homewave for Plex 2.3.1
+# Homewave for Plex 2.3.2
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Website](https://patrickdsp.github.io/Homewave/)** · **[Home Assistant](https://github.com/patrickdsp/homewave-ha)**
 
@@ -212,6 +212,10 @@ Without Plex Pass, **With similar artists** in the mix builder uses Plex's list 
 Lyrics from Plex's online service need Plex Pass; lyric files (`.lrc`) next to your songs show without it.
 
 ## Changelog
+- **2.3.2** (2026-12-20):
+  - **Terminal:** text pasted into the terminal screen by accident is ignored, so a command meant for the shell can't press
+    its keys. The search box still takes pasted text.
+  - **Details** links to the website of the internet radio station or podcast that plays, when it has one.
 - **2.3.1** (2026-12-20):
   - **Station editor:** **Include** and **Exclude** are back next to the search box, so a genre, style or mood can be left
     out of a station straight away. Names in the station show **+** or **−**: tap one to switch it.

@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-import json, os, re, select, socket, ssl, subprocess, sys, termios, textwrap, threading, time, tty
+import fcntl, json, os, re, select, socket, ssl, struct, subprocess, sys, termios, textwrap, threading, time, tty
 import urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 sys.path.insert(0, '/opt/homewave')
@@ -603,19 +603,75 @@ def render():
 
 CLICK = [None]
 
+AHEAD = bytearray()  # read from the terminal already, still to be used
+
+
+def ready(wait):
+    return bool(AHEAD) or bool(select.select([TTY], [], [], wait)[0])
+
+
+def getch():
+    if AHEAD:
+        return bytes([AHEAD.pop(0)])
+    return os.read(TTY.fileno(), 1)
+
+
+def waiting():
+    """How many bytes the terminal holds for us now."""
+    return struct.unpack('i', fcntl.ioctl(TTY, termios.FIONREAD, b'\0' * 4))[0]
+
+
+def flood(first):
+    """Did this key come with a whole text behind it? Nobody types that fast: it was pasted, and all of it is dropped.
+    A key held down, and a few typed while the screen was busy, still count."""
+    n = waiting() if not AHEAD else 0
+    if n < 2:
+        return False
+    AHEAD.extend(os.read(TTY.fileno(), min(n, 4096)))
+    run = first + bytes(AHEAD).split(b'\x1b')[0]
+    if len(run) < 3 or len(run) == 3 and not set(run) & set(b'\r\n') or len(set(run)) == 1 or run.isdigit() and len(run) == 3:
+        return False
+    AHEAD.clear()
+    end = time.time() + 10
+    while time.time() < end and select.select([TTY], [], [], 0.3)[0]:  # the rest of it
+        if not os.read(TTY.fileno(), 4096):
+            break
+    return True
+
+
+def pasted():
+    """Drop what the terminal marks as pasted, up to its end mark."""
+    buf = bytearray(AHEAD)
+    AHEAD.clear()
+    while b'\x1b[201~' not in buf:
+        got = os.read(TTY.fileno(), 4096) if select.select([TTY], [], [], 1)[0] else b''
+        if not got:
+            return
+        buf = buf[-8:] + got
+    AHEAD.extend(buf.split(b'\x1b[201~', 1)[1])
+
+
 def readkey():
     """One key from the terminal. Mouse events come back as b'click' (left button press,
-    position in CLICK[0] as 1-based (column, row)), b'wheelup', b'wheeldown' or b'mouse'."""
-    ch = os.read(TTY.fileno(), 1)
+    position in CLICK[0] as 1-based (column, row)), b'wheelup', b'wheeldown' or b'mouse', and
+    text that was pasted as one b'paste'."""
+    ch = getch()
     if ch != b'\x1b':
-        return ch
+        return b'paste' if flood(ch) else ch
     seq = b''
-    while len(seq) < 2 and select.select([TTY], [], [], 0.05)[0]:
-        seq += os.read(TTY.fileno(), 1)
+    while len(seq) < 2 and ready(0.05):
+        seq += getch()
+    if seq == b'[2':  # Insert, F9 to F12, or the start of pasted text
+        while seq[-1:] != b'~' and len(seq) < 8 and ready(0.05):
+            seq += getch()
+        if seq == b'[200~':
+            pasted()
+            return b'paste'
+        return b'\x1b' + seq
     if seq == b'[<':
         raw = b''
-        while select.select([TTY], [], [], 0.05)[0]:
-            c = os.read(TTY.fileno(), 1)
+        while ready(0.05):
+            c = getch()
             if c in (b'M', b'm'):
                 break
             raw += c
@@ -628,8 +684,8 @@ def readkey():
         return _mouse(btn, x, y, c == b'M')
     if seq == b'[M':
         b = b''
-        while len(b) < 3 and select.select([TTY], [], [], 0.05)[0]:
-            b += os.read(TTY.fileno(), 1)
+        while len(b) < 3 and ready(0.05):
+            b += getch()
         if len(b) < 3:
             return b'mouse'
         return _mouse(b[0] - 32, b[1] - 32, b[2] - 32, (b[0] - 32) & 3 != 3)
@@ -648,7 +704,7 @@ def seek_hold(fwd, again):
     last = 0
     held = False
     wait = 0.6
-    while select.select([TTY], [], [], wait)[0]:
+    while ready(wait):
         if not again():
             break
         held = True
@@ -763,7 +819,7 @@ def tools_menu():
     sys.stdout.write("\033[2m" + tag.rjust(max(len(tag) + 2, cols - 2)) + "\033[0m\n")
     sys.stdout.flush()
     ch = readkey()
-    while ch in (b'mouse', b'wheelup', b'wheeldown'):
+    while ch in (b'mouse', b'wheelup', b'wheeldown', b'paste'):
         ch = readkey()
     n = at.get(CLICK[0][1], -1) if ch == b'click' else '123456789abcdef'.find(ch.decode('latin-1').lower())
     if not 0 <= n < len(items):
@@ -774,7 +830,7 @@ def tools_menu():
     if isinstance(what, str):
         return web(what)
     # run it here, in the normal terminal mode, so its questions and output show
-    sys.stdout.write("\033[?1006l\033[?1000l\033[?25h\033[H\033[2J")
+    sys.stdout.write("\033[?2004l\033[?1006l\033[?1000l\033[?25h\033[H\033[2J")
     sys.stdout.flush()
     termios.tcsetattr(TTY, termios.TCSADRAIN, OLD)
     try:
@@ -790,7 +846,7 @@ def tools_menu():
         pass
     finally:
         tty.setcbreak(TTY.fileno())
-        sys.stdout.write("\033[?25l\033[2J\033[?1000h\033[?1006h")
+        sys.stdout.write("\033[?25l\033[2J\033[?1000h\033[?1006h\033[?2004h")
         sys.stdout.flush()
     return label + ': done'
 
@@ -1071,6 +1127,7 @@ def draw_queue(s, rows):
 def draw_details(s, rows):
     """The Details tab."""
     s.row('Album artist', rows.get('Album by'), '', 'play/albumartist')
+    s.row('Website', (ST.get('site') or {}).get('url'))
     tr = re.sub(r'(\d+)\s*/\s*(\d+)', r'\1 of \2', rows.get('Track', '')).replace('   Disc: ', '   Disc ')
     s.row('Track', tr)
     for name, key in (('Styles', 'styles'), ('Moods', 'moods')):
@@ -1391,7 +1448,7 @@ def live_add(uuid):
 
 def ask(prompt):
     """One typed line, at the foot of the screen. Empty when it was cancelled."""
-    sys.stdout.write("\033[?1006l\033[?1000l\033[?25h\033[%d;1H\033[J  %s" % (os.get_terminal_size(TTY.fileno()).lines, prompt))
+    sys.stdout.write("\033[?2004l\033[?1006l\033[?1000l\033[?25h\033[%d;1H\033[J  %s" % (os.get_terminal_size(TTY.fileno()).lines, prompt))
     sys.stdout.flush()
     termios.tcsetattr(TTY, termios.TCSADRAIN, OLD)
     try:
@@ -1400,7 +1457,7 @@ def ask(prompt):
         return ''
     finally:
         tty.setcbreak(TTY.fileno())
-        sys.stdout.write("\033[?25l\033[2J\033[?1000h\033[?1006h")
+        sys.stdout.write("\033[?25l\033[2J\033[?1000h\033[?1006h\033[?2004h")
         sys.stdout.flush()
 
 
@@ -1532,7 +1589,7 @@ try:
 except (OSError, ValueError):
     AUTO_ST = None
 threading.Thread(target=_poll_state, daemon=True).start()
-sys.stdout.write("\033[?1049h\033[?25l\033[2J\033[?1000h\033[?1006h")
+sys.stdout.write("\033[?1049h\033[?25l\033[2J\033[?1000h\033[?1006h\033[?2004h")
 try:
     while True:
         ts = os.get_terminal_size(TTY.fileno())
@@ -1567,10 +1624,13 @@ try:
         out += '\n'.join(paint(k, width) + "\033[K" for k in keys)
         sys.stdout.write(out)
         sys.stdout.flush()
-        if not select.select([TTY], [], [], 1)[0]:
+        if not ready(1):
             continue
         ch = readkey()
         if ch == b'mouse':
+            continue
+        if ch == b'paste':
+            say('Pasted text ignored. To search, press / first')
             continue
         auto = False
         if ch in (b'wheelup', b'wheeldown'):
@@ -1591,8 +1651,8 @@ try:
                 say(volume(5 if seq[1:] == b'A' else -5), 3)
                 lastvol = time.time()
             elif seq in (b'[5', b'[6'):
-                if select.select([TTY], [], [], 0.05)[0]:
-                    os.read(TTY.fileno(), 1)   # the closing ~
+                if ready(0.05):
+                    getch()   # the closing ~
                 top = max(0, top + (body - 2 if seq == b'[6' else 2 - body))
             continue
         k = ch.lower()
@@ -1602,7 +1662,7 @@ try:
         elif ch.isdigit() and ch != b'0':
             n = int(ch)
             ns = names()
-            if n * 10 <= len(ns) and select.select([TTY], [], [], 1)[0]:
+            if n * 10 <= len(ns) and ready(1):
                 ch2 = readkey()
                 if ch2.isdigit():
                     n = n * 10 + int(ch2)
@@ -1612,4 +1672,4 @@ except KeyboardInterrupt:
     pass
 finally:
     termios.tcsetattr(TTY, termios.TCSADRAIN, OLD)
-    sys.stdout.write("\033[?1006l\033[?1000l\033[?25h\033[?1049l")
+    sys.stdout.write("\033[?2004l\033[?1006l\033[?1000l\033[?25h\033[?1049l")

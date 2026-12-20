@@ -98,6 +98,7 @@ def _row(x):
              'The Netherlands': 'Netherlands', 'The Russian Federation': 'Russia'}
     return {'id': x['stationuuid'], 'name': _name(x.get('name')), 'country': place.get(x.get('country'), x.get('country') or ''),
             'codec': str(x.get('codec') or '')[:12], 'bitrate': int(x.get('bitrate') or 0), 'art': https(x.get('favicon')),
+            'site': sources.web_address(x.get('homepage')),
             'tags': ', '.join([t.strip() for t in str(x.get('tags') or '').split(',') if t.strip()][:3])}
 
 
@@ -211,6 +212,30 @@ def keep(uuid):
     put_all({gid: s})
     threading.Thread(target=measure, args=(gid,), daemon=True).start()
     return gid
+
+
+_asked = set()
+
+
+def site(settings, gid):
+    """The station's website, from the directory. Stations kept before 2.3.2 did not note it: it is asked for once."""
+    s = (settings.get('stations') or {}).get(gid) or {}
+    if 'site' not in s and s.get('uuid') and gid not in _asked:
+        _asked.add(gid)
+        threading.Thread(target=_learn_site, args=(gid, s['uuid']), daemon=True).start()
+    return s.get('site') or ''
+
+
+def _learn_site(gid, uuid):
+    try:
+        got = _ask('stations/byuuid/' + urllib.parse.quote(uuid, safe=''))
+    except (OSError, ValueError):
+        return
+    def note(d):
+        s = ((d.get(SID) or {}).get('settings') or {}).get('stations', {}).get(gid)
+        if s is not None:
+            s['site'] = sources.web_address(got[0].get('homepage')) if got else ''
+    sources._change(note)
 
 
 def put_all(new, exact=False):

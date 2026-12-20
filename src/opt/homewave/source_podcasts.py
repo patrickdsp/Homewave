@@ -97,7 +97,8 @@ def parse(data):
         raise ValueError('This address is not a podcast feed')
     img = ch.find(IT + 'image')
     out = {'title': _plain(_text(ch, 'title'), 200) or 'Podcast', 'author': _plain(_text(ch, IT + 'author'), 200),
-           'art': (img.get('href') if img is not None else '') or _text(ch, 'image/url'), 'about': _plain(_text(ch, 'description', IT + 'summary'), 600)}
+           'art': (img.get('href') if img is not None else '') or _text(ch, 'image/url'), 'about': _plain(_text(ch, 'description', IT + 'summary'), 600),
+           'site': _text(ch, 'link')[:300]}
     eps = {}
     for it in ch.iter('item'):
         enc = next((e for e in it.findall('enclosure') if re.match(r'https?://', e.get('url') or '')
@@ -193,6 +194,10 @@ def track(settings, secrets, gid, item):
     d, e = _episode(settings, gid, item)
     return {'title': e['title'], 'artist': d['title'], 'album': d['title'], 'duration': e['dur'],
             'year': time.strftime('%Y', time.gmtime(e['when'])) if e['when'] else ''}
+
+
+def site(settings, gid):
+    return (_cached(gid) or {}).get('site') or ''
 
 
 def stream(settings, secrets, gid, item):

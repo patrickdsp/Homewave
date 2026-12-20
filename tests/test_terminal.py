@@ -41,6 +41,39 @@ class Terminal(unittest.TestCase):
         self.assertIn('web page server', self.keys('h').lower())  # it is not running here
         self.assertIn('Press / and type', self.keys('/\n'))
 
+    def test_pasted_text_does_nothing(self):
+        line = 'sudo systemctl restart homewave && exit\n'
+        self.assertIn("Ann's Mix", self.keys())
+        for text in (f'\x1b[200~{line}\x1b[201~',  # marked by the terminal
+                     f'\x1b[200~{line * 400}\x1b[201~',  # a long one
+                     line, 'ls\n', line * 400):  # from a terminal that does not mark it
+            s = self.keys(text)
+            self.assertIsNone(self.p.poll(), text[:20])
+            self.assertIn('Pasted text ignored', s)
+            self.assertIn("Ann's Mix", s)  # still the same page
+        os.write(self.m, b'sudo apt ins')  # in pieces, as over a slow line
+        time.sleep(.15)
+        self.assertIn("Ann's Mix", self.keys('tall exit\n'))
+        self.assertIsNone(self.p.poll())
+        s = self.keys('\x1b[200~x\x1b[201~i')  # a key right after it counts
+        self.assertIn('Count as played after', s)
+        self.assertEqual('', self.keys('exit now\n'))  # nor in Settings, which stays as it is
+        self.assertIsNone(self.p.poll())
+        self.assertIn("Ann's Mix", self.keys('h'))
+
+    def test_keys_still_work(self):
+        self.keys()
+        self.assertNotIn('Pasted', self.keys('++++++'))  # held down
+        self.assertNotIn('Pasted', self.keys('\x1b[A\x1b[A\x1b[A'))
+        self.assertNotIn('Pasted', self.keys('\x1b[2~\x1b[20~'))  # Insert and F9 do nothing
+        self.assertIsNone(self.p.poll())
+        self.assertIn('web page server', self.keys('h').lower())
+        os.write(self.m, b'/')  # the search prompt takes pasted text
+        time.sleep(.5)
+        self.assertIn('miles davis', self.keys('miles davis\n').lower())
+        os.write(self.m, b'x')
+        self.assertEqual(0, self.p.wait(5))
+
     def test_settings_switch_what_they_say(self):
         self.keys()
         s = self.keys('i')
