@@ -186,7 +186,7 @@ footer{margin:120px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
       <a href="https://github.com/patrickdsp/Homewave"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.4 16.6 4.8 12l4.6-4.6L8 6l-6 6 6 6 1.4-1.4zm5.2 0 4.6-4.6-4.6-4.6L16 6l6 6-6 6-1.4-1.4z"/></svg>Source code</a>
       <a href="https://github.com/patrickdsp/Homewave/wiki"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zM6 4h5v8l-2.5-1.5L6 12V4z"/></svg>Guide</a>
     </div>
-    <p class="note">Free and open source, for Ubuntu 26.04, Debian 13 and other Debian-based systems. It talks only to your Plex server and speakers, and to podcast services if you use podcasts.</p>
+    <p class="note">Free and open source, for Ubuntu 26.04, Debian 13 and other Debian-based systems. It talks only to your Plex server and speakers, and to podcast and radio services if you use those.</p>
   </div>
   <figure class="shot"><img src="images/player.png" alt="The Homewave web player in the dark look"><img class="lt" src="images/player-light.png" alt="The Homewave web player in the light look"></figure>
 </header>
@@ -217,7 +217,7 @@ footer{margin:120px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
     <button type="button" class="tile" data-n="1"><b>Your stations</b><span>Genres, styles, moods, decades and playlists</span></button>
     <button type="button" class="tile" data-n="2"><b>Station editor</b><span>Rules for years, ratings and libraries</span></button>
     <button type="button" class="tile" data-n="3"><b>Discover</b><span>Guest DJ, mixes and Sonic Adventure</span></button>
-    <button type="button" class="tile" data-n="4"><b>Search and podcasts</b><span>Your music and podcasts in one search</span></button>
+    <button type="button" class="tile" data-n="4"><b>Search, podcasts and radio</b><span>Your music, podcasts and live radio in one search</span></button>
     <button type="button" class="tile" data-n="5"><b>Any speaker</b><span>Bluetooth, AirPlay 2, AES67 and line out</span></button>
     <button type="button" class="tile" data-n="6"><b>On a phone</b><span>The web player and the lock screen</span></button>
     <button type="button" class="tile" data-n="7"><b>Terminal and Home Assistant</b><span>Over SSH, and in your smart home</span></button>
@@ -273,6 +273,7 @@ footer{margin:120px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
 <section>
   <h2>Changelog</h2>
   <ul class="log">
+    <li><b>2.2.0</b>Internet radio: find live stations by name, genre or country, try them and add them to your stations, with the song on air when the station sends it. A station that drops comes back by itself.</li>
     <li><b>2.1.0</b>20 December 2026. Separate pages for Home, Search, Stations, Settings and Now Playing. Podcasts: find, follow and play them, and mix them into stations. One search box for everything. Duplicate stations, and add or remove station groups. Settings backup with restore and undo. The terminal shows the same pages. A sound output that hangs is opened again by itself, and other websites cannot control the player.</li>
     <li><b>2.0.1</b>17 December 2026. A sample rate menu for line outs: each song at its own rate, or one rate the output supports. Similar songs is back in place of Similar artists, with up to 300 songs. The station playing shows in blue again, Playback is tidier, the night bass cut saves by itself, and the volume shows straight away on Bluetooth speakers.</li>
     <li><b>2.0.0</b>17 December 2026. A redesigned web player: light, dark and automatic looks, colours you can edit, joined buttons and tooltips everywhere. Crossfade between albums with two players. Guest DJ, the mix builder and Sonic Adventure. Save anything that plays as a station, and sort stations into three groups you can rename and fold away. Browse each library down to the songs. System details is now Schedule, Playback, Speakers, Connections and Maintenance.</li>

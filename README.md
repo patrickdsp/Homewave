@@ -1,4 +1,4 @@
-# Homewave for Plex 2.1.0
+# Homewave for Plex 2.2.0
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Website](https://patrickdsp.github.io/Homewave/)** · **[Home Assistant](https://github.com/patrickdsp/homewave-ha)**
 
@@ -78,6 +78,21 @@ button. Anyone at home can change the station from a phone or computer.
   such a queue keeps its order; Homewave keeps it itself, as Plex cannot hold podcasts.
 - Feeds are read every hour. Episodes play straight from the podcast's own server and are not downloaded.
 
+### Internet radio
+- Live stations from all over the world, without an account. Pick **Radio** on the **Search** page and type a name or a
+  genre, or pick a country or genre. Tap a station to try it, and **Add** to keep it.
+- Stations are looked up in the free directory [Radio Browser](https://www.radio-browser.info), which gets the words you
+  search for, but only when you press Enter, tap **Find** or pick a country or genre.
+- An added station is a station like any other: it has a group (**Internet Radio** to start with), and works in the
+  schedule, in Home Assistant and in the terminal. Rename, move or delete it in the station editor.
+- **Now Playing** shows **Live** in place of the waveform, with the artist and song for stations that send them. Tap the
+  artist to play what you have of them.
+- Previous and next go to your other internet radio stations. Stop, and play again: you hear what is on air then.
+- A station that drops is opened again by itself. Loud stations are turned down to the level of your music; this is
+  measured once, so the first time can be louder.
+- Live radio has no songs to skip, rate, repeat or queue, so it cannot be mixed into other stations, and Guest DJ,
+  similar music, Queue and Lyrics are off while it plays.
+
 ### Speakers
 - One tap to switch between speakers, or to the browser you are using. Blue shows where it plays.
 - Bluetooth speakers stay connected, so switching back is instant.
@@ -104,7 +119,7 @@ button. Anyone at home can change the station from a phone or computer.
   button explains itself when you hover over it.
 - Your own colours: every colour of the web player is in one file you can copy and edit.
 - **Settings > Maintenance** backs up your settings to a file and puts them back: stations, groups, schedule, playback,
-  speakers, podcasts and colours. Passwords and the Plex sign-in are never in it, nor are podcast addresses that hold a
+  speakers, podcasts, internet radio and colours. Passwords and the Plex sign-in are never in it, nor are podcast addresses that hold a
   personal key. **Undo** takes the last restore back.
 - The `homewave` command shows the same pages in a terminal, for example over SSH: Home, Search, Stations and
   Settings, with the Queue, Lyrics and Details tabs under the player. Everything can be clicked, and every key is
@@ -147,8 +162,10 @@ button. Anyone at home can change the station from a phone or computer.
 
 ## Good to know
 - Homewave talks to your Plex server and your speakers. Signing in to Plex at setup is the one time it talks to
-  plex.tv. Outside services are used only for podcasts: searching for one asks Apple's podcast directory, and the
-  feeds, pictures and episodes of those you follow come from their own servers.
+  plex.tv. Outside services are used only for podcasts and internet radio. Searching for a podcast asks Apple's
+  podcast directory, and the feeds, pictures and episodes of those you follow come from their own servers. Searching
+  for a radio station asks radio-browser.info, which sees the words and your server's internet address; a station and
+  the server its logo is on see that address too when you listen or its logo is shown.
 - Homewave plays to one speaker, or one group of AirPlay 2 speakers in sync, at a time.
 - AirPlay 2 comes with the packages for Ubuntu 26.04 and Debian 13. It is tested with a Mac's AirPlay Receiver;
   other AirPlay 2 speakers are expected to work.
@@ -171,6 +188,9 @@ Without Plex Pass, **With similar artists** in the mix builder uses Plex's list 
 Lyrics from Plex's online service need Plex Pass; lyric files (`.lrc`) next to your songs show without it.
 
 ## Changelog
+- **2.2.0**:
+  - **Internet radio:** find live stations by name, genre or country, try them, and add them to your stations. They show
+    the song on air when the station sends it, come back by themselves after a drop, and play at the level of your music.
 - **2.1.0** (2026-12-20):
   - **Pages:** Home, Search, Stations, Settings and Now Playing are separate pages, with a bar at the top that shows
     what plays. Home has the player's controls, the stations you used last, where you left off and the songs
@@ -406,6 +426,7 @@ systemctl --user restart homewave-gui
 | `rating:=4`, `rating:!=4`, `rating:>2`, `rating:<5` | rating is, is not, is greater than, is less than, in stars (half stars allowed) |
 | `playlist:<Plex playlist id>` | use a Plex playlist |
 | `source:podcasts~<podcast id>` | play this podcast's episodes between the songs |
+| `live:<station id>` | play this internet radio station; made with **Add** on the Search page |
 
 Year and rating rules work on their own, or combined with genres, styles and moods. A station matches all its
 rules. Unrated tracks match no rating rule.
@@ -424,7 +445,7 @@ rules. Unrated tracks match no rating rule.
 | `~/Homewave/station-opts.json` | each station's libraries, order and resume |
 | `~/Homewave/spots.json` | saved spots in albums, for In order stations with Resume on |
 | `~/Homewave/recent.json` | the last 60 songs played, for the Home page |
-| `~/Homewave/sources.json` | the podcasts you follow |
+| `~/Homewave/sources.json` | the podcasts you follow, and your internet radio stations |
 | `~/Homewave/places.json` | how far each podcast episode was played |
 | `~/Homewave/lists/` | saved lists with podcasts in them |
 | `~/Homewave/backups/` | settings backups made in the terminal, and the copy **Undo** uses |

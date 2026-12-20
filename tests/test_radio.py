@@ -1,5 +1,5 @@
 """Internet radio: finding and adding stations, and a live stream in the real player: titles, drops, stop and go."""
-import json, os, re, shutil, signal, socket, subprocess, sys, threading, time, unittest, urllib.parse
+import fcntl, json, os, pty, re, select, shutil, signal, struct, subprocess, sys, termios, threading, time, unittest, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from harness import Plex, Sandbox, WebPlayer, track
 
@@ -191,14 +191,18 @@ class Playing(Base):
             time.sleep(.3)
         self.fail(f"waited for nothing: {json.dumps({k: s.get(k) for k in ('title', 'artist', 'live', 'paused', 'radio', 'error')})}")
 
-    def test_live(self):
-        self.web.post('liveadd?id=' + IDS[0])
-        self.web.post('liveadd?id=' + IDS[1])
-        open(self.box.cfg + '/station', 'w').write('fip jazz')
+    def play(self, station):
+        open(self.box.cfg + '/station', 'w').write(station)
         self.box.stub('mpv', f'#!/bin/sh\nexec {MPV} --no-config --ao=null "$@"\n')
         open(self.box.cfg + '/listen', 'w').close()
         p = subprocess.Popen([sys.executable, self.box.app + '/radio.py'], env=self.box.env, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT, start_new_session=True)
         self.addCleanup(lambda: (os.killpg(p.pid, signal.SIGTERM), p.wait()))
+        return p
+
+    def test_live(self):
+        self.web.post('liveadd?id=' + IDS[0])
+        self.web.post('liveadd?id=' + IDS[1])
+        p = self.play('fip jazz')
         on = lambda s: (s.get('live') or {}).get('on')
         s = self.until(lambda s: on(s) and s['title'] == 'Long Song')
         self.assertEqual(('Bea', None, None), (s['artist'], s['pos'], s['dur']))
@@ -226,6 +230,40 @@ class Playing(Base):
         self.assertGreater(len(self.net.opened), n)
         self.assertEqual('Station: KEXP 90.3', self.web.post('next')['status'])
         self.assertEqual('kexp 90.3', open(self.box.cfg + '/station').read().strip())
+
+    def test_in_the_terminal(self):
+        self.web.post('liveadd?id=' + IDS[0])
+        self.play('fip jazz')
+        self.until(lambda s: (s.get('live') or {}).get('on') and s['title'] == 'Long Song')
+        m, t = pty.openpty()
+        fcntl.ioctl(t, termios.TIOCSWINSZ, struct.pack('HHHH', 70, 110, 0, 0))
+        p = subprocess.Popen([sys.executable, self.box.app + '/radio'], env=dict(self.box.env, TERM='xterm'), stdin=t, stdout=t, stderr=t,
+                             start_new_session=True, preexec_fn=lambda: fcntl.ioctl(0, termios.TIOCSCTTY, 0))
+        os.close(t)
+        self.addCleanup(lambda: (p.kill(), p.wait(), os.close(m)))
+
+        def keys(text='', secs=3):
+            os.write(m, text.encode())
+            end, buf = time.time() + secs, b''
+            while time.time() < end:
+                if select.select([m], [], [], .2)[0]:
+                    buf += os.read(m, 65536)
+            return re.sub(r'\x1b\[[?0-9;]*[A-Za-z]', '', buf.decode(errors='replace').rsplit('\x1b[H', 2)[-1]).replace('\r', '')
+
+        def click(text, what):
+            row = next(i for i, l in enumerate(text.split('\n')) if what in l)
+            return keys(f"\x1b[<0;{text.split(chr(10))[row].index(what) + 2};{row + 1}M")
+        s = keys()
+        for x in ('Long Song', 'Bea', '\u25cf Live', '[Previous] [Stop] [Next]', 'FIP Jazz'):
+            self.assertIn(x, s)
+        self.assertNotIn('Similar songs]', s)
+        s = keys('/kexp\n')
+        s = click(s, 'in internet radio')
+        self.assertIn('KEXP 90.3', s)
+        s = click(s, 'Add to your stations')
+        self.assertIn('[Stations]', s)
+        self.assertIn('kexp 90.3', self.box.read('stations.json'))
+        self.assertIn('Added', s)
 
 
 if __name__ == '__main__':

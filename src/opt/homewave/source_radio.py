@@ -64,6 +64,8 @@ def art(settings, secrets, gid, item=None):
         try:
             b = _get(link, ART_MAX)
             kind = next((t for start, t in ART if b.startswith(start)), None)
+            if b[:4] == b'\0\0\1\0' and any(b[i] in (0, *range(48, 256)) for i in range(6, 6 + 16 * b[4], 16)):
+                kind = 'image/x-icon'  # with a picture in it that is large enough to show
             _art[gid] = (kind, b) if kind and len(b) > 400 else None
         except ValueError:
             _art[gid] = None

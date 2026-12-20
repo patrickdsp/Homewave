@@ -1146,13 +1146,21 @@ def find_podcasts():
         r['found'] = get('podfind?q=' + urllib.parse.quote(r['q'])) or {'error': 'Web page server not reachable'}
 
 
+def find_radio():
+    """Look a name or genre up in the radio directory, when asked to: the words then go there."""
+    r = NET.get('search')
+    if r:
+        r['radio'] = None
+        r['radio'] = get('radiofind?q=' + urllib.parse.quote(r['q'])) or {'error': 'Web page server not reachable'}
+
+
 def draw_search(s):
     """The Search page: what was found, kind by kind, as on the web page."""
     r = NET.get('search')
-    s.buttons([('Search: ' + r['q'] if r else 'Search music and podcasts', 'find', False)] + ([('Clear', 'clear', False)] if r else []))
+    s.buttons([('Search: ' + r['q'] if r else 'Search music, podcasts and radio', 'find', False)] + ([('Clear', 'clear', False)] if r else []))
     if not r:
         s.gap()
-        s.text('Press / and type a song, an album, an artist or a podcast.', 'dim')
+        s.text('Press / and type a song, an album, an artist, a podcast or a radio station.', 'dim')
         return
     s.gap()
     if not r.get('done') and 'mine' not in r:
@@ -1184,6 +1192,21 @@ def draw_search(s):
                    None if x.get('mine') else ('follow', x['url'], x.get('art') or ''), mark='' if x.get('mine') else '+')
         if not new and not mine:
             s.text('  No podcasts found', 'dim')
+    s.gap()
+    s.head('Internet radio')
+    live_ = r.get('radio')
+    if 'radio' not in r:
+        s.buttons([('Find \u201c' + r['q'][:40] + '\u201d in internet radio', 'findradio', False)])
+    elif live_ is None:
+        s.text('  Looking for stations\u2026', 'dim')
+    elif live_.get('error'):
+        s.text('  ' + live_['error'], 'bad')
+    else:
+        for x in live_['rows'][:15]:
+            s.item(x['name'], x['about'], ('web', 'liveplay?id=' + x['id']), mark='\u25b6')
+            s.buttons([('Added' if x.get('mine') else 'Add to your stations', None if x.get('mine') else ('liveadd', x['id']), False)])
+        if not live_['rows']:
+            s.text('  No stations found', 'dim')
     s.gap()
     some('Artists', [(x['name'], x['lib'], ('web', 'artist/' + x['k'])) for x in r.get('artists') or []])
     some('Albums', [(x['title'], ' \u00b7 '.join(y for y in (x['artist'], x['year']) if y), ('web', 'album/' + x['k'])) for x in r.get('albums') or []])
@@ -1224,9 +1247,16 @@ def build(width, running, rows, status_auto):
         s.row('Album', rows.get('Album', ''), '', 'play/album')
         s.line([(rows[k], a) for k, a in (('Year', 'play/year'), ('Genre', 'play/genre'), ('Label', 'play/label')) if rows.get(k, '-') != '-'])
         stars = re.split(r'\s{3,}|Album:', rows.get('Rating', ''))[0].strip()
-        s.row('Rating', stars if stars not in ('', '-') else '\u2606' * 5, 'yel' if stars not in ('', '-') else 'dim')
+        if not on_live():
+            s.row('Rating', stars if stars not in ('', '-') else '\u2606' * 5, 'yel' if stars not in ('', '-') else 'dim')
         s.gap()
-        sb = seek_bar(width, q('time-pos'), q('duration'))
+        lv = ST.get('live') if on_live() else None
+        if lv:
+            s.add([('  ' + ('Stopped' if paused else '\u25cf Live' if lv.get('on') else 'No answer, trying again' if lv.get('tries', 0) > 2 else 'Connecting\u2026'),
+                    'yel' if paused or not lv.get('on') else 'bad'), ('   ' + lv.get('about', ''), 'dim')])
+            if lv.get('add'):
+                s.buttons([('Add to your stations', ('liveadd', lv['add']), False)])
+        sb = None if lv else seek_bar(width, q('time-pos'), q('duration'))
         if sb:
             bar, pos, dur = sb
             left = '  ' + t(pos) + ' '
@@ -1239,16 +1269,21 @@ def build(width, running, rows, status_auto):
         if status_auto:
             s.text(status_auto)
         s.gap()
-    s.buttons([('Shuffle', 'shuffle', ST.get('shuf')), ('« 10 s', 'back10', False),
-               ('Previous', 'prev', False), ('Play' if paused else 'Pause', 'pause', paused),
-               ('Next', 'next', False), ('10 s »', 'fwd10', False),
-               ('Repeat', 'repeat', ST.get('loop'))])
+    radio_on_air = running and on_live()
+    if radio_on_air:  # no song to wind through, repeat or rate, and nothing to pick others by
+        s.buttons([('Previous', 'prev', False), ('Play' if paused else 'Stop', 'pause', paused), ('Next', 'next', False)])
+    else:
+        s.buttons([('Shuffle', 'shuffle', ST.get('shuf')), ('« 10 s', 'back10', False),
+                   ('Previous', 'prev', False), ('Play' if paused else 'Pause', 'pause', paused),
+                   ('Next', 'next', False), ('10 s »', 'fwd10', False),
+                   ('Repeat', 'repeat', ST.get('loop'))])
     vol = vol_text() or '-'
-    s.buttons([('−', 'voldown', False), ('Volume ' + vol, None, False), ('+', 'volup', False), ('', None, False),
-               ('♥ Favourite', 'fav', ST.get('fav'))])
+    s.buttons([('−', 'voldown', False), ('Volume ' + vol, None, False), ('+', 'volup', False)]
+              + ([] if radio_on_air else [('', None, False), ('♥ Favourite', 'fav', ST.get('fav'))]))
     dj = ST.get('dj') or 'off'
-    s.buttons([('Guest DJ: ' + DJNAMES.get(dj, 'Off'), 'dj', dj != 'off'),
-               ('Similar albums', 'albumradio', False), ('Similar songs', 'trackradio', False)])
+    if not radio_on_air:
+        s.buttons([('Guest DJ: ' + DJNAMES.get(dj, 'Off'), 'dj', dj != 'off'),
+                   ('Similar albums', 'albumradio', False), ('Similar songs', 'trackradio', False)])
     s.gap()
     sp = speaker()
     up = ': connected' in sp or ': streaming' in sp
@@ -1325,6 +1360,15 @@ def follow(url, art):
     return msg
 
 
+def live_add(uuid):
+    msg = web('liveadd?id=' + urllib.parse.quote(uuid))
+    if msg.startswith('Added ') or 'already' in msg:
+        for x in ((NET.get('search') or {}).get('radio') or {}).get('rows') or []:
+            if x['id'] == uuid:
+                x['mine'] = True
+    return msg
+
+
 def ask(prompt):
     """One typed line, at the foot of the screen. Empty when it was cancelled."""
     sys.stdout.write("\033[?1006l\033[?1000l\033[?25h\033[%d;1H\033[J  %s" % (os.get_terminal_size(TTY.fileno()).lines, prompt))
@@ -1362,6 +1406,9 @@ def act(a):
         elif a[0] == 'follow':
             say('Adding\u2026', 60)
             in_background(follow, a[1], a[2])
+        elif a[0] == 'liveadd':
+            say('Adding\u2026', 60)
+            in_background(live_add, a[1])
         return True
     if a in WEBACTS or a.startswith(('play/', 'spk/', 'qplay/')):
         say(BUSY.get(a.split('/')[0], '…'), 60)
@@ -1369,7 +1416,9 @@ def act(a):
     elif a == 'pause':
         send(['cycle', 'pause'])
     elif a in ('prev', 'next'):
-        send(['playlist-' + a])
+        m = skip(1 if a == 'next' else -1)
+        if m:
+            say(m)
     elif a in ('volup', 'voldown'):
         say(volume(5 if a == 'volup' else -5), 3)
     elif a == 'fav':
@@ -1406,6 +1455,8 @@ def act(a):
         NET.pop('search', None)
     elif a == 'findpod':
         threading.Thread(target=find_podcasts, daemon=True).start()
+    elif a == 'findradio':
+        threading.Thread(target=find_radio, daemon=True).start()
     elif a in ('home', 'search', 'stations'):
         ui(view=a)
         JUMP[0] = True
