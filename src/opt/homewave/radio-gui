@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HOME = os.path.expanduser('~')
 import sys
 sys.path.insert(0, '/opt/homewave')
-import netports, radiocfg, sources
+import backup, netports, radiocfg, sources
 PLEX = radiocfg.plex()
 HEAD = open('/opt/homewave/radio').read().split('\nif len(sys.argv) > 1:')[0]
 tree = ast.parse(HEAD)
@@ -2753,6 +2753,50 @@ def do_rebuild_caches():
     return 'Rebuilding years, stations and caches. This takes a few minutes.' if r and r.returncode == 0 else 'Could not start the rebuild'
 
 
+RESTORE = threading.Lock()
+
+
+def settings_restore(raw, exact=False):
+    """Put a backup's settings in place (exact: the copy kept before a restore, for Undo) and have everything use them."""
+    if not RESTORE.acquire(blocking=False):
+        return {'status': 'Already restoring'}
+    try:
+        d = backup.load(raw)
+        dev = spk_load().get(R['sname']())
+        speakers = backup.speakers(d, exact)
+        backup.restore(d, exact)
+        # the speaker in use stays in use, whatever the backup calls it
+        name = next((k for k, v in speakers.items() if v == dev), None)
+        if name:
+            with open(CFG + '/speaker', 'w') as f:
+                f.write(name)
+        spk_save(speakers)
+        radiocfg.write_schedule_timer(radiocfg.fresh()['schedule'])
+        night_sync()
+        st = st_load()
+        cur = R['current']()
+        if cur not in st and not cur.startswith('_'):
+            with open(CFG + '/station', 'w') as f:
+                f.write(next((k for k in R['names']()), ''))
+        if exact:
+            os.remove(backup.UNDO)
+        threading.Thread(target=lambda: (do_restart_radio(), do_rebuild_caches()), daemon=True).start()
+        return {'status': 'The restore is undone' if exact else 'Settings restored. The stations are being rebuilt, which takes a few minutes', 'ok': True}
+    except ValueError as e:
+        return {'status': str(e) if type(e) is ValueError else 'This is not a Homewave backup'}
+    except OSError as e:
+        return {'status': f'The settings could not be written ({type(e).__name__})'}
+    finally:
+        RESTORE.release()
+
+
+def backup_keep():
+    try:
+        return 'Saved as Homewave/backups/' + os.path.basename(backup.keep()) + ' in your home folder'
+    except OSError as e:
+        return f'The backup could not be saved ({type(e).__name__})'
+
+
 # Bluetooth speakers
 SPK_FILE = CFG + '/speakers.json'
 MACRX = re.compile(r'([0-9A-F]{2}:){5}[0-9A-F]{2}')
@@ -3155,6 +3199,7 @@ ACTIONS = {
     'updatestations': do_update_stations,
     'rebuildcaches': do_rebuild_caches,
     'btscan': do_bt_scan,
+    'backupkeep': backup_keep,
 }
 
 PAGE = r'''<!doctype html><html><head><meta charset="utf-8">
@@ -4225,6 +4270,14 @@ body .acc details{background:var(--sub)!important;border:0!important;border-radi
 body .acc details summary{padding:10px 2px!important}
 body .acc details[open] summary{padding-bottom:6px!important}
 body .acc .ab{padding:0 0 10px!important}
+/* Maintenance: the settings backup */
+.bkr{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px}
+.bkt{color:var(--hi)}
+#bko{margin-top:10px;padding:12px;border-radius:var(--r);background:var(--ctl)}
+#bko.hid,.bkr .hid{display:none!important}
+body #bko .btng{display:inline-flex!important;width:fit-content!important}
+body .bkr .btng>button{white-space:nowrap;padding-left:12px;padding-right:12px}
+#bko p{margin:0 0 10px;line-height:1.45;color:var(--hi);overflow-wrap:anywhere}
 /* Maintenance: buttons as wide as their names, and Colours as a small labelled switch */
 body .tlg{display:flex!important;flex-wrap:wrap}
 body .tlg>button{flex:none!important;grid-column:auto!important}
@@ -4419,8 +4472,9 @@ body[data-view=now] .pbar{display:none}
 .pba{width:44px;height:44px}
 .pba img,.ha img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover}
 /* no cover: the Homewave wave, moving where a song plays */
-.wvm{position:absolute;inset:0;margin:auto;width:56%;height:56%;border-radius:50%;overflow:hidden;box-shadow:inset 0 0 0 .07em var(--acc);font-size:44px}
-.art .wvm{width:46%;height:46%;font-size:110px}
+.wvm{position:absolute;inset:0;margin:auto;width:78%;height:78%;border-radius:50%;overflow:hidden;font-size:44px}
+.wvm::after{content:"";position:absolute;inset:0;border-radius:50%;box-shadow:inset 0 0 0 .07em var(--acc)}  /* the ring, over the wave */
+.art .wvm{width:74%;height:74%;font-size:130px}
 .ha .wvm{font-size:32px}
 .wvm svg{display:block;width:100%;height:100%;fill:none;stroke:var(--hi);stroke-width:2.2;stroke-linecap:round}
 .wvm path{animation:lwave 2.6s linear infinite reverse paused}
@@ -4661,6 +4715,9 @@ body button:disabled:not(#_d#_d#_d#_d#_d#_d#_d#_d) svg{fill:var(--off)!important
 </div></details>
 <details data-k="tls"><summary><span class="an">Maintenance</span><span class="as" id="sum-tls"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab" id="tlp">
 <div class="tlg"><button type="button" data-a="restartradio" title="Stop and start the radio, keeping your place">Restart radio</button><button type="button" data-a="restartweb" title="Restart this web page's server">Restart web page</button><button type="button" data-a="updatestations" title="Read genres and styles from Plex and update the stations you have not edited">Update stations</button><button type="button" data-a="rebuildcaches" title="Read years, update stations and rebuild every station's track list (also runs daily at 05:00)">Rebuild caches</button><button type="button" id="tpc" title="Whether the server's firewall lets in what Homewave needs (only reads, changes nothing)">Check ports</button></div>
+<div class="bkr"><span class="bkt">Settings backup</span><div class="btng"><button type="button" id="bkd">Back up</button><button type="button" id="bkf">Restore…</button><button type="button" id="bku" class="hid" title="Put the settings back as they were before the last restore">Undo</button></div><input type="file" id="bki" accept=".json,application/json" class="hid" aria-label="Backup file"></div>
+<div id="bko" class="hid"><p id="bkw"></p><div class="btng"><button type="button" id="bkn">Cancel</button><button type="button" id="bky">Restore</button></div></div>
+<div class="ngn" id="bkh">Stations, groups, schedule, playback, speakers, podcasts and your colours. Passwords and the Plex sign-in are never in a backup.</div>
 <div class="colw" id="colrow"><span>Colours</span><div class="stseg" id="colsw" aria-label="Colours"><button type="button" data-v="default">Default</button><button type="button" data-v="user">User</button></div></div>
 <div class="ngn">User colours come from Homewave/colours-user.css in your home folder, a copy of the default made the first time you pick User. Edit it and reload the page; every colour is explained inside.</div>
 <div id="porto" class="hid"><div class="jr"><span id="porth"></span><button type="button" id="portt" class="dtl"><span>Details</span><svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5z"/></svg></button></div><div id="portl" class="hid"></div></div>
@@ -4737,7 +4794,7 @@ const VIEWS=['home','library','stations','settings','now'];let VIEW='',VPREV='ho
 function setView(){let v=location.hash.slice(1);if(!VIEWS.includes(v))v='home';if(v===VIEW)return;if(VIEW&&VIEW!=='now')VPREV=VIEW;VIEW=v;document.body.dataset.view=v;window.scrollTo(0,0);
  document.querySelectorAll('[data-page]').forEach(e=>e.classList.toggle('off-v',!e.dataset.page.split(' ').includes(v)));
  document.querySelectorAll('.nav a[data-go]').forEach(a=>{const on=a.dataset.go===v;a.classList.toggle('on',on);if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
- const st=v==='settings';$('chips').classList.toggle('hid',!st);$('setl').classList.toggle('hid',!st);if(st){loadSums();loadSources();}
+ const st=v==='settings';$('chips').classList.toggle('hid',!st);$('setl').classList.toggle('hid',!st);if(st){loadSums();loadSources();loadBk();}
  if(v==='home')loadHome();if(v==='library')loadPods();
  if(v==='now'){window.dispatchEvent(new Event('resize'));if(NTAB==='queue')qOpen();}}
 const go=v=>{location.hash=v;};
@@ -5293,6 +5350,23 @@ async function pollJob(){clearTimeout(jobT);let d;try{d=await (await fetch('/api
 $('tlp').querySelector('.tlg').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||!b.dataset.a)return;
  if(b.dataset.a==='restartweb'){await act('restartweb');setTimeout(()=>location.reload(),4000);return;}
  await act(b.dataset.a);setTimeout(pollJob,500);});
+/* a backup of the settings, and putting one back */
+let BKT=null;
+async function loadBk(){let d;try{d=await (await fetch('/api/backupinfo')).json();}catch(e){return;}$('bku').classList.toggle('hid',!d.undo);
+ $('bkh').textContent='Stations, groups, schedule, playback, speakers, podcasts and your colours. Passwords and the Plex sign-in are never in a backup.'+(d.left?' '+d.left+(d.left===1?' podcast is':' podcasts are')+' left out: the address holds a personal key.':'');}
+const say=(t,ms)=>{$('msg').textContent=t;clearTimeout(msgT);msgT=setTimeout(()=>{$('msg').textContent='';},ms||8000);};
+$('bkd').addEventListener('click',()=>{const a=document.createElement('a');a.href='/api/backup';a.download='';document.body.appendChild(a);a.click();a.remove();say('Backup downloaded');});
+$('bkf').addEventListener('click',()=>{$('bki').value='';$('bki').click();});
+const bkPost=async(u,b)=>{try{return await (await fetch('/api/'+u,{method:'POST',headers:{'Content-Type':'application/json'},body:b})).json();}catch(e){return {status:'No answer from Homewave'};}};
+$('bki').addEventListener('change',async()=>{const f=$('bki').files[0];if(!f)return;$('bko').classList.add('hid');if(f.size>8388608){say('This file is too large for a Homewave backup');return;}
+ BKT=await f.text();const d=await bkPost('restorelook',BKT);if(d.status){say(d.status);return;}
+ const n=(x,w)=>x+' '+w+(x===1?'':'s');
+ $('bkw').textContent='Backup'+(d.made?' of '+d.made:'')+': '+n(d.stations,'station')+', '+n(d.speakers,'speaker')+', '+n(d.podcasts,'podcast')+'. Stations, groups, schedule and playback go back to this backup; speakers and podcasts added since stay. The radio restarts.'+(d.gone.length?' These stations are not in it and go away: '+d.gone.join(', ')+'.':'');
+ $('bko').classList.remove('hid');});
+$('bkn').addEventListener('click',()=>$('bko').classList.add('hid'));
+const bkRun=async(u,b,el)=>{el.disabled=true;say('Restoring…',60000);const d=await bkPost(u,b);el.disabled=false;say(d.status||'');if(d.ok){$('bko').classList.add('hid');setTimeout(()=>location.reload(),3500);}};
+$('bky').addEventListener('click',()=>bkRun('restore',BKT,$('bky')));
+$('bku').addEventListener('click',()=>{const b=$('bku');if(!b.dataset.sure){b.dataset.sure='1';b.textContent='Undo, sure?';setTimeout(()=>{delete b.dataset.sure;b.textContent='Undo';},5000);return;}bkRun('restoreundo','',b);});
 /* Check ports: what the server's firewall (ufw) lets in, with a small list of every port */
 $('tpc').addEventListener('click',async()=>{$('porto').classList.remove('hid');$('porth').textContent='Checking...';let d;
  try{d=await (await fetch('/api/ports')).json();}catch(e){$('porth').textContent='Could not check';return;}
@@ -5843,6 +5917,18 @@ class H(BaseHTTPRequestHandler):
                                  'xf_on': c.get('crossfade_on') is True, 'xf': c.get('crossfade', 4)}), 'application/json')
         elif self.path == '/api/night':
             self.out(json.dumps(night_get()), 'application/json')
+        elif self.path == '/api/backup':
+            b = backup.text(backup.make()).encode()
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.send_header('Content-Disposition', f'attachment; filename="homewave-settings-{time.strftime("%Y-%m-%d")}.json"')
+            self.send_header('Content-Length', str(len(b)))
+            self.send_header('Cache-Control', 'no-store')
+            self.end_headers()
+            self.wfile.write(b)
+        elif self.path == '/api/backupinfo':
+            d = backup.make()
+            self.out(json.dumps({'undo': os.path.exists(backup.UNDO), 'left': d['left_out']}), 'application/json')
         elif self.path == '/api/schedule':
             self.out(json.dumps(sched_get()), 'application/json')
         elif self.path.startswith('/api/listen?'):
@@ -5930,6 +6016,22 @@ class H(BaseHTTPRequestHandler):
                         r = {'status': radiocfg.airplay2_pair(dev[8:], pw)}
                     except Exception as e:
                         r = {'status': f'Pairing failed ({type(e).__name__})'}
+                self.out(json.dumps(r), 'application/json')
+                return
+            if a in ('restorelook', 'restore', 'restoreundo'):
+                n = int(self.headers.get('Content-Length') or 0)
+                if n > backup.LIMIT:
+                    self.close_connection = True
+                    r = {'status': 'This file is too large for a Homewave backup'}
+                elif a == 'restoreundo':
+                    r = settings_restore(open(backup.UNDO).read(), True) if os.path.exists(backup.UNDO) else {'status': 'Nothing to undo'}
+                elif a == 'restore':
+                    r = settings_restore(self.rfile.read(n).decode('utf-8', 'replace'))
+                else:
+                    try:
+                        r = backup.look(backup.load(self.rfile.read(n).decode('utf-8', 'replace')))
+                    except ValueError as e:
+                        r = {'status': str(e)}
                 self.out(json.dumps(r), 'application/json')
                 return
             if a in ('stsave', 'stdel', 'stcopy', 'hwadd', 'hwdel', 'stopts'):

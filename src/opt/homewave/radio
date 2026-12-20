@@ -655,6 +655,7 @@ TOOLS = [
     ('Connections', [('Count as played', 'plays')]),
     ('Maintenance', [('Update stations', ['radio-stations']),
                      ('Rebuild caches (also runs daily at 05:00)', ['radio-years', 'radio-stations', 'radio-refresh']),
+                     ('Back up the settings', 'backupkeep'), ('Restore a backup', ['backup.py', 'restore']),
                      ('Restart radio', 'restartradio'), ('Restart web page', 'restartweb'),
                      ('Full setup (Plex sign-in, libraries, stations, speakers, web page)', ['radio-setup'])]),
 ]
@@ -722,8 +723,8 @@ def tools_menu():
     sys.stdout.flush()
     termios.tcsetattr(TTY, termios.TCSADRAIN, OLD)
     try:
-        if what[0] == 'radio-setup':
-            subprocess.run([sys.executable, HOME_R + '/radio-setup'] + what[1:] + ['--from-terminal'])
+        if what[0] in ('radio-setup', 'backup.py'):
+            subprocess.run([sys.executable, HOME_R + '/' + what[0]] + what[1:] + ['--from-terminal'])
         else:
             for w in what:
                 print(f"\n== {w} ==", flush=True)
@@ -810,6 +811,10 @@ def ui(**kw):
         pass
 
 
+def load_queue():
+    threading.Thread(target=lambda: NET.__setitem__('queue', get(queue_path())), daemon=True).start()
+
+
 def load(*what):
     """Fetch what the open page and tab show, in the background."""
     def run():
@@ -825,7 +830,7 @@ def _poll_state():
         ST.clear()
         ST.update(d)
         if UI['tab'] == 'queue':
-            NET['queue'] = get('queue')
+            NET['queue'] = get(queue_path())
         if UI['view'] == 'home':
             NET['home'] = get('home')
         time.sleep(5)
@@ -961,16 +966,37 @@ def seek_bar(width, pos, dur):
     return '=' * k + ('>' if k < n else '') + ' ' * (n - k - 1), pos, dur
 
 
+QALL = [None]          # the whole playlist is open, from this song on
+
+
+def queue_path():
+    return 'queue' if QALL[0] is None else f'queue?n=200&start={QALL[0]}'
+
+
 def draw_queue(s, rows):
     """The Queue tab: what played before, what comes next, and songs that could not be played."""
     s.row('Previous', rows.get('Previous'), '', 'prev')
     s.row('Next up', rows.get('Next up'), '', 'next')
     d = NET.get('queue') or {}
     pos = d.get('pos')
-    for x in [x for x in d.get('items') or [] if pos is not None and x['i'] > pos + 1][:5]:
-        s.row('', ('DJ  ' if x.get('dj') else '') + x['t'], '', 'qplay/%d' % x['i'])
+    items, cnt = d.get('items') or [], d.get('count') or 0
+    if QALL[0] is None:
+        for x in [x for x in items if pos is not None and x['i'] > pos + 1][:5]:
+            s.row('', ('DJ  ' if x.get('dj') else '') + x['t'], '', 'qplay/%d' % x['i'])
     if rows.get('Playlist'):
         s.row('Playlist', 'Track ' + rows['Playlist'] + ' in ' + rows.get('Station', ''), '', 'reshuffle')
+    if cnt:
+        s.buttons([('Whole playlist' if QALL[0] is None else 'Close the playlist', 'qall', QALL[0] is not None)])
+    if QALL[0] is not None:
+        more = [('Earlier songs', 'qback', False)] if QALL[0] else []
+        if more:
+            s.buttons(more)
+        for x in items:
+            now = x['i'] == pos
+            s.add([(f"  {x['i'] + 1:>5}  ", 'lab'), (('DJ  ' if x.get('dj') else '') + x['t'], 'on' if now else 'dim' if pos is not None and x['i'] < pos else '')],
+                  'qplay/%d' % x['i'])
+        if items and items[-1]['i'] + 1 < cnt:
+            s.buttons([('Later songs', 'qfwd', False)])
     sk = ST.get('skipped')
     for n, (name, why) in enumerate((sk or {}).get('songs') or []):
         s.row('Skipped' if not n else '', name + (' (' + why + ')' if why else ''), 'bad')
@@ -1312,13 +1338,20 @@ def act(a):
     elif a in TABS:   # the open tab closes again, as on the web page
         ui(tab='' if UI['tab'] == a else a)
         if UI['tab'] == 'queue':
-            load('queue')
+            load_queue()
     elif a == 'find' or a == 'search' and UI['view'] == 'search':
         ui(view='search')
         JUMP[0] = True
         text = ask('Search: ')
         if text:
             threading.Thread(target=find, args=(text,), daemon=True).start()
+    elif a in ('qall', 'qback', 'qfwd'):
+        d = NET.get('queue') or {}
+        if a == 'qall':
+            QALL[0] = max(0, (d.get('pos') or 0) - 3) if QALL[0] is None else None
+        else:
+            QALL[0] = max(0, (QALL[0] or 0) + (200 if a == 'qfwd' else -200))
+        load_queue()
     elif a == 'clear':
         NET.pop('search', None)
     elif a == 'findpod':

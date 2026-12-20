@@ -101,6 +101,9 @@ button. Anyone at home can change the station from a phone or computer.
 - The web player works in any browser at home, phones included, in a light, dark or automatic look. Every
   button explains itself when you hover over it.
 - Your own colours: every colour of the web player is in one file you can copy and edit.
+- **Settings > Maintenance** backs up your settings to a file and puts them back: stations, groups, schedule, playback,
+  speakers, podcasts and colours. Passwords and the Plex sign-in are never in it, nor are podcast addresses that hold a
+  personal key. **Undo** takes the last restore back.
 - The `homewave` command shows the same pages in a terminal, for example over SSH: Home, Search, Stations and
   Settings, with the Queue, Lyrics and Details tabs under the player. Everything can be clicked, and every key is
   listed at the bottom.
