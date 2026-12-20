@@ -188,7 +188,7 @@ Without Plex Pass, **With similar artists** in the mix builder uses Plex's list 
 Lyrics from Plex's online service need Plex Pass; lyric files (`.lrc`) next to your songs show without it.
 
 ## Changelog
-- **2.2.0**:
+- **2.2.0** (2026-12-20):
   - **Internet radio:** find live stations by name, genre or country, try them, and add them to your stations. They show
     the song on air when the station sends it, come back by themselves after a drop, and play at the level of your music.
 - **2.1.0** (2026-12-20):
