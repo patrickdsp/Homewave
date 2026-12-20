@@ -41,9 +41,9 @@ button. Anyone at home can change the station from a phone or computer.
 - Lyrics for the song playing.
 
 ### Pages
-- **Home:** Guest DJ, similar music, Queue, Lyrics, Details and Night for what plays; search; the stations you used
-  last; go on where you left off (stations with Resume on; the × takes one off the list and keeps its place); and the
-  songs played last. **Search**, **Stations** and **Settings** have pages of their own.
+- **Home:** what plays, with Queue, Lyrics, Details, Night, Guest DJ and similar music right under it; the stations you
+  used last; go on where you left off (stations with Resume on; the × takes one off the list and keeps its place);
+  and the songs played last. **Search**, **Stations** and **Settings** have pages of their own.
 - The bar under the menu shows what plays, on every page. Click or drag its blue line to move through the song. Tap
   the bar for **Now Playing** (tap its top to close it): the waveform, volume, speakers, repeat, Guest DJ, similar
   music, queue, lyrics and night mode. Year, genre, label and your rating are by the title; **Details** has the
@@ -66,7 +66,7 @@ button. Anyone at home can change the station from a phone or computer.
 
 ### Podcasts
 
-- The search box on **Home** and **Search** finds music and podcasts. Type a name and press Enter to look for new
+- The search box on the **Search** page finds music and podcasts. Type a name and press Enter to look for new
   podcasts, or paste the address of a feed, and follow them. No account is needed. Names are looked up in Apple's
   podcast directory, which gets the words you search for, but only when you press Enter or tap **Find**.
 - Every episode keeps its place. Episodes you started show on Home under Continue listening, and one heard to the
