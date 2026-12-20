@@ -1,4 +1,4 @@
-# Homewave for Plex 2.2.0
+# Homewave for Plex 2.3.0
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Website](https://patrickdsp.github.io/Homewave/)** · **[Home Assistant](https://github.com/patrickdsp/homewave-ha)**
 
@@ -63,6 +63,27 @@ button. Anyone at home can change the station from a phone or computer.
 - Resume carries on where you left off, in every album you started.
 - Saved spots are forgotten when an album ends, or after 60 days (set in **Settings > Playback**).
 - Ideal for audiobooks and DJ sets: one station per library, in order, with Resume on.
+
+### Folders
+- Stations can play folders of music on the server, also when that music is not in Plex: DJ sets, old recordings,
+  a friend's collection. This is off until you pick a main folder on the server:
+
+  ```
+  homewave-setup folders
+  ```
+
+- Then choose **Folders** under **Music from** when you make or edit a station, and pick one folder or more. What is in
+  their subfolders plays too. Files you add later play the next time the station starts.
+- Shuffle, In order (by folder and file name, 2 before 10), Resume, crossfade, podcasts between the songs, the schedule
+  and Home Assistant work as for other stations.
+- Titles, artists and covers come from the files. Without tags the file name is used, such as `03 - Artist - Song.mp3`,
+  and a picture called cover, folder, front or album in the same folder.
+- Songs play as loud as the rest: by their ReplayGain tag, or else measured from a few pieces of the song.
+- What Plex also has keeps its rating, play count and similar music. Without Plex a song has none of these, and those
+  buttons are off while it plays.
+- Only mp3, flac, m4a, aac, ogg, opus, wav, alac, aiff and wma files in the main folder can play. Links and hidden files
+  are left out. The web page sees the names of folders and how many songs they hold, and cannot change the main folder.
+- The user that runs Homewave needs read access to the folder; setup says so when something cannot be read.
 
 ### Podcasts
 
@@ -188,6 +209,9 @@ Without Plex Pass, **With similar artists** in the mix builder uses Plex's list 
 Lyrics from Plex's online service need Plex Pass; lyric files (`.lrc`) next to your songs show without it.
 
 ## Changelog
+- **2.3.0**:
+  - **Folder stations:** play folders of music on the server, also when it is not in Plex. Off until you pick a main
+    folder with `homewave-setup folders`.
 - **2.2.0** (2026-12-20):
   - **Internet radio:** find live stations by name, genre or country, try them, and add them to your stations. They show
     the song on air when the station sends it, come back by themselves after a drop, and play at the level of your music.
@@ -394,6 +418,7 @@ If you install the program again, it can use the existing settings.
 | `homewave` | show the radio in the current terminal, for example over SSH |
 | `homewave-setup` | run setup again, or one part of it: `libraries`, `stations`, `speakers`, `network` or `ports` |
 | `homewave-setup signin` | sign in to Plex again (shows the QR code) |
+| `homewave-setup folders` | pick the main folder for stations from folders of music, or turn them off |
 | `homewave-recache` | rebuild years, stations and all station track lists |
 | `homewave-stations` | list the stations |
 | `homewave-report` | one report of the radio's state and recent logs, to paste when asking for help (passwords and pairing keys left out); `homewave-report 60` covers the last 60 minutes |
@@ -426,6 +451,7 @@ systemctl --user restart homewave-gui
 | `rating:=4`, `rating:!=4`, `rating:>2`, `rating:<5` | rating is, is not, is greater than, is less than, in stars (half stars allowed) |
 | `playlist:<Plex playlist id>` | use a Plex playlist |
 | `source:podcasts~<podcast id>` | play this podcast's episodes between the songs |
+| `folder:<folder id>` | play this folder and its subfolders; made in the station editor |
 | `live:<station id>` | play this internet radio station; made with **Add** on the Search page |
 
 Year and rating rules work on their own, or combined with genres, styles and moods. A station matches all its
@@ -458,6 +484,7 @@ rules. Unrated tracks match no rating rule.
 | `~/Homewave/colours-user.css` | your own colours, made when you pick **User** colours in **Settings > Maintenance** |
 | `~/Homewave/tls/` | the web player's certificate, for `https` |
 | `~/Homewave/cache/library.json` | every song in your music libraries, for song search, rebuilt every six hours |
+| `~/Homewave/cache/folders.json` | titles of the songs in folder stations; `folder-gain.json` has their loudness |
 | `~/Homewave/cache/podcasts/` | the feeds of the podcasts you follow |
 | `~/Homewave/cache/line-rates.json` | the rates each line out supports |
 | `~/Homewave/README.md` | this guide, copied here by setup and updates |

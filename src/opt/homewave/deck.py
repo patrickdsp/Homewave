@@ -64,7 +64,8 @@ class Deck:
 
 
 class Decks:
-    def __init__(self, sock, mpv_args, playlist, files, first, gain, xf, skip, log, solo=lambda p: False):
+    def __init__(self, sock, mpv_args, playlist, files, first, gain, xf, skip, log, solo=lambda p: False, apart=False):
+        self.apart = apart  # songs of one folder are not one album: they crossfade too
         self.solo = solo  # never crossfaded, in or out: talk
         self.sock, self.args, self.playlist, self.files = sock, mpv_args, playlist, files
         self.first, self.gain, self.xfget, self.skip, self.log = first, gain, xf, skip, log
@@ -207,7 +208,7 @@ class Decks:
                     cur = L.get('path')
                     nxt = self.nxt[1]
                     dur = L.get('duration') or 0
-                    if (not cur or os.path.dirname(cur) == os.path.dirname(nxt) or self.skip(nxt) or self.solo(cur) or self.solo(nxt)
+                    if (not cur or not self.apart and os.path.dirname(cur) == os.path.dirname(nxt) or self.skip(nxt) or self.solo(cur) or self.solo(nxt)
                             or L.get('pause') or L.get('loop-file') not in (False, 'no', None)
                             or dur < 2 * xf):
                         continue
@@ -380,5 +381,5 @@ def unstick(get, send, reset, log, every=2.0, stuck=6.0, again=15.0, stop=lambda
         since = time.time()
 
 
-def run(sock, mpv_args, playlist, files, first, gain, xf, skip=lambda p: False, log=print, solo=lambda p: False):
-    return Decks(sock, mpv_args, playlist, files, first, gain, xf, skip, log, solo).run()
+def run(sock, mpv_args, playlist, files, first, gain, xf, skip=lambda p: False, log=print, solo=lambda p: False, apart=False):
+    return Decks(sock, mpv_args, playlist, files, first, gain, xf, skip, log, solo, apart).run()

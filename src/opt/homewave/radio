@@ -3,7 +3,7 @@ import json, os, re, select, socket, ssl, subprocess, sys, termios, textwrap, th
 import urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 sys.path.insert(0, '/opt/homewave')
-import radiocfg, sources
+import folders, radiocfg, sources
 PLEX = radiocfg.plex()
 
 def mac():
@@ -280,6 +280,8 @@ def label(path):
     if sources.parts(path):  # a song of another source
         i = sources.track(path)
         return ' - '.join(x for x in (i.get('artist'), i.get('title')) if x) or sources.name_of(path)
+    if folders.title(path):
+        return folders.title(path)
     parts = path.split('/')
     name = os.path.splitext(parts[-1])[0]
     name = re.sub(r'^\d+(-\d+)?\s+', '', name)
@@ -534,6 +536,9 @@ def render():
         m = {'artist': a, 'title': b or other['title'], 'album': other['title']}
         pos = dur = pl = cnt = None
         prv, nxt = live_near(-1), live_near(1)
+    fold = None if other else folders.track(path)
+    if fold and not m.get('title'):  # a song without tags: its file name says what it is
+        m.update({'title': fold[1]}, **({'artist': fold[0]} if fold[0] and not m.get('artist') else {}))
     tr, dk = m.get('track'), m.get('disc')
     out = []
     def row(name, value):
@@ -593,7 +598,7 @@ def render():
         except ValueError:
             pass
     row('Gain', gtxt)
-    row('File', path)
+    row('File', folders.rel_of(path) if fold else path)
     return out
 
 CLICK = [None]
@@ -1247,7 +1252,7 @@ def build(width, running, rows, status_auto):
         s.row('Album', rows.get('Album', ''), '', 'play/album')
         s.line([(rows[k], a) for k, a in (('Year', 'play/year'), ('Genre', 'play/genre'), ('Label', 'play/label')) if rows.get(k, '-') != '-'])
         stars = re.split(r'\s{3,}|Album:', rows.get('Rating', ''))[0].strip()
-        if not on_live():
+        if not on_live() and not ST.get('fold'):
             s.row('Rating', stars if stars not in ('', '-') else '\u2606' * 5, 'yel' if stars not in ('', '-') else 'dim')
         s.gap()
         lv = ST.get('live') if on_live() else None
@@ -1270,6 +1275,7 @@ def build(width, running, rows, status_auto):
             s.text(status_auto)
         s.gap()
     radio_on_air = running and on_live()
+    no_plex = radio_on_air or running and ST.get('fold')  # a song from a folder that Plex does not know
     if radio_on_air:  # no song to wind through, repeat or rate, and nothing to pick others by
         s.buttons([('Previous', 'prev', False), ('Play' if paused else 'Stop', 'pause', paused), ('Next', 'next', False)])
     else:
@@ -1279,9 +1285,9 @@ def build(width, running, rows, status_auto):
                    ('Repeat', 'repeat', ST.get('loop'))])
     vol = vol_text() or '-'
     s.buttons([('−', 'voldown', False), ('Volume ' + vol, None, False), ('+', 'volup', False)]
-              + ([] if radio_on_air else [('', None, False), ('♥ Favourite', 'fav', ST.get('fav'))]))
+              + ([] if no_plex else [('', None, False), ('♥ Favourite', 'fav', ST.get('fav'))]))
     dj = ST.get('dj') or 'off'
-    if not radio_on_air:
+    if not no_plex:
         s.buttons([('Guest DJ: ' + DJNAMES.get(dj, 'Off'), 'dj', dj != 'off'),
                    ('Similar albums', 'albumradio', False), ('Similar songs', 'trackradio', False)])
     s.gap()

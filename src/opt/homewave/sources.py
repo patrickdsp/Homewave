@@ -406,6 +406,11 @@ def listing():
         if not m.FIELDS and not any(x['kind'] == k for x in out):
             out.append({'id': k, 'kind': k, 'name': m.TITLE, 'builtin': False, 'can': [a for a in ABILITIES if a in m.CAN],
                         'count': m.count({}) if hasattr(m, 'count') else '', 'state': 'ready'})
+    import folders
+    if folders.root():  # set on the server: see folders.py
+        n = next((x['n'] for x in folders.listing(600) if not x['rel']), 0)
+        out.append({'id': 'folders', 'kind': 'folders', 'name': 'Folders', 'builtin': True, 'can': ['play', 'mix'],
+                    'count': f'{n:,} songs', 'state': 'ready' if n else 'unreachable'})
     return {'sources': out, 'kinds': [{'kind': k, 'title': m.TITLE, 'can': [a for a in ABILITIES if a in m.CAN],
                                        'fields': [{'key': a, 'label': b, 'secret': bool(c)} for a, b, c in m.FIELDS]}
                                       for k, m in ks.items() if m.FIELDS]}

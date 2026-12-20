@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HOME = os.path.expanduser('~')
 import sys
 sys.path.insert(0, '/opt/homewave')
-import backup, netports, radiocfg, sources
+import backup, folders, netports, radiocfg, sources
 PLEX = radiocfg.plex()
 HEAD = open('/opt/homewave/radio').read().split('\nif len(sys.argv) > 1:')[0]
 tree = ast.parse(HEAD)
@@ -330,6 +330,8 @@ def queue(start, n):
 
 def do_song(f):
     d = all_music()
+    if f not in d['titles'] and folders.title(f) and folders.inside(f):
+        d = {'titles': {f: folders.title(f)}, 'rk': {}}
     if f not in d['titles']:
         return 'Unknown song'
     pos, cnt = R['q']('playlist-pos'), R['q']('playlist-count')
@@ -382,6 +384,11 @@ def do_click(what):
             return f'{name} is not in your music'
         return do_artist_all(name, None)
     k = R['rk_map']().get(path) if path else None
+    if not k and what == 'artist' and folders.track(path):  # a song from a folder: its artist in your own music
+        name = folders.track(path)[0]
+        if name and any(t.lower().startswith(name.lower() + ' - ') for t in all_music()['titles'].values()):
+            return do_artist_all(name, None)
+        return f'{name} is not in Plex' if name else 'Nothing to look up'
     if not k:
         return 'Nothing to look up'
     tok = open(CFG + '/token').read().strip()
@@ -1557,6 +1564,9 @@ def state():
                     if cur == SHOWS:
                         d['book'], d['plabel'] = True, sources.track(path).get('artist')
                 d['rk'] = R['rk_map']().get(path)
+                if not o and not d['rk'] and folders.track(path):  # a song from a folder that is not in Plex
+                    d['src'], d['fold'] = 'Folders', True
+                    d['art'] = '/api/folderart?f=' + folders.fid(folders.rel_of(path))
                 if d['rk']:
                     try:
                         d['aa'] = album_artist(d['rk'])
@@ -1827,6 +1837,8 @@ def st_has_opts(name, spec):
 
 
 def st_kind(spec):
+    if folders.ids(spec):
+        return 'folder'
     return 'playlist' if spec and any(x.startswith(('playlist:', 'ordered:')) for x in spec) else 'tags'
 
 
@@ -1836,8 +1848,8 @@ def opts_clean(o, spec=None):
     libs = o.get('libs', 'all')
     if libs != 'all':
         libs = [x for x in ids if x in {str(y) for y in (libs or [])}] or 'all'
-    if st_kind(spec) == 'playlist':
-        libs = 'all'  # a playlist has its own songs
+    if st_kind(spec) != 'tags':
+        libs = 'all'  # a playlist or folder has its own songs
     out = {'libs': libs, 'resume': bool(o.get('resume')), 'order': 'album' if o.get('order') == 'album' else 'shuffle'}
     if o.get('every') in sources.EVERY and o['every'] != radiocfg.EVERY and any(str(x).startswith(sources.ENTRY) for x in spec or []):
         out['every'] = o['every']
@@ -1970,7 +1982,7 @@ def st_rebuild(name):
         return None, 'Rebuilding took too long; recache will finish it.'
     out = r.stdout + r.stderr
     m = re.search(r'^station .* - (\d+) tracks', out, re.M)
-    warn = '; '.join(l.strip() for l in out.splitlines() if l.startswith(('genres not in Plex', 'years.json', 'not followed')))
+    warn = '; '.join(l.strip() for l in out.splitlines() if l.startswith(('genres not in Plex', 'years.json', 'not followed', 'folders not found')))
     if not m:
         last = (out.strip().splitlines() or [''])[-1]
         return None, last or 'Rebuilding failed'
@@ -2167,6 +2179,12 @@ def st_save(b):
         return {'status': st_name_error(name)}
     shows = [x for x in spec if x.startswith(sources.ENTRY)]
     spec = [x for x in spec if x not in shows]
+    fold = list(dict.fromkeys(folders.ids(spec)))
+    if fold:  # a station plays folders or what Plex knows of the music, not both
+        was = set(folders.ids(st_load().get(old))) if old else set()  # one that is away for now may stay
+        if not set(fold) <= {x['id'] for x in folders.listing()} | was or len(fold) > 200:
+            return {'status': 'That folder is not there any more' if folders.root() else 'Folder stations are off: run homewave-setup folders on the server'}
+        spec = [folders.ENTRY + x for x in fold]
     pos = [x for x in spec if not x.startswith(('-',) + radiocfg.LIMITS)]
     neg = [x for x in spec if x.startswith('-')]
     yrs = [x for x in spec if x.startswith(('years:', 'year:'))][:4]
@@ -2343,7 +2361,7 @@ def hw_add(name):
         spec = st_load().get(name)
     except (OSError, ValueError):
         spec = None
-    if not st_editable(spec):
+    if not st_editable(spec) or folders.ids(spec):
         return {'status': 'Only genre, style and decade stations can be added'}
     try:
         if name in hw_map():
@@ -2421,7 +2439,7 @@ def list_save(name):
         files = mpv_playlist()
     except Exception:
         files = []
-    if any(sources.parts(f) for f in files):  # Plex cannot keep these: the list stays with Homewave, in its order
+    if any(sources.parts(f) or folders.title(f) and not R['rk_map']().get(f) for f in files):  # Plex cannot keep these: the list stays with Homewave, in its order
         files = [f for f in files if f]
         try:
             names = json.load(open('/tmp/radio-names.json'))
@@ -2483,6 +2501,9 @@ def hw_after_save(old, name):
     m = hw_map()
     if (old or name) not in m:
         return ''
+    if folders.ids(st_load().get(name)):  # it plays folders now, which Plex cannot list
+        hw_remove(old or name)
+        return 'Removed its Plex playlist'
     if old and old != name:
         c = radiocfg.load()
         c['plex_playlists'][name] = c['plex_playlists'].pop(old)
@@ -3725,6 +3746,16 @@ html{--tc:var(--bg);--tc2:var(--bg);transition:--tc 2s ease,--tc2 2s ease}
 .stopt .stseg{width:fit-content}
 .sthint{color:var(--mut);font-size:12px}
 #stq{flex:1;min-width:0}
+#stfq{width:100%!important;max-width:none!important;box-sizing:border-box}
+#stfr{display:flex;flex-direction:column;gap:2px;margin-top:6px;max-height:260px;overflow-y:auto}
+#stfr .fr{display:flex;gap:2px;flex:none}
+#stfr .fr>button{display:flex;align-items:center;gap:8px;min-width:0;min-height:38px;padding:7px 10px;border-radius:8px;background:none;border:0;box-shadow:none;color:var(--fg);font:13px -apple-system,system-ui,sans-serif;text-align:left;cursor:pointer}
+#stfr .fa{flex:1}
+#stfr .ft{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#stfr .n{margin-left:auto;color:var(--mut);font-variant-numeric:tabular-nums}
+#stfr .fo{flex:none;width:44px;justify-content:center;font-size:18px!important}
+#stfr .none{padding:6px 10px;color:var(--mut)}
+@media (hover:hover){#stfr button:hover{background:rgba(var(--ink),.07)}}
 #str{display:flex;flex-direction:column;gap:2px;margin-top:6px;max-height:240px;overflow-y:auto}
 #str button{display:flex;align-items:center;gap:8px;text-align:left;padding:7px 10px;border-radius:8px;background:none;border:0;color:var(--fg);font:13px -apple-system,system-ui,sans-serif;cursor:pointer}
 #str button:hover{background:rgba(var(--ink),.07);color:var(--hi)}
@@ -4849,6 +4880,10 @@ body button:disabled:not(#_d#_d#_d#_d#_d#_d#_d#_d) svg{fill:var(--off)!important
 <div id="sted" class="hid" role="dialog" aria-modal="true" aria-labelledby="stedh"><div class="stedc">
  <h2 id="stedh">Edit station</h2>
  <label class="stl" for="stn">Name</label><input id="stn" type="text" maxlength="40" autocomplete="off"><div id="stnt" style="display:none"></div>
+ <div id="stsrw"><div class="stl">Music from</div><div class="stopt"><div class="stseg" id="stsr"><button type="button" data-v="plex">Plex</button><button type="button" data-v="fold">Folders</button></div></div></div>
+ <div id="stfol"><div class="stl">Folders</div><div class="chs" id="stfi"></div>
+ <div class="stl">Add a folder</div><input id="stfq" type="search" placeholder="Search folders" aria-label="Search folders" autocomplete="off">
+ <div id="stfr"></div></div>
  <div id="stgen"><div class="stl">Includes</div><div class="chs" id="sti"></div>
  <div class="stl">Excludes</div><div class="chs" id="stx"></div>
  <div class="stl">Add a genre, style or mood</div>
@@ -4918,7 +4953,7 @@ function drawHome(){const s=window.S;if(!HM||!s||!s.stations)return;
  $('hgo').querySelectorAll('.hc').forEach(b=>b.onclick=()=>{const x=goes[+b.dataset.i];act(x.station?'station/'+by(x.station).n:x.act);});
  $('hst').innerHTML=st.map(x=>'<button type="button" class="hs'+(x.cur?' cur':'')+'" data-n="'+x.n+'">'+esc(x.name)+'</button>').join('')+'<button type="button" class="hs all">All stations</button>';
  [...$('hst').children].forEach(b=>b.onclick=()=>b.dataset.n?act('station/'+b.dataset.n):go('stations'));
- const at=$('hre').scrollLeft;$('hre').innerHTML=HM.recent.map((x,i)=>{const j=x.t.indexOf(' - '),a=j>0?x.t.slice(0,j):'',t=j>0?x.t.slice(j+3):x.t;return '<button type="button" class="hr" data-i="'+i+'" title="Play '+esc(x.t)+' next"><span class="ha">'+artImg(x.rk)+'</span><b>'+esc(t)+'</b><span>'+esc(a)+'</span></button>';}).join('');
+ const at=$('hre').scrollLeft;$('hre').innerHTML=HM.recent.map((x,i)=>{const j=x.t.indexOf(' - '),a=j>0?x.t.slice(0,j):'',t=j>0?x.t.slice(j+3):x.t;return '<button type="button" class="hr" data-i="'+i+'" title="Play '+esc(x.t)+' next"><span class="ha">'+artImg(x.rk,x.art)+'</span><b>'+esc(t)+'</b><span>'+esc(a)+'</span></button>';}).join('');
  [...$('hre').children].forEach(b=>b.onclick=()=>act('song?f='+encodeURIComponent(HM.recent[+b.dataset.i].f)));$('hre').scrollLeft=at;hrEnds();}
 /* Continue listening and Recently played are one row each: swipe it, or use the arrows with a mouse */
 function hrEnds(){['hgo','hre'].forEach(k=>{const r=$(k),h=r.parentNode.querySelector('.hrb'),b=h.children;b[0].disabled=r.scrollLeft<4;b[1].disabled=r.scrollLeft+r.clientWidth>r.scrollWidth-4;h.style.visibility=r.scrollWidth>r.clientWidth+4?'':'hidden';});}
@@ -5121,7 +5156,7 @@ function show(s){
  $('rep').classList.toggle('on',!!s.loop);$('shf').classList.toggle('on',!!s.shuf);$('shf').disabled=!!s.book||!!s.live;liveBar(s);
  const rt=r['Rating:']||[];const st=rt[0]&&rt[0]!=='-'&&!rt[0].startsWith('Album:')?rt[0]:'';const ar=part(rt,'Critic Rating:')||part(rt,'Album:');
  if(!RATING){RATING=1;$('rate').innerHTML='<div class="stars" id="stars" role="slider" tabindex="0" aria-label="Your rating" aria-valuemin="0" aria-valuemax="5"></div>';}
- if(!rateHold)drawStars(s.rk?(s.stars||0):0);$('rate').parentNode.classList.toggle('hid',!s.rk);$('simw').querySelectorAll('button').forEach(b=>b.disabled=!s.rk||!s.radio);$('djs').disabled=!!s.live;
+ if(!rateHold)drawStars(s.rk?(s.stars||0):0);$('rate').parentNode.classList.toggle('hid',!s.rk);$('simw').querySelectorAll('button').forEach(b=>b.disabled=!s.rk||!s.radio);$('djs').disabled=!!(s.live||s.fold);
  const p=s.pos,d=s.dur;
  curDur=d;if(!drag){const w=(p!=null&&d)?Math.min(100,p/d*100):0;$('fill').style.width=w+'%';$('knob').style.left=w+'%';drawWave(w/100);}
  if(!drag)$('pos').textContent=fmt(p)+(s.paused?'  (paused)':'');
@@ -5383,8 +5418,9 @@ async function openEd(name,kind,grp){let spec=[];
  let inPlex=false,d;try{d=await (await fetch('/api/station?name='+encodeURIComponent(name||''))).json();}catch(e){return;}
  if(name){if(!d.editable&&!d.options)return;spec=d.spec||[];inPlex=!!d.plex;}
  if(spec.length===1&&spec[0]==='*')spec=[];
- ED={old:name,full:!name||!!d.editable,spec:spec.filter(x=>!x.startsWith('years:')&&!x.startsWith('year:')&&!x.startsWith('rating:')&&!x.startsWith('source:')),pod:spec.filter(x=>x.startsWith('source:')).map(x=>x.slice(7)),shows:d.shows||[],opts:Object.assign({libs:'all',resume:false,order:'shuffle',every:10},d.opts||{}),libs:d.libs||[]};
+ ED={old:name,full:!name||!!d.editable,spec:spec.filter(x=>!x.startsWith('years:')&&!x.startsWith('year:')&&!x.startsWith('rating:')&&!x.startsWith('source:')&&!x.startsWith('folder:')),fol:spec.filter(x=>x.startsWith('folder:')).map(x=>x.slice(7)),canFol:!!d.folders,pod:spec.filter(x=>x.startsWith('source:')).map(x=>x.slice(7)),shows:d.shows||[],opts:Object.assign({libs:'all',resume:false,order:'shuffle',every:10},d.opts||{}),libs:d.libs||[]};
  ED.pod.forEach(k=>{if(!ED.shows.some(x=>x.id===k))ED.shows.push({id:k,title:'Not followed any more'});});
+ ED.src=ED.fol.length?'fold':'plex';FAT='';$('stfq').value='';if(ED.canFol||ED.fol.length)loadFol();
  ED.ren=!ED.full&&!!d.deletable;const nm=ED.full||ED.ren;
  $('stgen').style.display=ED.full?'':'none';$('stn').style.display=nm?'':'none';$('stnt').style.display=nm?'none':'';$('stnt').textContent=d.pretty||name||'';$('stlw').style.display=(d.kind==='playlist'||ED.libs.length<2)?'none':'';drawOpts();
  ED.yr=spec.map(x=>{let m=/^years:(\d{1,4})-(\d{4})$/.exec(x);if(m)return {op:'..',a:m[1],b:m[2]};m=/^year:(=|!=|>|<)(\d{4})$/.exec(x);return m?{op:m[1],a:m[2],b:''}:null;}).filter(Boolean);drawYr();ED.rat=spec.map(x=>/^rating:(=|!=|>|<)(\d(?:\.5)?)$/.exec(x)).filter(Boolean).map(m=>({op:m[1],v:+m[2]}));drawRat();$('stn').value=(name||'').split('@@')[0];$('stedh').textContent=name?(/^\d{4}s$/.test(name)||(spec.length&&spec.every(x=>x.startsWith('years:')||x.startsWith('year:')||x.startsWith('rating:')||x.startsWith('-')))?'Edit decade':'Edit station'):(kind==='decade'?'New decade':'New station');edAuto();
@@ -5392,7 +5428,7 @@ async function openEd(name,kind,grp){let spec=[];
  EDM='i';[...$('stmode').children].forEach(x=>x.classList.toggle('on',x.dataset.m==='i'));$('stq').value='';$('stinfo').textContent='';$('stinfo').className='';edBusy(false);drawEd();drawRes();
  ED.grp=name?(d.grp!=null?d.grp:2):(grp!=null?grp:kind==='decade'?1:2);$('stgrp').style.display=d.fixed?'none':'';$('stpfx').style.display=d.fixed?'':'none';drawGrp();
  $('sted').classList.remove('hid');document.body.style.overflow='hidden';ED.snap=edSnap();if(!name)$('stn').focus();}
-const edSnap=()=>JSON.stringify([$('stn').value,ED.spec,ED.pod,ED.yr,ED.rat,ED.opts]);
+const edSnap=()=>JSON.stringify([$('stn').value,ED.src,ED.src==='fold'?ED.fol:ED.spec,ED.pod,ED.yr,ED.rat,ED.opts]);
 /* rating rules, like Plex's: Track rating is / is not / is greater than / is less than, in stars */
 const ROPS=[['=','is'],['!=','is not'],['>','is greater than'],['<','is less than']];
 function drawRat(){const R=ED.rat||[];
@@ -5414,8 +5450,31 @@ function drawEd(){const ch=(e,neg)=>{const [k,n]=tagLabel(e),c=tagCount(e);
  const pos=ED.spec.filter(e=>!e.startsWith('-')),neg=ED.spec.filter(e=>e.startsWith('-'));
  $('sti').innerHTML=pos.map(e=>ch(e)).join('')||'<span class="none">'+((ED.yr||[]).length?'All music from these years.':ED.pod.length&&!(ED.rat||[]).length?'Only the podcasts picked below.':'Everything in the chosen libraries.')+'</span>';
  $('stx').innerHTML=neg.map(e=>ch(e,1)).join('')||'<span class="none">None</span>';
- drawPods();const tot=pos.reduce((a,e)=>a+(tagCount(e)||0),0);
- if(!$('stinfo').classList.contains('err')&&!$('stsv').disabled)$('stinfo').textContent=tot?'About '+tot.toLocaleString()+' tracks':'';}
+ drawSrc();drawPods();const tot=pos.reduce((a,e)=>a+(tagCount(e)||0),0);
+ if(!$('stinfo').classList.contains('err')&&!$('stsv').disabled)$('stinfo').textContent=ED.src==='fold'||!tot?'':'About '+tot.toLocaleString()+' tracks';}
+/* folders of music on the server: shown by name and number of songs; only their id is ever sent */
+let FOL=null,FAT='';
+async function loadFol(){try{FOL=(await (await fetch('/api/folders')).json()).rows;}catch(e){FOL=[];}if(ED)drawFol();}
+function drawSrc(){const f=ED.src==='fold',dec=/decade/.test($('stedh').textContent);$('stsrw').style.display=ED.full&&!dec&&(ED.canFol||ED.fol.length)?'':'none';$('stfol').style.display=ED.full&&f?'':'none';
+ if(ED.full){$('stgen').style.display=f?'none':'';$('stlw').style.display=f||ED.libs.length<2?'none':'';$('stpx').style.display=f||!ED.old?'none':'';}
+ [...$('stsr').children].forEach(b=>b.classList.toggle('on',b.dataset.v===ED.src));drawFol();}
+const folName=r=>r?r.split('/').pop():'All folders';
+function drawFol(){if(ED.src!=='fold')return;const by=Object.fromEntries((FOL||[]).map(r=>[r[0],r]));
+ $('stfi').innerHTML=ED.fol.map(i=>{const r=by[i];return '<span class="ch"><b>'+esc(r?folName(r[1]):FOL?'Folder not found':'\u2026')+'</b>'+(r?'<i>'+r[2].toLocaleString()+'</i>':'')+'<button type="button" data-f="'+i+'" aria-label="Remove">&times;</button></span>';}).join('')||'<span class="none">None yet. Pick them below; what is in a folder comes along, its subfolders too.</span>';
+ if(!FOL){$('stfr').innerHTML='<div class="none">Reading the folders\u2026</div>';return;}
+ const q=$('stfq').value.trim().toLowerCase(),pre=FAT?FAT+'/':'',kid=r=>r[1]&&r[1].startsWith(pre)&&!r[1].slice(pre.length).includes('/');
+ const rows=FOL.filter(q?r=>r[1].toLowerCase().includes(q):r=>FAT?kid(r):!r[1]||kid(r)),has=new Set();FOL.forEach(r=>{const j=r[1].lastIndexOf('/');if(j>0)has.add(r[1].slice(0,j));});
+ const under=r=>ED.fol.some(i=>by[i]&&(by[i][1]===r[1]||!by[i][1]||r[1].startsWith(by[i][1]+'/')));
+ $('stfr').innerHTML=(FAT&&!q?'<div class="fr"><button type="button" class="fa" data-up="1">\u2039 '+esc(FAT)+'</button></div>':'')+rows.slice(0,200).map(r=>'<div class="fr"><button type="button" class="fa'+(under(r)?' used':'')+'" data-f="'+r[0]+'"'+(under(r)?' disabled':'')+'><span class="ft">'+esc(q?r[1]||folName(''):folName(r[1]))+'</span><span class="n">'+r[2].toLocaleString()+'</span></button>'+(r[1]&&has.has(r[1])?'<button type="button" class="fo" data-o="'+esc(r[1])+'" aria-label="Open '+esc(folName(r[1]))+'">\u203a</button>':'')+'</div>').join('')
+  +(rows.length>200?'<div class="none">And '+(rows.length-200).toLocaleString()+' more: search for a name.</div>':'')||'<div class="none">'+(q?'No folder matches.':'No folders with music.')+'</div>';}
+$('stsr').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!ED)return;ED.src=b.dataset.v;$('stinfo').textContent='';$('stinfo').className='';drawEd();});
+$('stfq').addEventListener('input',drawFol);
+$('stfi').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!ED)return;ED.fol=ED.fol.filter(x=>x!==b.dataset.f);drawEd();});
+$('stfr').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!ED)return;
+ if(b.dataset.up){FAT=FAT.includes('/')?FAT.slice(0,FAT.lastIndexOf('/')):'';drawFol();}
+ else if(b.dataset.o){FAT=b.dataset.o;$('stfq').value='';drawFol();$('stfr').scrollTop=0;}
+ else if(b.dataset.f){const r=FOL.find(x=>x[0]===b.dataset.f);  /* a folder takes the place of those in it */
+  ED.fol=ED.fol.filter(i=>{const y=FOL.find(x=>x[0]===i);return !y||r[1]&&!y[1].startsWith(r[1]+'/');}).concat(r[0]);if(!$('stn').value.trim()&&r[1])$('stn').value=folName(r[1]).slice(0,40);drawEd();}});
 function drawRes(){const q=$('stq').value.trim().toLowerCase(),r=[];
  if(q&&TT){for(const k of ['genre','style','mood'])for(const [n,c] of Object.entries(TT[k]||{}))if(n.toLowerCase().includes(q))r.push([k,n,c]);}
  r.sort((a,b)=>{const s=x=>x[1].toLowerCase().startsWith(q)?0:1;return s(a)-s(b)||(b[2]||0)-(a[2]||0)||a[1].localeCompare(b[1]);});
@@ -5437,7 +5496,7 @@ $('str').addEventListener('click',e=>{const b=e.target.closest('button[data-e]')
 ['sti','stx'].forEach(id=>$(id).addEventListener('click',e=>{const b=e.target.closest('button[data-e]');if(!b)return;ED.spec=ED.spec.filter(x=>x!==b.dataset.e);drawEd();drawRes();}));
 function drawPods(){$('stpod').style.display=ED.full&&ED.shows.length?'':'none';
  $('stpods').innerHTML=ED.shows.map(x=>'<button type="button" data-p="'+esc(x.id)+'" class="'+(ED.pod.includes(x.id)?'on':'')+'">'+esc(x.title)+'</button>').join('');
- $('stevw').style.display=ED.pod.length&&(ED.spec.some(e=>!e.startsWith('-'))||(ED.yr||[]).length||(ED.rat||[]).length)?'':'none';
+ $('stevw').style.display=ED.pod.length&&(ED.src==='fold'||ED.spec.some(e=>!e.startsWith('-'))||(ED.yr||[]).length||(ED.rat||[]).length)?'':'none';
  [...$('stev').children].forEach(b=>b.classList.toggle('on',+b.dataset.v===ED.opts.every));}
 $('stpods').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!ED)return;const k=b.dataset.p;ED.pod=ED.pod.includes(k)?ED.pod.filter(x=>x!==k):ED.pod.concat(k);drawEd();});
 $('stev').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!ED)return;ED.opts.every=+b.dataset.v;drawPods();});
@@ -5460,10 +5519,10 @@ async function edPost(a,b){const r=await fetch('/api/'+a,{method:'POST',headers:
 $('stsv').onclick=async()=>{if(!ED.full){edBusy(true);$('stinfo').className='';$('stinfo').textContent='Saving and building the station...';
   let j;try{j=await edPost('stopts',{name:ED.old,rename:ED.ren?$('stn').value:'',opts:ED.opts});}catch(e){j={status:'Failed'};}edBusy(false);lastSt='';refresh();
   if(j.tracks!=null){$('msg').textContent=j.status+(j.warn?' ('+j.warn+')':'');clearTimeout(msgT);msgT=setTimeout(()=>{$('msg').textContent='';},6000);closeEd();}else edErr(j.status||'Failed');return;}
- let spec=ED.spec.slice();
- for(const r of (ED.yr||[])){if(!/^\d{4}$/.test(r.a)&&!(r.op==='..'&&/^\d{1,4}$/.test(r.a))||(r.op==='..'&&(!/^\d{4}$/.test(r.b)||+r.a>+r.b)))return edErr('Each year rule needs 4-digit years, the first not after the second.');spec.push(r.op==='..'?'years:'+r.a+'-'+r.b:'year:'+r.op+r.a);}
- (ED.rat||[]).forEach(r=>spec.push('rating:'+r.op+r.v));
- if(!$('stn').value.trim()){const a=autoName();if(!a)return edErr('Give the station a name.');$('stn').value=a;}if(spec.length&&!spec.some(e=>!e.startsWith('-')))return edErr('Add a genre, style or mood to include, a range of years or a rating, for the exclusions to apply to.');
+ const fo=ED.src==='fold';let spec=fo?ED.fol.map(i=>'folder:'+i):ED.spec.slice();if(fo&&!spec.length)return edErr('Pick a folder first.');
+ for(const r of (fo?[]:ED.yr||[])){if(!/^\d{4}$/.test(r.a)&&!(r.op==='..'&&/^\d{1,4}$/.test(r.a))||(r.op==='..'&&(!/^\d{4}$/.test(r.b)||+r.a>+r.b)))return edErr('Each year rule needs 4-digit years, the first not after the second.');spec.push(r.op==='..'?'years:'+r.a+'-'+r.b:'year:'+r.op+r.a);}
+ if(!fo)(ED.rat||[]).forEach(r=>spec.push('rating:'+r.op+r.v));
+ if(!$('stn').value.trim()){const a=fo?'':autoName();if(!a)return edErr('Give the station a name.');$('stn').value=a;}if(spec.length&&!spec.some(e=>!e.startsWith('-')))return edErr('Add a genre, style or mood to include, a range of years or a rating, for the exclusions to apply to.');
  ED.pod.forEach(k=>spec.push('source:'+k));
  edBusy(true);$('stinfo').className='';$('stinfo').textContent='Saving and building the station. Large stations can take a minute...';
  let j;try{j=await edPost('stsave',{old:ED.old,name:$('stn').value,spec,opts:ED.opts,grp:ED.grp});}catch(e){j={status:'Failed'};}
@@ -5796,7 +5855,7 @@ const TIPS=[
 ['.trl .trp','Play the whole album'],['.trl .trr','Play this song next'],
 ['.chs .ch button','Take this out'],['#mixs button[data-v="0"]','Only songs by the artists and albums picked'],['#mixs button[data-v="1"]','Add songs by similar artists too'],
 ['#mixc','Clear the mix'],['#mixp','Play the mix'],['#sac','Clear the Sonic Adventure'],['#sago','Play a path of similar songs from the start song to the end song'],
-['#stn','Name of the station'],['#stq','Find genres, styles and moods to add'],['#sya','Only songs from these years'],['#sra','Only songs with this rating'],
+['#stn','Name of the station'],['#stq','Find genres, styles and moods to add'],['#stfq','Find a folder by its name'],['#sya','Only songs from these years'],['#sra','Only songs with this rating'],
 ['#stpl','Make a Plex smart playlist from this station'],['#stdl','Delete this station'],['#stdp','Make a copy of this station'],['#stcn','Close without saving'],['#stsv','Save the station'],
 ['.lrate','Auto plays each song at its own rate. Pick one rate if your amplifier or DAC clicks or mutes when the rate changes. Rates show once this output has been idle'],['.djw','Guest DJ: picks songs to play between the station\'s songs'],['.gh span','Click to rename this group'],['.gh .ghc','Show or hide the stations'],['#stgrp button','Show the station in this group'],['.mx','Add to or take out of the mix'],['.sapk','Add to or take out of the Sonic Adventure'],['.stb.stnew','Make a new station in this group'],['button[data-m=i]','Add what you pick next to the station'],['button[data-m=e]','Leave what you pick next out of the station'],['#stord button[data-v=shuffle]','Play the station shuffled'],['#stord button[data-v=album]','Play album by album, track by track']];
 function tips(){TIPS.forEach(([q,t])=>document.querySelectorAll(q).forEach(e=>{if(!e.dataset.own&&e.title!==t)e.title=t;}));}
@@ -6016,8 +6075,15 @@ class H(BaseHTTPRequestHandler):
             self.out(json.dumps({'name': n, 'spec': spec, 'editable': st_editable(spec, n), 'plex': n in hw_map() if n else False,
                                  'options': bool(n) and st_has_opts(n, spec), 'pretty': R['pretty'](n) if n else '', 'kind': st_kind(spec), 'all': False, 'deletable': bool(n) and bool(spec) and st_deletable(spec, n), 'grp': R['group'](n) if n else None, 'fixed': n in radiocfg.C.get('pinned', []),
                                  'opts': radiocfg.st_opts(n) if n else dict(radiocfg.OPT_DEFAULT),
-                                 'shows': [{'id': 'podcasts~' + x['id'], 'title': x['title']} for x in pod().mine()],
+                                 'shows': [{'id': 'podcasts~' + x['id'], 'title': x['title']} for x in pod().mine()], 'folders': bool(folders.root()),
                                  'libs': [{'id': str(l['id']), 'title': l['title']} for l in radiocfg.music()]}), 'application/json')
+        elif self.path == '/api/folders':
+            try:  # names and counts only; stations are made with the id
+                d = {'on': bool(folders.root()), 'rows': [[x['id'], x['rel'], x['n']] for x in folders.listing()]}
+            except Exception as e:
+                print('folders:', type(e).__name__, flush=True)
+                d = {'on': True, 'rows': []}
+            self.out(json.dumps(d), 'application/json')
         elif self.path == '/api/tagtotals':
             self.out(json.dumps(tag_totals()), 'application/json')
         elif self.path == '/api/job':
@@ -6062,10 +6128,10 @@ class H(BaseHTTPRequestHandler):
                 print('radio directory:', type(e).__name__, flush=True)
                 d = {'error': 'The radio directory gave no answer. Try again later'}
             self.out(json.dumps(d), 'application/json')
-        elif self.path.startswith('/api/srcart?'):
+        elif self.path.startswith(('/api/srcart?', '/api/folderart?')):
             q = urllib.parse.parse_qs(self.path.split('?', 1)[1])
             try:
-                a = sources.art(q['p'][0]) if 'p' in q else sources.art(sources.address('podcasts', q['show'][0], '-'))
+                a = folders.cover(q['f'][0]) if self.path.startswith('/api/folderart?') else sources.art(q['p'][0]) if 'p' in q else sources.art(sources.address('podcasts', q['show'][0], '-'))
             except Exception:
                 a = None
             if not a:
@@ -6727,6 +6793,10 @@ def home_hide(k):
     return 'Taken out of Continue listening'
 
 
+def _fold_art(path, rk):
+    return {'art': '/api/folderart?f=' + folders.fid(folders.rel_of(path))} if not rk and folders.title(path) else {}
+
+
 def home():
     """What the Home page shows besides the stations: places to go on from, and what was played last."""
     try:
@@ -6740,6 +6810,7 @@ def home():
         try:
             r = json.load(open(f"{CFG}/resume-{radiocfg.st_slug(k)}.json"))
             go.append({'title': R['full'](k), 'sub': lib['titles'].get(r['path']) or R['label'](r['path']), 'pos': float(r.get('pos') or 0),
+                       **_fold_art(r['path'], lib['rk'].get(r['path'])),
                        'rk': lib['rk'].get(r['path']), 'id': 'station:' + k, 'station': k, 'now': k == now, 'ts': r.get('ts') or 0})
         except (OSError, ValueError, KeyError, TypeError):
             pass
@@ -6769,7 +6840,8 @@ def home():
     go = sorted((x for x in go if x['ts'] > hid.get(x['id'], 0)), key=lambda x: -x['ts'])
     rec = recent_load()
     return {'go': go[:6], 'stations': list(dict.fromkeys(x.get('station') for x in rec if x.get('station'))),
-            'recent': [{'f': x['path'], 't': x.get('title') or '', 'rk': x.get('rk')} for x in rec if x['path'] in lib['titles']][:40]}
+            'recent': [dict({'f': x['path'], 't': x.get('title') or '', 'rk': x.get('rk')}, **_fold_art(x['path'], x.get('rk')))
+                       for x in rec if x['path'] in lib['titles'] or folders.title(x['path'])][:40]}
 
 
 threading.Thread(target=count_tags, daemon=True).start()

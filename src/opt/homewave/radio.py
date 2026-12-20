@@ -175,6 +175,18 @@ if LIVE:
     if not sources.track(_a):
         sys.exit("this radio station is not there any more")
     ordered, cached = True, {'files': [_a], 'titles': {_a: sources.track(_a)['title']}, 'rk': {}}
+FOLDERS = [x[7:] for x in spec if x.startswith('folder:')]  # music in folders on this server: see folders.py
+if FOLDERS:
+    import folders
+    spec = ['folder:']
+    try:
+        cached, _n = folders.songs(FOLDERS)
+    except LookupError as e:
+        sys.exit(str(e))
+    if _n:
+        print("folders not found (skipped): %d" % _n, flush=True)
+    if not cached['files']:
+        sys.exit("no music in these folders")
 if SHOWS and not spec:
     cached = {'files': [], 'titles': {}, 'rk': {}}  # only shows
 EPS = {}
@@ -378,7 +390,7 @@ if ordered and root is not None:
         files.sort(key=lambda f: rank.get(f, len(rank)))
 if LIBPATHS:
     files = [f for f in files if f.startswith(LIBPATHS + ('homewave://',))]  # other sources: see sources.py
-if OPT['order'] == 'album' and root is None and spec and not spec[0].startswith('ordered:'):
+if OPT['order'] == 'album' and root is None and spec and not FOLDERS and not spec[0].startswith('ordered:'):
     files.sort()  # album by album: the folders keep each album's tracks together and in order
 if EPS:
     EPS = dict(list(EPS.items())[:max(1, len(files) // OPT['every'])]) if files else EPS
@@ -388,7 +400,7 @@ if (stylemode or moodmode) and not files:
 if not ordered:
     random.shuffle(files)
 if EPS:
-    files = sources.mix(files, EPS, OPT['every'], ordered)
+    files = sources.mix(files, EPS, OPT['every'], ordered and not FOLDERS)
 
 fresh = False
 start = None  # an album picked from the song playing: carry on with that song, at its place in the album
@@ -478,6 +490,9 @@ else:
             if p.get('file'):
                 titles[p.get('file')] = (a + ' - ' if a else '') + (t.get('title') or '')
                 rk_cache[p.get('file')] = t.get('ratingKey')
+    json.dump({'files': CACHEFILES, 'titles': titles, 'rk': rk_cache}, open(cache + '.tmp', 'w'))
+    os.replace(cache + '.tmp', cache)
+if FOLDERS:
     json.dump({'files': CACHEFILES, 'titles': titles, 'rk': rk_cache}, open(cache + '.tmp', 'w'))
     os.replace(cache + '.tmp', cache)
 titles = dict(titles, **EPS)
@@ -601,7 +616,8 @@ def gain_for(path):
         except (OSError, ValueError):
             k = None
     if not k:
-        return 0.0
+        import folders  # not in Plex: a song from a folder says for itself how loud it is
+        return folders.gain(path)
     try:
         r = ET.parse(urllib.request.urlopen(f"{PLEX}/library/metadata/{k}?X-Plex-Token={tok}", timeout=3)).getroot()
     except Exception:
@@ -820,5 +836,5 @@ if DECKS:
     import deck
     sys.exit(deck.run(SOCK, ['--no-video', SCRIPT, '--really-quiet', '--audio-device=' + SINK, '--audio-samplerate=%d' % RATE0], '/tmp/radio.m3u', files,
                       first, gain_cached, radiocfg.crossfade, skip=lambda p: p in SPOTSEEK, solo=lambda p: p.startswith('homewave://') and _talk(p),
-                      log=lambda m: print(m, flush=True)))
+                      log=lambda m: print(m, flush=True), apart=bool(FOLDERS) and not ordered))
 subprocess.run(['mpv', '--no-video', SCRIPT, '--really-quiet', '--audio-device=' + SINK, '--audio-samplerate=%d' % RATE0, '--input-ipc-server=' + SOCK, '--playlist=/tmp/radio.m3u', '--ytdl=no', '--loop-playlist=' + ('force' if LIVE else 'inf'), '--playlist-start=' + str(first), '--volume-gain=' + str(round(gain_cached(files[first]), 2))])
