@@ -25,7 +25,7 @@ and, where it makes sense:
 
 Settings are in ~/Homewave/sources.json. Secrets are apart, in ~/Homewave/secrets/ID.json, for this user only;
 nothing here prints them or hands them to the web page."""
-import fcntl, glob, importlib, json, os, re, sys, time, urllib.parse
+import fcntl, glob, importlib, itertools, json, os, re, sys, time, urllib.parse
 sys.path.insert(0, '/opt/homewave')
 import radiocfg
 
@@ -201,6 +201,54 @@ def book(key):
     seen = places()
     rows = [x for x in rows if not (seen.get(x[0]) or {}).get('done')] or rows
     return {'files': [p for p, _ in rows], 'titles': dict(rows), 'rk': {}}
+
+
+# ---------------------------------------------------------------- mixed stations and lists
+
+ENTRY = 'source:'  # in a station: source:SOURCE~GROUP, a show whose items play between the songs
+EVERY = (3, 5, 10, 20)  # songs between two of them
+LISTS = radiocfg.CFG + '/lists'  # saved lists with songs of several sources, which Plex could not keep
+
+
+def items_of(shows):
+    """({address: title}, [shows that are gone]) of these shows, taking turns; what was heard is left out."""
+    rows, gone, seen = [], [], places()
+    for k in shows:
+        try:
+            d = book(k)
+            rows.append([(p, d['titles'][p]) for p in d['files'] if not (seen.get(p) or {}).get('done')])
+        except Exception:
+            gone.append(k)
+    return dict(x for turn in itertools.zip_longest(*rows) for x in turn if x), gone
+
+
+def mix(songs, items, every, albums=False):
+    """One item after every so many songs; with ALBUMS only where an album ends."""
+    if not songs:
+        return list(items)
+    out, rest, n = [], iter(items), 0
+    for i, f in enumerate(songs):
+        if n >= every and not (albums and os.path.dirname(f) == os.path.dirname(songs[i - 1])):
+            x = next(rest, None)
+            if x:
+                out.append(x)
+                n = 0
+        out.append(f)
+        n += 1
+    x = next(rest, None) if n >= every or len(out) == len(songs) else None
+    return out + [x] if x else out
+
+
+def list_path(i):
+    """The file of a saved list, for the id in its station's entry (hw-...); None for a Plex playlist."""
+    return f'{LISTS}/{i}.json' if re.fullmatch(r'hw-[0-9a-f]{12}', str(i)) else None
+
+
+def list_keep(files, titles, rk):
+    i = 'hw-' + os.urandom(6).hex()
+    os.makedirs(LISTS, exist_ok=True)
+    _write(list_path(i), {'files': files, 'titles': titles, 'rk': rk})
+    return i
 
 
 # ---------------------------------------------------------------- places: how far each item was played

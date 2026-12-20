@@ -64,6 +64,10 @@ button. Anyone at home can change the station from a phone or computer.
 - Every episode keeps its place. Episodes you started show on Home under Continue listening, and one heard to the
   end counts as played. The next in the list follows by itself: newest first, or from the start for a serial.
 - While a podcast plays, two more buttons jump 10 seconds back or ahead.
+- **Mixed stations:** in the station editor, pick podcasts to play between the songs: one episode after every 3, 5,
+  10 or 20. A station can also be podcasts only. Episodes heard to the end are left out.
+- **Mixed lists:** **Play next** and **Add to queue** put an episode between the songs that play. Saved as a station,
+  such a queue keeps its order; Homewave keeps it itself, as Plex cannot hold podcasts.
 - Feeds are read every hour. Episodes play straight from the podcast's own server and are not downloaded.
 
 ### Speakers
@@ -370,6 +374,7 @@ systemctl --user restart homewave-gui
 | `year:=1975`, `year:!=1975`, `year:>1975`, `year:<1975` | year is, is not, is greater than, is less than |
 | `rating:=4`, `rating:!=4`, `rating:>2`, `rating:<5` | rating is, is not, is greater than, is less than, in stars (half stars allowed) |
 | `playlist:<Plex playlist id>` | use a Plex playlist |
+| `source:podcasts~<podcast id>` | play this podcast's episodes between the songs |
 
 Year and rating rules work on their own, or combined with genres, styles and moods. A station matches all its
 rules. Unrated tracks match no rating rule.

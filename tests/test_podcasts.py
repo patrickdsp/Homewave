@@ -159,6 +159,71 @@ except ValueError:
         self.assertFalse(json.loads(web.get('/api/podcast?id=' + gid))['episodes'][0]['done'])
 
 
+class Mixed(Base):
+    """Stations and lists with songs from Plex and episodes of podcasts."""
+
+    def setUp(self):
+        self.songs = [track(n, 'Abe' if n < 5 else 'Bea', 'One' if n < 5 else 'Two', n, 1999) for n in range(1, 9)]
+        self.plex = Plex(self.songs)
+        self.addCleanup(self.plex.close)
+        self.box = Sandbox(self.plex.url, config={'plex_plays': False}, stations={'jazz': ['Jazz']})
+        self.addCleanup(self.box.close)
+        self.host = Host(self.box.dir)
+        self.addCleanup(self.host.close)
+        self.web = self.web_player()
+        self.follow(self.web)
+        self.show = 'podcasts~' + json.loads(self.web.get('/api/podcasts'))[0]['id']
+
+    def save(self, spec, **opts):
+        return self.web.post('stsave', {'old': 'jazz', 'name': 'jazz', 'spec': spec, 'opts': opts})
+
+    def test_how_they_are_mixed(self):
+        self.box.python("""
+import sources
+m = sources.mix
+s = ['/a/1', '/a/2', '/a/3', '/b/1', '/b/2', '/b/3', '/b/4']
+assert m(s, ['x', 'y', 'z'], 3) == ['/a/1', '/a/2', '/a/3', 'x', '/b/1', '/b/2', '/b/3', 'y', '/b/4'], m(s, ['x', 'y', 'z'], 3)
+assert m(s, ['x', 'y'], 2, True) == ['/a/1', '/a/2', '/a/3', 'x', '/b/1', '/b/2', '/b/3', '/b/4', 'y'], m(s, ['x', 'y'], 2, True)
+assert m(s[:2], ['x', 'y'], 10) == ['/a/1', '/a/2', 'x'] and m([], ['x', 'y'], 3) == ['x', 'y'] and m(s, [], 3) == s
+assert sources.list_path('hw-0123456789ab') and not sources.list_path('hw-../../config') and not sources.list_path('77')
+""")
+
+    def test_station_with_songs_and_episodes(self):
+        r = self.save(['Jazz', 'source:' + self.show], every=3)
+        self.assertEqual((r['tracks'], r.get('warn')), (10, ''))  # 8 songs, 2 of the 3 episodes fit
+        self.assertEqual(self.box.read('stations.json')['jazz'], ['Jazz', 'source:' + self.show])
+        self.assertEqual(self.box.read('station-opts.json')['jazz']['every'], 3)
+        self.assertEqual(len(self.box.read('cache/jazz.json')['files']), 8)  # new episodes are looked up at every start
+        d = json.loads(self.web.get('/api/station?name=jazz'))
+        self.assertEqual((d['editable'], [x['title'] for x in d['shows']], d['opts']['every']), (True, ['Tall Tales'], 3))
+
+    def test_only_podcasts_and_one_heard(self):
+        self.assertEqual(self.save(['source:' + self.show])['tracks'], 3)
+        gid = self.show.split('~')[1]
+        p = json.loads(self.web.get('/api/podcast?id=' + gid))['episodes'][0]['p']
+        self.web.post('podmark?v=1&p=' + urllib.parse.quote(p, safe=''))
+        self.assertEqual(self.save(['source:' + self.show])['tracks'], 2)
+
+    def test_podcast_not_followed_any_more(self):
+        self.save(['Jazz', 'source:' + self.show])
+        self.web.post('podunfollow?id=' + self.show.split('~')[1])
+        r = self.save(['Jazz', 'source:' + self.show])
+        self.assertEqual(r['tracks'], 8)
+        self.assertIn('not followed any more', r['warn'])
+
+    def test_a_list_kept_by_homewave(self):
+        i = self.box.python("import sources\nprint(sources.list_keep(['/x/b.flac', 'homewave://podcasts/a/b', '/x/a.flac'], {'/x/a.flac': 'A'}, {}))").strip()
+        st = self.box.read('stations.json')
+        self.box.write('stations.json', dict(st, mine=['ordered:' + i]))
+        f = f'{self.box.cfg}/lists/{i}.json'
+        self.assertEqual(self.web.post('stcopy', {'name': 'mine'})['name'], 'mine (copy)')
+        self.web.post('stdel', {'name': 'mine'})
+        self.assertTrue(os.path.exists(f))  # the copy still plays from it
+        self.web.post('stdel', {'name': 'mine (copy)'})
+        self.assertFalse(os.path.exists(f))
+        self.assertEqual(self.plex.deleted, [])
+
+
 @unittest.skipUnless(os.path.exists(MPV) and shutil.which('ffmpeg'), 'needs mpv and ffmpeg')
 class Playing(Base):
     def test_an_episode_from_its_place_then_the_next(self):
@@ -209,6 +274,17 @@ class Playing(Base):
             self.assertGreater(self.box.read('places.json')[eps[1]]['pos'], 69)  # kept while playing
             ask('playlist-next')
             self.assertLess(wait(eps[2]), 5)
+            # put episodes in the queue, then keep the queue as a station, in its order
+            q = lambda p, more='': web.post('podqueue?p=' + urllib.parse.quote(p, safe='') + more)['status']
+            self.assertEqual(q(eps[0]), 'Plays next: Part 3 & more')
+            self.assertEqual(q(eps[1], '&end=1'), 'Added to the queue: Part 2 & more')
+            files = [x['filename'] for x in ask('get_property', 'playlist')]
+            at = ask('get_property', 'playlist-pos')
+            self.assertEqual((files[at], files[at + 1], files[-1]), (eps[2], eps[0], eps[1]))
+            self.assertIn('Saved My List as a station', web.post('listsave?n=my%20list')['status'])
+            entry = self.box.read('stations.json')['my list'][0]
+            self.assertEqual(self.box.read(f"lists/{entry.split(':')[1]}.json")['files'], files)
+            self.assertEqual(web.post('stopts', {'name': 'my list', 'opts': {}})['tracks'], len(files))
         finally:
             os.killpg(p.pid, 15)
             out = p.communicate(timeout=20)[0]

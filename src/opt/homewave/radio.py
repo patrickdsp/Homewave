@@ -104,6 +104,8 @@ def chosen(fn, msg):
         sys.exit(msg)
 
 spec = stations[name]
+SHOWS = [x[7:] for x in spec if x.startswith('source:')]  # shows of other sources that play between the songs
+spec = [x for x in spec if not x.startswith('source:')]
 genremode = spec == ['genre']
 if genremode:
     spec = [chosen('genre', "no genre selected")]
@@ -160,6 +162,20 @@ if bookmode or artistmode or albummode or labelmode or genremode or stylemode or
     cached = None
 if listmode:
     cached = _lst
+if len(spec) == 1 and spec[0].startswith('ordered:hw-'):  # a list kept by Homewave: see sources.py
+    import sources
+    try:
+        cached = json.load(open(sources.list_path(spec[0][8:])))
+    except (OSError, ValueError, TypeError):
+        sys.exit("this list is not there any more")
+if SHOWS and not spec:
+    cached = {'files': [], 'titles': {}, 'rk': {}}  # only shows
+EPS = {}
+if SHOWS:
+    import sources
+    EPS, _gone = sources.items_of(SHOWS)
+    if _gone:
+        print("not followed any more (skipped): %d podcast%s" % (len(_gone), '' if len(_gone) == 1 else 's'), flush=True)
 if bookmode and '~' in bk:  # a show of another source, such as a podcast: it knows its own episodes
     import sources
     cached = sources.book(bk)
@@ -355,13 +371,17 @@ if ordered and root is not None:
         files.sort(key=lambda f: rank.get(f, len(rank)))
 if LIBPATHS:
     files = [f for f in files if f.startswith(LIBPATHS + ('homewave://',))]  # other sources: see sources.py
-if OPT['order'] == 'album' and root is None and not spec[0].startswith('ordered:'):
+if OPT['order'] == 'album' and root is None and spec and not spec[0].startswith('ordered:'):
     files.sort()  # album by album: the folders keep each album's tracks together and in order
-print("station", name, "-", len(files), "tracks", flush=True)
+if EPS:
+    EPS = dict(list(EPS.items())[:max(1, len(files) // OPT['every'])]) if files else EPS
+print("station", name, "-", len(files) + len(EPS), "tracks", flush=True)
 if (stylemode or moodmode) and not files:
     sys.exit("no tracks for " + tagname)
 if not ordered:
     random.shuffle(files)
+if EPS:
+    files = sources.mix(files, EPS, OPT['every'], ordered)
 
 fresh = False
 start = None  # an album picked from the song playing: carry on with that song, at its place in the album
@@ -422,7 +442,7 @@ if resume:
         files.remove(resume['path'])
         files.insert(0, resume['path'])
     print("resuming", resume['path'], "at", int(resume['pos']), "s", flush=True)
-CACHEFILES = list(files)  # the full list goes to the cache; tracks skipped for saved spots only for now
+CACHEFILES = [f for f in files if f not in EPS]  # the full list goes to the cache; tracks skipped for saved spots only for now
 SPOTSEEK = {}  # track -> position: albums with a saved spot start there when the station reaches them
 if radiocfg.spot_wanted(name):
     _rd = os.path.dirname(resume['path']) if resume else None
@@ -453,6 +473,7 @@ else:
                 rk_cache[p.get('file')] = t.get('ratingKey')
     json.dump({'files': CACHEFILES, 'titles': titles, 'rk': rk_cache}, open(cache + '.tmp', 'w'))
     os.replace(cache + '.tmp', cache)
+titles = dict(titles, **EPS)
 if _am:
     for x in files:
         if x not in titles and x in _am['titles']:
@@ -777,10 +798,15 @@ def spot_seek():
 if SPOTSEEK:
     threading.Thread(target=spot_seek, daemon=True).start()
 SCRIPT = '--script=/opt/homewave/homewave.lua'  # opens the songs of sources other than Plex
+def _talk(p):
+    import sources
+    return sources.keeps_place(p)
+
+
 if DECKS:
     # stations play on two decks, so songs of different albums can crossfade (deck.py)
     import deck
     sys.exit(deck.run(SOCK, ['--no-video', SCRIPT, '--really-quiet', '--audio-device=' + SINK, '--audio-samplerate=%d' % RATE0], '/tmp/radio.m3u', files,
-                      first, gain_cached, radiocfg.crossfade, skip=lambda p: p in SPOTSEEK,
+                      first, gain_cached, radiocfg.crossfade, skip=lambda p: p in SPOTSEEK, solo=lambda p: p.startswith('homewave://') and _talk(p),
                       log=lambda m: print(m, flush=True)))
 subprocess.run(['mpv', '--no-video', SCRIPT, '--really-quiet', '--audio-device=' + SINK, '--audio-samplerate=%d' % RATE0, '--input-ipc-server=' + SOCK, '--playlist=/tmp/radio.m3u', '--loop-playlist=inf', '--playlist-start=' + str(first), '--volume-gain=' + str(round(gain_cached(files[first]), 2))])
