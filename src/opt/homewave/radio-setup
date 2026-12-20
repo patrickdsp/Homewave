@@ -544,37 +544,42 @@ def setup_night():
 
 
 def setup_folders():
-    head('Folder stations')
-    print('  Stations can play folders of music on this server, also when the music is not in Plex. You pick one main')
-    print('  folder here; the web page then offers the folders in it, and can play nothing outside it.')
-    now = C.get('music_root') or ''
-    print(f"  Main folder: {now or 'none (folder stations are off)'}")
-    if not yes('  Change it?', default=not now):
-        return
+    head('Music folders')
+    print('  Stations can play folders of music on this server, also when the music is not in Plex. Add one music folder or')
+    print('  more, on any drive or mount. Homewave offers the folders in them, and can play nothing outside them.')
+    print('  This is also in Settings on the web page, under Audio Sources.')
+    radiocfg.save(C)  # what was changed so far: the music folders are saved one by one
     while True:
-        a = ask("  Main folder (a full path such as /srv/music; 'off' turns folder stations off)", now)
-        if a.lower() in ('', 'off', 'none'):
-            C['music_root'] = ''
-            print('  Folder stations are off.' + (' Stations that play folders stay in the list, but cannot play.' if now else ''))
-            return
-        p = os.path.realpath(os.path.expanduser(a))
-        if not os.path.isabs(os.path.expanduser(a)) or p == '/':
-            print('    Type the full path of a folder, and not / itself.')
-        elif not os.path.isdir(p):
-            print('    There is no such folder, or this user may not look in it.')
-        elif not os.access(p, os.R_OK | os.X_OK):
-            print(f"    This user ({os.environ.get('USER', '')}) may not read {p}. Give it read access, then try again.")
-        else:
-            print(f'  {D}Looking for music...{X}', flush=True)
-            radiocfg.C['music_root'] = p
-            top = folders.walk_count(p)
-            if top[0] or yes('    No music files found in it. Use it all the same?', False):
-                break
-    C['music_root'] = p
-    print(f"  Found {top[0]:,} songs in {top[1]:,} folders.")
-    if top[2]:
-        print(f"  This user may not read {top[2]:,} of the folders or files in it; those are left out.")
-    print('  Make a station from them on the web page: Stations, New station, Folders.')
+        rs = folders.roots()
+        for n, r in enumerate(rs, 1):
+            print(f"    {n}. {r}{'' if os.path.isdir(r) else '  (cannot be reached)'}")
+        if not rs:
+            print('    None yet (folder stations are off).')
+        a = ask('  Path of a folder to add' + (', or a number to remove one' if rs else '') + ' (Enter: done)', '').strip()
+        if not a:
+            break
+        if a.isdecimal():
+            if 0 < int(a) <= len(rs):
+                folders.remove(folders.fid(rs[int(a) - 1]))
+                print(f'  Removed {rs[int(a) - 1]} from Homewave; the music is still there. Its stations cannot play without it.')
+            continue
+        p = os.path.expanduser(a)
+        if not os.path.isabs(p) and not os.path.isdir(p):
+            print('    Type the full path of a folder, such as /srv/music.')
+            continue
+        bad = folders.add(p)
+        if bad:
+            print(f'    {bad}.')
+            continue
+        print(f'  {D}Looking for music...{X}', flush=True)
+        songs, full, shut = folders.walk_count(os.path.realpath(p))
+        print(f"  Added. Found {songs:,} songs in {full:,} folders.")
+        if shut:
+            print(f"  This user may not read {shut:,} of the folders or files in it; those are left out.")
+    C.clear()
+    C.update(radiocfg.load())
+    if folders.roots():
+        print('  Make a station from them on the web page: Stations, New station, Folders.')
 
 
 # ---------------------------------------------------------------- services
@@ -739,7 +744,7 @@ def main():
     print('  Schedule, night mode, Plex playlists, speakers and tools: Settings on the player page.')
     if not only:
         ports_note()
-        if not C.get('music_root'):
+        if not folders.roots():
             print(f"\n  {D}Music in folders, outside Plex? Run homewave-setup folders to make stations from it.{X}")
 
 

@@ -66,14 +66,13 @@ button. Anyone at home can change the station from a phone or computer.
 
 ### Folders
 - Stations can play folders of music on the server, also when that music is not in Plex: DJ sets, old recordings,
-  a friend's collection. This is off until you pick a main folder on the server:
-
-  ```
-  homewave-setup folders
-  ```
-
-- Then choose **Folders** under **Music from** when you make or edit a station, and pick one folder or more. What is in
-  their subfolders plays too. Files you add later play the next time the station starts.
+  a friend's collection.
+- First add your music folders in **Settings > Audio Sources > Music folders**: pick a drive or mount of the server, then
+  the folder. Add as many as you like, on any drive. In a terminal, `homewave-setup folders` does the same and takes any
+  path.
+- Then choose **Folders** under **Music** when you make or edit a station. **Choose folders** opens a browser where you
+  tick one folder or more. What is in their subfolders plays too. Files you add later play the next time the station
+  starts.
 - Shuffle, In order (by folder and file name, 2 before 10), Resume, crossfade, podcasts between the songs, the schedule
   and Home Assistant work as for other stations.
 - Titles, artists and covers come from the files. Without tags the file name is used, such as `03 - Artist - Song.mp3`,
@@ -81,9 +80,10 @@ button. Anyone at home can change the station from a phone or computer.
 - Songs play as loud as the rest: by their ReplayGain tag, or else measured from a few pieces of the song.
 - What Plex also has keeps its rating, play count and similar music. Without Plex a song has none of these, and those
   buttons are off while it plays.
-- Only mp3, flac, m4a, aac, ogg, opus, wav, alac, aiff and wma files in the main folder can play. Links and hidden files
-  are left out. The web page sees the names of folders and how many songs they hold, and cannot change the main folder.
-- The user that runs Homewave needs read access to the folder; setup says so when something cannot be read.
+- Only mp3, flac, m4a, aac, ogg, opus, wav, alac, aiff and wma files in your music folders can play. Links and hidden files
+  are left out. Anyone who can open the web page can add or remove a music folder, and sees the names of the folders on
+  the drives. Removing one leaves the music itself alone.
+- The user that runs Homewave needs read access to the folders.
 
 ### Podcasts
 
@@ -150,7 +150,8 @@ button. Anyone at home can change the station from a phone or computer.
 ### Home Assistant
 - Homewave as a media player in Home Assistant, with the [Homewave integration](https://github.com/patrickdsp/homewave-ha):
   what plays, the controls, volume, stations, the speaker or group, night mode, and the Favourite, Similar
-  albums and Similar songs buttons.
+  albums and Similar songs buttons. Version 1.2 of the integration also shows covers for podcasts, internet radio and
+  folder stations.
 - Home Assistant finds Homewave on the network by itself. Turn that off in **Settings > Connections**.
 - Through Home Assistant's HomeKit Bridge it can show in Apple Home too.
 
@@ -210,8 +211,10 @@ Lyrics from Plex's online service need Plex Pass; lyric files (`.lrc`) next to y
 
 ## Changelog
 - **2.3.0**:
-  - **Folder stations:** play folders of music on the server, also when it is not in Plex. Off until you pick a main
-    folder with `homewave-setup folders`.
+  - **Folder stations:** play folders of music on the server, from any drive or mount, also when it is not in Plex. Add
+    music folders in **Settings > Audio Sources**.
+  - **Station editor:** a tidier layout, with everything a station plays in one list. Tap a genre, style or mood in it to
+    leave it out instead.
 - **2.2.0** (2026-12-20):
   - **Internet radio:** find live stations by name, genre or country, try them, and add them to your stations. They show
     the song on air when the station sends it, come back by themselves after a drop, and play at the level of your music.
@@ -418,7 +421,7 @@ If you install the program again, it can use the existing settings.
 | `homewave` | show the radio in the current terminal, for example over SSH |
 | `homewave-setup` | run setup again, or one part of it: `libraries`, `stations`, `speakers`, `network` or `ports` |
 | `homewave-setup signin` | sign in to Plex again (shows the QR code) |
-| `homewave-setup folders` | pick the main folder for stations from folders of music, or turn them off |
+| `homewave-setup folders` | add or remove music folders, for stations from folders of music |
 | `homewave-recache` | rebuild years, stations and all station track lists |
 | `homewave-stations` | list the stations |
 | `homewave-report` | one report of the radio's state and recent logs, to paste when asking for help (passwords and pairing keys left out); `homewave-report 60` covers the last 60 minutes |

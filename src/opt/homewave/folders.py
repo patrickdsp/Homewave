@@ -1,11 +1,12 @@
 """Homewave: stations from folders of music on this server, for music that is not in Plex or not tagged well.
 
-Off until a main folder is set on the server itself ("music_root" in config.json, with homewave-setup folders); no
-web page request can set it. A station holds folder:ID for each folder it plays, its subfolders included. The ID is
-made from the folder's place under the main folder, and is all the web page ever sends: never a path.
+Off until a music folder is added ("music_folders" in config.json), in Settings on the web page or with homewave-setup
+folders. There can be several, on any drive or mount. A station holds folder:ID for each folder it plays, its subfolders
+included. The ID is made from the folder's path and is all the web page ever sends, also when it looks through the
+drives for a folder to add: never a path.
 
 Only files of the kinds in KINDS are ever listed or played. Links, hidden files and hidden folders are left out, so
-nothing outside the main folder can be reached. Songs play as files, like those of Plex: what Plex also has keeps
+nothing outside the music folders can be reached. Songs play as files, like those of Plex: what Plex also has keeps
 its rating there. Titles come from the files' tags, or else from their names, and are kept in cache/folders.json."""
 import fcntl, hashlib, json, math, os, re, subprocess, threading, time
 import radiocfg
@@ -13,22 +14,45 @@ import radiocfg
 KINDS = ('.mp3', '.flac', '.m4a', '.aac', '.ogg', '.opus', '.wav', '.alac', '.aiff', '.wma')
 ENTRY = 'folder:'  # in a station: folder:ID
 INDEX = radiocfg.CFG + '/cache/folders.json'
+PLACES = radiocfg.CFG + '/cache/folder-places.json'  # {ID: path}, so a station starts without reading every drive
 GAINS = radiocfg.CFG + '/cache/folder-gain.json'
 COVERS = ('cover', 'folder', 'front', 'album')
 LEVEL, UNKNOWN = -18, -14  # LUFS: as loud as Plex makes its music; what a song is taken for when it cannot be measured
 
 
-def root():
-    """The main folder, or '' when folder stations are off."""
-    r = radiocfg.fresh().get('music_root')
-    if not isinstance(r, str) or not os.path.isabs(r):
-        return ''
-    r = os.path.realpath(r)
-    return '' if r == '/' else r
+def roots():
+    """The music folders; none: folder stations are off."""
+    c = radiocfg.fresh()
+    r = c.get('music_folders')
+    r = r if isinstance(r, list) else [c.get('music_root')]
+    r = [os.path.realpath(x) for x in r if isinstance(x, str) and os.path.isabs(x)]
+    return [x for x in dict.fromkeys(r) if x != '/']
 
 
-def fid(rel):
-    return hashlib.sha256(rel.encode('utf-8', 'surrogateescape')).hexdigest()[:12]
+def root_of(path):
+    """The music folder a path is in, or ''."""
+    return next((r for r in roots() if isinstance(path, str) and _in(path, r)), '')
+
+
+def _in(path, top):
+    return path == top or path.startswith(top + '/')
+
+
+def labels():
+    """{music folder: the name it is shown by}: its own, with the drive's when two are called the same."""
+    rs, out = roots(), {}
+    for r in rs:
+        n, up = os.path.basename(r), os.path.basename(os.path.dirname(r))
+        if any(x != r and os.path.basename(x) == n for x in rs):
+            n += f' ({up or "/"})'
+        while n in out.values():
+            n += '\u2009'
+        out[r] = n
+    return out
+
+
+def fid(path):
+    return hashlib.sha256(path.encode('utf-8', 'surrogateescape')).hexdigest()[:12]
 
 
 def ids(spec):
@@ -53,24 +77,23 @@ def _order(rel):
     return [natural(x) for x in rel.split('/')]
 
 
-def _walk(top, rel=''):
-    """(folder, [songs]) of a folder and all below it, as places under the main folder. Links are never followed."""
-    todo = [rel]
+def _walk(top):
+    """(folder, [songs]) of a folder and all below it, as full paths. Links are never followed."""
+    todo = [top]
     while todo:
         r = todo.pop()
         songs = []
         try:
-            with os.scandir(os.path.join(top, r)) as it:
+            with os.scandir(r) as it:
                 for e in it:
-                    p = f'{r}/{e.name}' if r else e.name
                     try:
                         if e.is_symlink():
                             continue
                         if e.is_dir(follow_symlinks=False):
                             if _plain(e.name):
-                                todo.append(p)
+                                todo.append(e.path)
                         elif _song(e.name) and e.is_file(follow_symlinks=False):
-                            songs.append(p)
+                            songs.append(e.path)
                     except OSError:
                         pass
         except OSError:  # not ours to read, or gone
@@ -82,47 +105,164 @@ def walk_count(top):
     """(songs, folders with songs, what this user may not read) below a folder, for homewave-setup."""
     n = f = shut = 0
     for r, songs in _walk(top):
-        p = os.path.join(top, r)
-        if not os.access(p, os.R_OK | os.X_OK):
+        if not os.access(r, os.R_OK | os.X_OK):
             shut += 1
-        shut += sum(not os.access(os.path.join(top, x), os.R_OK) for x in songs)
+        shut += sum(not os.access(x, os.R_OK) for x in songs)
         n, f = n + len(songs), f + bool(songs)
     return n, f, shut
 
 
-_seen = {'root': None, 't': 0, 'rows': []}
+_seen = {'roots': None, 't': 0, 'rows': []}
 _lock = threading.Lock()
 
 
 def listing(old=60):
-    """Every folder with music in it or below it: [{id, rel, n}], with n counting its subfolders too."""
-    top = root()
-    if not top:
+    """Every folder with music in it or below it: [{id, rel, n}], with n counting its subfolders too. The music folders
+    themselves are the first level."""
+    tops = labels()
+    if not tops:
         return []
     with _lock:
-        if _seen['root'] != top or time.time() - _seen['t'] > old:
-            n = {}
-            for r, songs in _walk(top):
-                while songs:
-                    n[r] = n.get(r, 0) + len(songs)
-                    if not r:
-                        break
-                    r = r.rpartition('/')[0]
-            _seen.update(root=top, t=time.time(), rows=[{'id': fid(r), 'rel': r, 'n': n[r]} for r in sorted(n, key=_order)])
+        if _seen['roots'] != tops or time.time() - _seen['t'] > old:
+            n, rel = {}, {}
+            for top, name in tops.items():
+                for r, songs in _walk(top):
+                    while songs:
+                        n[r] = n.get(r, 0) + len(songs)
+                        rel[r] = name + r[len(top):]
+                        if r == top:
+                            break
+                        r = os.path.dirname(r)
+            _seen.update(roots=tops, t=time.time(), rows=[{'id': fid(r), 'rel': rel[r], 'n': n[r]} for r in sorted(n, key=lambda r: _order(rel[r]))])
+            new = {fid(r): r for r in n}
+            _save(PLACES, lambda d: {**{i: r for i, r in d.items() if root_of(r)}, **new}, {})
         return _seen['rows']
 
 
 def inside(path):
-    """Is this a song in the main folder that may be played? Looked at again each time, in the file system itself."""
-    top = root()
-    return bool(top) and isinstance(path, str) and path.startswith(top + '/') and _song(os.path.basename(path)) \
-        and os.path.realpath(path) == path and os.path.isfile(path)
+    """Is this a song in a music folder that may be played? Looked at again each time, in the file system itself."""
+    return bool(root_of(path)) and _song(os.path.basename(path)) and os.path.realpath(path) == path and os.path.isfile(path)
 
 
-def rel_of(path):
-    """A song's place under the main folder, or '' when it is not from there."""
-    top = root()
-    return path[len(top) + 1:] if top and isinstance(path, str) and path.startswith(top + '/') else ''
+def place(path):
+    """Where a song is, from its music folder on; '' when it is not from there."""
+    top = root_of(path)
+    return '' if not top else path[len(top) + 1:] if len(roots()) == 1 else labels()[top] + path[len(top):]
+
+
+# ---------------------------------------------------------------- the music folders themselves
+
+def drives():
+    """Where the web page may look for a music folder: the drives and mounts, and the usual places for music."""
+    out = []
+    try:
+        for ln in open('/proc/self/mounts'):
+            dev, at, kind = ln.split()[:3]
+            at = re.sub(r'\\([0-7]{3})', lambda m: chr(int(m.group(1), 8)), at)
+            if kind != 'autofs' and (dev.startswith('/dev/') or ':' in dev or dev.startswith('//') or kind in ('zfs', 'btrfs', 'virtiofs', '9p')) \
+                    and at != '/' and not re.match(r'/(boot|efi|etc|home|proc|root|snap|sys|dev|tmp|usr|var)(/|$)', at) and os.path.isdir(at):
+                out.append(at)
+    except (OSError, ValueError):
+        pass
+    mounts = set(out)
+    for at in ('/mnt', '/media', '/srv', os.path.expanduser('~/Music')):
+        try:
+            if at not in mounts and any(e.is_dir(follow_symlinks=False) and _plain(e.name) and e.path not in mounts for e in os.scandir(at)):
+                out.append(at)
+        except OSError:
+            pass
+    return sorted(dict.fromkeys(os.path.realpath(x) for x in out))
+
+
+_given = {}  # what the web page has been shown, by ID: nothing else can be asked for
+
+
+def browse(i=''):
+    """The drives, or the folders in one of them: {id, path, rows: [[id, name]], up}. None when it is not there."""
+    ds = drives()
+    if not i:
+        rows, here, up = [(d, d) for d in ds], '', ''
+    else:
+        here = _given.get(i, '')
+        if not any(_in(here, d) for d in ds) or os.path.realpath(here) != here:
+            return None
+        try:
+            rows = sorted(((e.path, e.name) for e in os.scandir(here) if _plain(e.name) and e.is_dir(follow_symlinks=False)), key=lambda x: natural(x[1]))
+        except OSError:
+            rows = []
+        up = os.path.dirname(here)
+        up = fid(up) if here not in ds and any(_in(up, d) for d in ds) else ''
+        _given.setdefault(up, os.path.dirname(here)) if up else None
+    if len(_given) > 50000:
+        _given.clear()
+    _given.update({fid(p): p for p, _ in rows})
+    if here:
+        _given[i] = here
+    ok = [(p, n) for p, n in rows if _text(p)]
+    return {'id': i, 'path': here, 'up': up, 'rows': [[fid(p), n] for p, n in ok]}
+
+
+def _text(p):
+    try:
+        return bool(p.encode())
+    except UnicodeError:
+        return False
+
+
+def add(path):
+    """Make a folder a music folder; what was wrong, or ''."""
+    path, rs = os.path.realpath(path), roots()
+    if path == '/':
+        return 'Pick a folder, not / itself'
+    if not os.path.isdir(path):
+        return 'There is no such folder, or Homewave may not look in it'
+    if not os.access(path, os.R_OK | os.X_OK):
+        return 'Homewave may not read this folder'
+    top = next((r for r in rs if _in(path, r)), '')
+    if top:
+        return 'This folder is already added' if top == path else f'It is already in {top}'
+    _keep([r for r in rs if not _in(r, path)] + [path])  # it takes the place of those in it; stations keep working
+    return ''
+
+
+def add_id(i):
+    """The same, for a folder the web page has been shown."""
+    b = browse(i) if i else None
+    return add(b['path']) if b else 'This folder is not there any more'
+
+
+def remove(i):
+    """Stop using a music folder, by ID. The music itself is left alone."""
+    _keep([r for r in roots() if fid(r) != i])
+
+
+def _keep(rs):
+    c = radiocfg.load()
+    c['music_folders'] = rs
+    c.pop('music_root', None)
+    radiocfg.save(c)
+
+
+def upgrade():
+    """The test versions of 2.3.0 had one main folder, and IDs made from the place under it."""
+    c = radiocfg.load()
+    if 'music_root' not in c:
+        return
+    rs = roots()
+    if rs and not os.path.isdir(rs[0]):
+        return  # the drive is away: the next time
+    p = radiocfg.CFG + '/stations.json'
+    try:
+        st = json.load(open(p))
+    except (OSError, ValueError):
+        st = {}
+    if rs and any(ids(v) for v in st.values()):
+        new = {fid(r[len(rs[0]) + 1:]): fid(r) for r, _ in _walk(rs[0])}
+        st = {k: [ENTRY + new.get(x[len(ENTRY):], x[len(ENTRY):]) if isinstance(x, str) and x.startswith(ENTRY) else x for x in v] for k, v in st.items()}
+        with open(p + '.tmp', 'w') as f:
+            json.dump(st, f, indent=1, ensure_ascii=False)
+        os.replace(p + '.tmp', p)
+    _keep(rs)
 
 
 # ---------------------------------------------------------------- titles
@@ -131,12 +271,12 @@ _idx = [None, {}]
 
 
 def index():
-    """{place under the main folder: [changed, size, artist, title]} of the songs stations have read."""
+    """{song: [changed, size, artist, title]} of the songs stations have read."""
     try:
         s = os.stat(INDEX)
         if _idx[0] != (s.st_mtime_ns, s.st_size):
             d = json.load(open(INDEX))
-            _idx[:] = [(s.st_mtime_ns, s.st_size), d['songs'] if d.get('root') == root() else {}]
+            _idx[:] = [(s.st_mtime_ns, s.st_size), d['songs'] if d.get('v') == 2 else {}]
     except (OSError, ValueError, KeyError, AttributeError):
         return {}
     return _idx[1]
@@ -188,18 +328,28 @@ def _tags(path, rel):
 
 def songs(want):
     """What a station plays, for radio.py: {files, titles, rk} of these folders (IDs) in order, and how many are gone."""
-    top = root()
-    if not top:
-        raise LookupError('folder stations are not set up: run homewave-setup folders on the server')
-    if not os.path.isdir(top):
-        raise LookupError('the main music folder cannot be reached')
-    rows = {x['id']: x['rel'] for x in listing()}
-    gone = [i for i in want if i not in rows]
-    found, old, new = {}, index(), {}
+    if not roots():
+        raise LookupError('folder stations are not set up: add a music folder in Settings')
+    try:
+        rows = json.load(open(PLACES))
+    except (OSError, ValueError):
+        rows = {}
+    ok = lambda i: i in rows and root_of(rows[i]) and os.path.realpath(rows[i]) == rows[i] and os.path.isdir(rows[i])
+    if not all(ok(i) for i in want):  # one it has not seen yet
+        listing()
+        try:
+            rows = json.load(open(PLACES))
+        except (OSError, ValueError):
+            rows = {}
+    found, old, new, gone = {}, index(), {}, []
     for i in want:
-        if i in rows:
-            for _, names in _walk(top, rows[i]):
-                found.update(dict.fromkeys(names))
+        n = len(found)
+        for _, names in _walk(rows[i]) if ok(i) else ():
+            found.update(dict.fromkeys(names))
+        if not ok(i) or len(found) == n and not any(x for _, x in _walk(rows[i])):
+            gone.append(i)
+    if want and not found and not all(os.path.isdir(r) for r in roots()):
+        raise LookupError('the music folder cannot be reached')
     try:
         lib = json.load(open(radiocfg.CFG + '/cache/library.json'))
         lib, known = lib.get('rk') or {}, lib.get('titles') or {}
@@ -208,14 +358,13 @@ def songs(want):
 
     def keep(rows):
         def put(d):
-            if d.get('root') != top:
-                d = {'root': top, 'songs': {}}
-            d['songs'] = {r: v for r, v in {**d['songs'], **rows}.items() if r in found or os.path.exists(os.path.join(top, r))}
+            if d.get('v') != 2:
+                d = {'v': 2, 'songs': {}}
+            d['songs'] = {p: v for p, v in {**d['songs'], **rows}.items() if p in found or os.path.exists(p)}
             return d
         _save(INDEX, put, {})
     titles, t = {}, time.time()
-    for r in found:
-        p = os.path.join(top, r)
+    for p in found:
         try:
             p.encode()  # a name that is not proper text cannot be put in the lists
             s = os.stat(p)
@@ -226,16 +375,16 @@ def songs(want):
         if p in lib and known.get(p):  # Plex has read it already
             titles[p] = known[p]
             continue
-        o = old.get(r)
+        o = old.get(p)
         if not o or o[:2] != [int(s.st_mtime), s.st_size]:
-            o = new[r] = [int(s.st_mtime), s.st_size] + _tags(p, r)
+            o = new[p] = [int(s.st_mtime), s.st_size] + _tags(p, p)
             if time.time() - t > 30:  # a large collection, read for the first time: nothing is read twice
                 keep(new)
                 new, t = {}, time.time()
         titles[p] = _name(o)
     if new:
         keep(new)
-    files = [os.path.join(top, r) for r in sorted(found, key=_order) if os.path.join(top, r) in titles]
+    files = [p for p in sorted(found, key=_order) if p in titles]
     return {'files': files, 'titles': titles, 'rk': {f: lib[f] for f in files if f in lib}}, len(gone)
 
 
@@ -245,24 +394,21 @@ def _name(v):
 
 def title(path):
     """'Artist - Title' of a song from a folder, or '' when it is not one."""
-    r = rel_of(path)
-    v = index().get(r) if r else None
+    v = index().get(path) if root_of(path) else None
     return _name(v) if v else ''
 
 
 def track(path):
     """(artist, title) of a song from a folder, or None."""
-    r = rel_of(path)
-    v = index().get(r) if r else None
+    v = index().get(path) if root_of(path) else None
     return (v[2], v[3]) if v else None
 
 
 # ---------------------------------------------------------------- covers
 
 def cover(i):
-    """(type, picture) for a song, by the ID of its place: the one in the file, or else the one in its folder."""
-    r = next((r for r in index() if fid(r) == i), None)
-    p = os.path.join(root(), r) if r else ''
+    """(type, picture) for a song, by the ID of its path: the one in the file, or else the one in its folder."""
+    p = next((p for p in index() if fid(p) == i), '')
     if not p or not inside(p):
         return None
     b = None
@@ -335,8 +481,7 @@ def _measure(path, secs):
 
 def gain(path):
     """How much to turn a song from a folder down (or up, when its file says so), so it is as loud as the rest."""
-    r = rel_of(path)
-    if not r or not inside(path):
+    if not inside(path):
         return 0.0
     when = int(os.stat(path).st_mtime)
     try:

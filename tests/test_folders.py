@@ -34,14 +34,14 @@ class Folders(unittest.TestCase):
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', f'sine=440:duration={secs}', '-af', f'volume={volume + 18}dB',
                         *[x for k, v in tags.items() for x in ('-metadata', f'{k}={v}')], os.path.join(self.top, name)], check=True)
 
-    def conf(self, root):
-        self.box.write('config.json', dict(self.box.read('config.json'), music_root=root))
+    def conf(self, *roots):
+        self.box.write('config.json', dict(self.box.read('config.json'), music_folders=list(roots)))
 
     def rel(self, files):
         return [f[len(self.top) + 1:] for f in files]
 
     def id(self, rel):
-        return self.box.python(f'import folders; print(folders.fid({rel!r}))').strip()
+        return self.box.python(f'import folders; print(folders.fid({self.top + '/' + rel!r}))').strip()
 
     def station(self, *folders):
         self.box.write('stations.json', {'mine': ['folder:' + self.id(f) for f in folders]})
@@ -50,7 +50,7 @@ class Folders(unittest.TestCase):
 
     def test_only_music_inside_the_main_folder(self):
         rows = json.loads(self.box.python("import folders, json; print(json.dumps([[x['rel'], x['n']] for x in folders.listing()]))"))
-        self.assertEqual(rows, [['', 4], ['Funk', 3], ['Funk/Live', 1], ['OTR', 1]])
+        self.assertEqual(rows, [['Our music', 4], ['Our music/Funk', 3], ['Our music/Funk/Live', 1], ['Our music/OTR', 1]])
         self.assertEqual(self.rel(self.station('Funk')), ['Funk/2 Second.mp3', 'Funk/10 Last.mp3', 'Funk/Live/01 - Bea - In Town.flac'])
         for p, ok in (('/OTR/1970-05-20 Show.mp3', True), ('/Funk/3 link.mp3', False), ('/Funk/way out/secret.mp3', False), ('/../outside/secret.mp3', False),
                       ('/Funk/notes.txt', False), ('/Funk', False), ('/Funk/.hidden.mp3', False)):
@@ -98,7 +98,7 @@ class Folders(unittest.TestCase):
         raw = web.get('/api/folders')
         self.assertNotIn(self.top, raw)  # never where they are, nor the files in them
         self.assertNotIn('.mp3', raw)
-        rows = {r: i for i, r, n in json.loads(raw)['rows']}
+        rows = {r.partition('/')[2]: i for i, r, n in json.loads(raw)['rows']}
         save = lambda spec, **k: web.post('stsave', dict({'name': 'old shows', 'spec': spec, 'opts': {'order': 'album', 'libs': ['1']}}, **k))
         for bad in ('../outside', self.top, '/etc', '0' * 12, rows['OTR'] + '/..'):
             self.assertIn('not there any more', save(['folder:' + bad])['status'])
@@ -116,14 +116,14 @@ class Folders(unittest.TestCase):
         for x in ('../../etc/passwd', '0' * 12):
             with self.assertRaises(OSError):
                 art('/api/folderart?f=' + x)
-        # the main folder cannot be set from here, a restored backup included
+        # a restored backup does not bring music folders along
         b = json.loads(self.box.python('import backup; print(backup.text(backup.make()))'))
-        self.assertNotIn('music_root', json.dumps(b))
-        b['config']['music_root'] = '/etc'
+        self.assertNotIn('music_folders', json.dumps(b))
+        b['config']['music_folders'] = ['/etc']
         web.post('restore', b)
-        self.assertEqual(self.box.read('config.json')['music_root'], self.top)
+        self.assertEqual(self.box.read('config.json')['music_folders'], [self.top])
         # away: the station stays as it is, and can still be saved
-        self.conf('')
+        self.conf()
         self.assertEqual(json.loads(web.get('/api/folders')), {'on': False, 'rows': []})
         self.assertIn('could not be built', save(['folder:' + rows['OTR']], old='old shows')['status'])
 
@@ -131,18 +131,70 @@ class Folders(unittest.TestCase):
         src = os.path.join(os.path.dirname(harness.SRC), '../usr/bin/homewave-setup')
         p = self.box.dir + '/setup'
         open(p, 'w').write(open(src).read().replace('/opt/homewave', self.box.app))
-        self.conf('')
+        self.conf()
         def run(text):
             r = subprocess.run([sys.executable, p, 'folders'], env=self.box.env, input=text, capture_output=True, text=True, timeout=60)
             self.assertEqual(0, r.returncode, r.stderr)
             return r.stdout
-        out = run(f'y\n/\nOur music\n{self.top}/nowhere\n{self.top}\n')
-        self.assertIn('not / itself', out)
-        self.assertIn('no such folder', out)
-        self.assertIn('Found 4 songs in 3 folders', out)
-        self.assertEqual(self.top, self.box.read('config.json')['music_root'])
-        self.assertIn('stations are off', run('y\noff\n'))
-        self.assertEqual('', self.box.read('config.json')['music_root'])
+        out = run(f'/\nOur music\n{self.top}/nowhere\n{self.top}/Funk\n{self.top}\n{self.top}/OTR\n\n')
+        for x in ('not / itself', 'Type the full path', 'no such folder', 'Found 3 songs in 2 folders', 'Found 4 songs in 3 folders', 'already in'):
+            self.assertIn(x, out)
+        self.assertEqual([self.top], self.box.read('config.json')['music_folders'])  # in place of the one in it
+        self.assertIn('the music is still there', run('1\n\n'))
+        self.assertEqual([], self.box.read('config.json')['music_folders'])
+        self.assertTrue(os.path.isdir(self.top))
+
+    def test_several_drives(self):
+        other = os.path.realpath(self.box.dir) + '/usb/Our music'
+        self.song('../usb/Our music/Dub/1 Far.mp3')
+        self.conf(self.top, other)
+        rows = json.loads(self.box.python("import folders, json; print(json.dumps([[x['rel'], x['n']] for x in folders.listing()]))"))
+        up = os.path.basename(os.path.dirname(self.top))
+        self.assertEqual([r for r in rows if '/' not in r[0]], [[f'Our music ({up})', 4], ['Our music (usb)', 1]] if up < 'usb' else [['Our music (usb)', 1], [f'Our music ({up})', 4]])
+        i = self.box.python(f'import folders; print(folders.fid({other!r}))').strip()
+        self.box.write('stations.json', {'mine': ['folder:' + i, 'folder:' + self.id('OTR')]})
+        self.assertEqual({other + '/Dub/1 Far.mp3', self.top + '/OTR/1970-05-20 Show.mp3'}, set(self.box.build('mine')))
+        shutil.move(os.path.dirname(other), os.path.dirname(other) + ' away')  # one drive gone: the rest plays
+        self.assertEqual([self.top + '/OTR/1970-05-20 Show.mp3'], self.box.build('mine'))
+        self.conf(other)
+        self.assertEqual('False', self.box.python(f'import folders; print(folders.inside({self.top + "/OTR/1970-05-20 Show.mp3"!r}))').strip())
+
+    def test_added_on_the_web_page(self):
+        self.conf()
+        usb = os.path.realpath(self.box.dir) + '/usb'
+        self.song('../usb/Mixes/a.mp3')
+        os.symlink('/etc', usb + '/link')
+        p = self.box.app + '/folders.py'  # the sandbox has no drives of its own
+        s = open(p).read()
+        open(p, 'w').write(s.replace('def drives():', f'def drives():\n    return [{usb!r}]\n\n\ndef _drives():'))
+        web = harness.WebPlayer(self.box)
+        self.addCleanup(web.close)
+        look = lambda i='': json.loads(web.get('/api/drives?i=' + i))
+        fid = lambda x: self.box.python(f'import folders; print(folders.fid({x!r}))').strip()
+        for bad in (self.top, '/etc', fid('/etc'), fid(self.top), fid(usb), '..', ''):  # only what it has been shown
+            self.assertIn('not there', web.post('mfadd', {'id': bad})['status'])
+            if bad:
+                self.assertEqual({'gone': True}, look(harness.urllib.parse.quote(bad)))
+        d = look()
+        self.assertEqual([[fid(usb), usb]], d['rows'])
+        d = look(d['rows'][0][0])
+        self.assertEqual(([[fid(usb + '/Mixes'), 'Mixes']], ''), (d['rows'], d['up']))  # no links, and no way above the drive
+        self.assertEqual('', web.post('mfadd', {'id': d['rows'][0][0]})['status'])
+        self.assertEqual([usb + '/Mixes'], self.box.read('config.json')['music_folders'])
+        self.assertEqual([{'id': fid(usb + '/Mixes'), 'path': usb + '/Mixes', 'n': 1, 'ok': True}], json.loads(web.get('/api/musicfolders')))
+        self.assertEqual('', web.post('mfdel', {'id': fid(usb + '/Mixes')})['status'])
+        self.assertEqual([], json.loads(web.get('/api/musicfolders')))
+        self.assertTrue(os.path.exists(usb + '/Mixes/a.mp3'))
+
+    def test_from_the_test_version(self):
+        c = self.box.read('config.json')
+        c.pop('music_folders')
+        self.box.write('config.json', dict(c, music_root=self.top))
+        old = self.box.python("import hashlib; print(hashlib.sha256(b'Funk/Live').hexdigest()[:12])").strip()
+        self.box.write('stations.json', {'mine': ['folder:' + old], 'jazz': ['Jazz']})
+        self.box.python('import folders; folders.upgrade(); folders.upgrade()')
+        self.assertEqual({'mine': ['folder:' + self.id('Funk/Live')], 'jazz': ['Jazz']}, self.box.read('stations.json'))
+        self.assertEqual(([self.top], False), (self.box.read('config.json')['music_folders'], 'music_root' in self.box.read('config.json')))
 
     @unittest.skipUnless(shutil.which('mpv'), 'mpv is needed')
     def test_playing(self):

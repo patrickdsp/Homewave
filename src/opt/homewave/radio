@@ -598,7 +598,7 @@ def render():
         except ValueError:
             pass
     row('Gain', gtxt)
-    row('File', folders.rel_of(path) if fold else path)
+    row('File', folders.place(path) if fold else path)
     return out
 
 CLICK = [None]
@@ -702,6 +702,7 @@ def get(what):
 
 # the web page's Settings, section by section
 TOOLS = [
+    ('Audio Sources', [('Music folders, for folder stations', ['radio-setup', 'folders'])]),
     ('Schedule', [('Start and stop times', ['radio-setup', 'schedule'])]),
     ('Playback', [('Crossfade between songs', 'xf'), ('Forget resume spots', 'spots'), ('Night mode', ['radio-setup', 'night'])]),
     ('Speakers', [('Add, change or remove speakers', ['radio-setup', 'speakers'])]),
@@ -740,7 +741,8 @@ def tools_menu():
                 '      ' + ' \u00b7 '.join(x['name'] + ', ' + (x.get('count') or what.get(x['state'], x['state'])) for x in src)]
     items, at = [], {}
     for head, tools in TOOLS:
-        out.append('  ' + SGR['head'] + head + '\033[0m')
+        if not (src and head == 'Audio Sources'):
+            out.append('  ' + SGR['head'] + head + '\033[0m')
         for label, what in tools:
             at[len(out) + 1] = len(items)
             out.append(f"   {SGR['key']}{'123456789abcdef'[len(items)]}\033[0m  {_switch(what)[0] if what in ('xf', 'plays', 'spots') else label}")

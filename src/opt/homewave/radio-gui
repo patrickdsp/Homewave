@@ -1566,7 +1566,7 @@ def state():
                 d['rk'] = R['rk_map']().get(path)
                 if not o and not d['rk'] and folders.track(path):  # a song from a folder that is not in Plex
                     d['src'], d['fold'] = 'Folders', True
-                    d['art'] = '/api/folderart?f=' + folders.fid(folders.rel_of(path))
+                    d['art'] = '/api/folderart?f=' + folders.fid(path)
                 if d['rk']:
                     try:
                         d['aa'] = album_artist(d['rk'])
@@ -2183,7 +2183,7 @@ def st_save(b):
     if fold:  # a station plays folders or what Plex knows of the music, not both
         was = set(folders.ids(st_load().get(old))) if old else set()  # one that is away for now may stay
         if not set(fold) <= {x['id'] for x in folders.listing()} | was or len(fold) > 200:
-            return {'status': 'That folder is not there any more' if folders.root() else 'Folder stations are off: run homewave-setup folders on the server'}
+            return {'status': 'That folder is not there any more' if folders.roots() else 'Add a music folder in Settings first, under Audio Sources'}
         spec = [folders.ENTRY + x for x in fold]
     pos = [x for x in spec if not x.startswith(('-',) + radiocfg.LIMITS)]
     neg = [x for x in spec if x.startswith('-')]
@@ -3747,15 +3747,39 @@ html{--tc:var(--bg);--tc2:var(--bg);transition:--tc 2s ease,--tc2 2s ease}
 .sthint{color:var(--mut);font-size:12px}
 #stq{flex:1;min-width:0}
 #stfq{width:100%!important;max-width:none!important;box-sizing:border-box}
-#stfr{display:flex;flex-direction:column;gap:2px;margin-top:6px;max-height:260px;overflow-y:auto}
-#stfr .fr{display:flex;gap:2px;flex:none}
-#stfr .fr>button{display:flex;align-items:center;gap:8px;min-width:0;min-height:38px;padding:7px 10px;border-radius:8px;background:none;border:0;box-shadow:none;color:var(--fg);font:13px -apple-system,system-ui,sans-serif;text-align:left;cursor:pointer}
-#stfr .fa{flex:1}
-#stfr .ft{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#stfr .n{margin-left:auto;color:var(--mut);font-variant-numeric:tabular-nums}
-#stfr .fo{flex:none;width:44px;justify-content:center;font-size:18px!important}
-#stfr .none{padding:6px 10px;color:var(--mut)}
-@media (hover:hover){#stfr button:hover{background:rgba(var(--ink),.07)}}
+.fpop{position:fixed;inset:0;z-index:41;background:rgba(var(--shade),.6);display:flex;align-items:center;justify-content:center;padding:24px 12px}
+.fpop.hid{display:none}
+#stfq{margin-bottom:8px!important}
+.fpop .stedc{display:flex;flex-direction:column;height:min(720px,100%);box-sizing:border-box}
+.fpw{display:flex;flex-wrap:wrap;align-items:center;gap:0 4px;padding:8px 0;color:var(--mut)}
+.fpw button{min-height:34px;padding:0 4px;border:0;background:none;box-shadow:none;color:var(--acc);font:inherit;font-size:var(--f-m);cursor:pointer}
+.fpw b{padding:0 4px;min-height:34px;line-height:34px;font-size:var(--f-m);font-weight:500;color:var(--hi)}
+.fpr{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.fpr .fr{display:flex}
+.fpr .fr+.fr{border-top:1px solid var(--line)}
+.fpr .fr>button{display:flex;align-items:center;gap:12px;min-width:0;min-height:46px;padding:6px 4px;border-radius:0;background:none;border:0;box-shadow:none;color:var(--hi);font:inherit;font-size:var(--f-m);text-align:left;cursor:pointer}
+.fpr .fa{flex:1}
+.fpr .fc{flex:none;width:20px;height:20px;box-sizing:border-box;border:1.5px solid var(--mut);border-radius:6px;display:grid;place-items:center;font-size:13px;line-height:1;color:var(--card)}
+.fpr .on .fc{background:var(--acc);border-color:var(--acc)}
+.fpr .on .fc::before{content:"\2713"}
+.fpr .some .fc::before{content:"";width:10px;height:2px;background:var(--acc)}
+.fpr .fa:disabled .fc{opacity:.45}
+.fpr .ft{min-width:0;overflow-wrap:anywhere}
+.fpr .ft i{display:block;font-style:normal;font-size:var(--f-s);color:var(--mut)}
+.fpr .n{margin-left:auto;color:var(--mut);font-variant-numeric:tabular-nums}
+.fpr .fo{flex:none;width:48px;justify-content:center;font-size:20px!important;color:var(--mut)!important}
+.fpr .none{padding:14px 4px;color:var(--mut)}
+.fpn{color:var(--mut);font-size:var(--f-m)}
+@media (hover:hover){.fpr .fr>button:hover:not(:disabled){background:rgba(var(--ink),.05)}}
+.mfr{display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 4px 4px 12px;border-radius:var(--r);background:var(--ctl);margin-top:6px;font-size:var(--f-m)}
+.mfr>span{flex:1;min-width:0;overflow-wrap:anywhere;color:var(--hi)}
+.mfr>i{font-style:normal;font-size:var(--f-s);color:var(--mut);white-space:nowrap}
+.mfr>i.bad{color:var(--yel)}
+.mfr>button{flex:none;min-width:36px;height:36px;border:0;background:none;box-shadow:none;color:var(--mut);font:inherit;font-size:18px;cursor:pointer}
+.mfr>button.sure{padding:0 10px;font-size:var(--f-m);color:var(--red)}
+#mfh{margin:14px 2px 2px;font-size:var(--f-m);font-weight:600;color:var(--hi)}
+#mfb{margin-top:8px}
+#mfx{color:var(--red);font-size:var(--f-m)}
 #str{display:flex;flex-direction:column;gap:2px;margin-top:6px;max-height:240px;overflow-y:auto}
 #str button{display:flex;align-items:center;gap:8px;text-align:left;padding:7px 10px;border-radius:8px;background:none;border:0;color:var(--fg);font:13px -apple-system,system-ui,sans-serif;cursor:pointer}
 #str button:hover{background:rgba(var(--ink),.07);color:var(--hi)}
@@ -4624,6 +4648,42 @@ body[data-view=now] .pbar{display:none}
 .srrad .brw,.srrad~.homec[data-page=library]{display:none!important}
 @media (max-width:420px){body .srch .seg>button{flex:1 1 auto;min-width:0!important;padding:0 1px!important;font-size:12px!important}}
 #pods .ngn,#rads .ngn{margin:6px 2px}
+/* the station editor: name and group, then Music, then Playing; labels on the left, controls as wide as the rest */
+.es{border-top:1px solid var(--line);margin-top:14px;padding-top:2px}
+.er{display:grid;grid-template-columns:88px minmax(0,1fr);align-items:center;gap:8px;margin-top:8px}
+.er>.erl{color:var(--lab);font-size:var(--f-m)}
+.er:has(details[open])>.erl{align-self:start;line-height:var(--h)}
+body :is(#stn,#stgrp,#stq,#stfq,#stpl,#stfb){width:100%!important;max-width:none!important;box-sizing:border-box;margin:0}
+#stmus>div+div:not(.er){margin-top:10px}
+#sted .stseg:not(#_h#_h#_h){display:flex;width:100%}
+#sted .stseg:not(#_h#_h#_h)>button{flex:1 1 0;min-width:0;padding:0 6px!important}
+#sted .chs{min-height:0;margin:0 0 10px}
+#sted .chs .ch{padding:0 2px 0 0;gap:0;border:0;border-radius:var(--r);overflow:hidden}
+#sted .chs .ch>:first-child{display:inline-flex;align-items:center;gap:6px;width:auto;min-height:34px;height:auto;padding:0 2px 0 12px;border-radius:0;text-align:left;font-size:var(--f-m)!important;color:var(--hi)}
+#sted .chs .ch b{font-weight:500;overflow-wrap:anywhere}
+#sted .chs .ch>:last-child{width:32px;height:34px;flex:none}
+#sted .chs .ch.no b{color:var(--red)}
+#sted .chs .ch.op{box-shadow:inset 0 0 0 1px var(--acc)}
+#sthint{color:var(--mut);font-size:var(--f-s);margin:-4px 2px 10px}
+#sted .srr{margin:8px 0 0}
+.erb{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.er>.dd{margin:0;border:0;border-radius:var(--r);background:var(--btn);min-width:0;overflow:hidden}
+.dd summary{display:flex;align-items:center;font-weight:400;min-height:var(--h);padding:0 12px;cursor:pointer;list-style:none;color:var(--hi);font-size:var(--f-m)}
+.dd summary::-webkit-details-marker{display:none}
+.dd summary>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.er>.dd>summary::after{content:"";width:0;height:0;border:4px solid transparent;border-top-color:var(--mut);margin:4px 0 0 8px}
+.ddm{border-top:1px solid var(--line);max-height:240px;overflow-y:auto}
+#sted .ddm button{display:flex;align-items:center;width:100%;min-height:38px;padding:4px 12px;border:0;border-radius:0;background:none;box-shadow:none;color:var(--fg);font:inherit;font-size:var(--f-m);text-align:left;cursor:pointer}
+#sted .ddm button.on{color:var(--acc)}
+#sted .ddm button.on::after{content:"\2713";margin-left:auto;padding-left:8px}
+#stpn{display:block;margin:4px 2px 0}
+#stpl{white-space:nowrap}
+#stinfo:empty{display:none}
+@media (max-width:480px){
+  .er{grid-template-columns:76px minmax(0,1fr)}
+  :is(#sted,#stfp) .sbtn{gap:6px;flex-wrap:nowrap}
+  :is(#sted,#stfp) .sbtn button:not(#_h#_h#_h#_h){padding:0 9px!important}
+}
 #radf{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0 10px}
 #radf.hid{display:none}
 #radf select{width:100%;min-width:0;height:40px;padding:0 10px;border:0;border-radius:var(--r);background:var(--btn);color:var(--hi);font:inherit;font-size:13px}
@@ -4810,7 +4870,7 @@ body button:disabled:not(#_d#_d#_d#_d#_d#_d#_d#_d) svg{fill:var(--off)!important
 <div id="msg"></div>
 <div class="card outc" data-page="settings"><div class="chips hid" id="chips"></div>
 <div class="acc hid" id="setl">
-<details data-k="src"><summary><span class="an">Audio Sources</span><span class="as" id="sum-src"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab"><div id="srcl"></div><div class="ngn" id="srcn"></div></div></details>
+<details data-k="src"><summary><span class="an">Audio Sources</span><span class="as" id="sum-src"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab"><div id="srcl"></div><div class="ngn" id="srcn"></div><div id="mfh">Music folders</div><div class="ngn">Stations can play these folders and what is in them, also music that is not in Plex.</div><div id="mfl"></div><button type="button" id="mfb" class="srab">Add a music folder</button></div></details>
 <details data-k="sch"><summary><span class="an">Schedule</span><span class="as" id="sum-sch"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab" id="sch">
 <div id="schl"></div><div class="scha"><input type="text" id="scht" placeholder="06:30" inputmode="numeric" maxlength="5" autocomplete="off" aria-label="Start time, 24-hour"><select id="schs"></select><button type="button" id="schb">Add</button></div></div></details>
 <details data-k="ngt"><summary><span class="an">Playback</span><span class="as" id="sum-ngt"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab">
@@ -4877,29 +4937,36 @@ body button:disabled:not(#_d#_d#_d#_d#_d#_d#_d#_d) svg{fill:var(--off)!important
 <div class="card grp1" data-page="stations"><div id="stations"></div>
 <div class="gadd"><button type="button" id="gnew" class="hs">+ New group</button></div></div>
 <div id="lb"><img id="lbi" alt=""></div>
+<div id="mfp" class="fpop hid" role="dialog" aria-modal="true" aria-labelledby="mfph"><div class="stedc">
+ <h2 id="mfph">Add a music folder</h2>
+ <div id="mfw" class="fpw"></div><div id="mfl2" class="fpr"></div><div id="mfx"></div>
+ <div class="sbtn"><span class="sp"></span><span class="btng"><button type="button" id="mfc">Cancel</button><button type="button" id="mfd" class="pri">Add this folder</button></span></div>
+</div></div>
+<div id="stfp" class="fpop hid" role="dialog" aria-modal="true" aria-labelledby="stfh"><div class="stedc">
+ <h2 id="stfh">Choose folders</h2>
+ <input id="stfq" type="search" placeholder="Search folders" aria-label="Search folders" autocomplete="off">
+ <div id="stfw" class="fpw"></div><div id="stfr" class="fpr"></div>
+ <div class="sbtn"><span id="stfn" class="fpn"></span><span class="sp"></span><span class="btng"><button type="button" id="stfc">Cancel</button><button type="button" id="stfd" class="pri">Done</button></span></div>
+</div></div>
 <div id="sted" class="hid" role="dialog" aria-modal="true" aria-labelledby="stedh"><div class="stedc">
  <h2 id="stedh">Edit station</h2>
- <label class="stl" for="stn">Name</label><input id="stn" type="text" maxlength="40" autocomplete="off"><div id="stnt" style="display:none"></div>
- <div id="stsrw"><div class="stl">Music from</div><div class="stopt"><div class="stseg" id="stsr"><button type="button" data-v="plex">Plex</button><button type="button" data-v="fold">Folders</button></div></div></div>
- <div id="stfol"><div class="stl">Folders</div><div class="chs" id="stfi"></div>
- <div class="stl">Add a folder</div><input id="stfq" type="search" placeholder="Search folders" aria-label="Search folders" autocomplete="off">
- <div id="stfr"></div></div>
- <div id="stgen"><div class="stl">Includes</div><div class="chs" id="sti"></div>
- <div class="stl">Excludes</div><div class="chs" id="stx"></div>
- <div class="stl">Add a genre, style or mood</div>
- <div class="sadd"><div class="stseg" id="stmode"><button type="button" data-m="i" class="on">Include</button><button type="button" data-m="x">Exclude</button></div><input id="stq" type="search" placeholder="Search genres, styles and moods" autocomplete="off"></div>
- <div id="str"></div>
- <div class="stl">Years (optional)</div>
- <div id="syl"></div><button type="button" id="sya" class="srab">+ Add a year rule</button>
- <div class="stl">Rating (optional)</div>
- <div id="srl"></div><button type="button" id="sra" class="srab">+ Add a rating rule</button></div>
- <div id="stpod"><div class="stl">Podcasts (optional)</div><div class="stseg stmulti" id="stpods"></div>
-  <div id="stevw"><div class="stl">One episode after every</div><div class="stopt"><div class="stseg" id="stev"><button type="button" data-v="3">3 songs</button><button type="button" data-v="5">5</button><button type="button" data-v="10">10</button><button type="button" data-v="20">20</button></div></div></div></div>
- <div id="stlw"><div class="stl">Libraries</div><div class="stseg stmulti" id="stlibs"></div></div>
- <div id="stplay"><div class="stl">Play</div><div class="stopt"><div class="stseg" id="stord"><button type="button" data-v="shuffle">Shuffle</button><button type="button" data-v="album">In order</button></div></div>
- <div class="stl">Resume</div><div class="stopt"><div class="stseg" id="stres"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></div></div></div>
- <div id="stpw"><div class="stl">Group</div><div class="stopt"><div class="stseg stmulti" id="stgrp"></div><span id="stpfx">Always in the first group</span></div></div>
- <div id="stpx"><div class="stl">Plex</div><div class="stpr"><button type="button" id="stpl">Add to Plex playlists</button><span id="stpn"></span></div></div>
+ <div class="er"><label class="erl" for="stn">Name</label><div><input id="stn" type="text" maxlength="40" autocomplete="off"><div id="stnt" style="display:none"></div></div></div>
+ <div class="er" id="stpw"><label class="erl" for="stgrp">Group</label><div><select id="stgrp"></select><span id="stpfx">Always in the first group</span></div></div>
+ <div class="es" id="stmus"><div class="stl">Music</div>
+  <div id="stsrw"><div class="stseg" id="stsr"><button type="button" data-v="plex">Plex</button><button type="button" data-v="fold">Folders</button></div></div>
+  <div id="stfol"><div class="chs" id="stfi"></div>
+   <button type="button" id="stfb" class="srab">Choose folders</button></div>
+  <div id="stgen"><div class="chs" id="sti"></div><div id="sthint">Tap a name to leave it out instead.</div>
+   <input id="stq" type="search" placeholder="Add a genre, style or mood" aria-label="Add a genre, style or mood" autocomplete="off"><div id="str"></div>
+   <div id="syl"></div><div id="srl"></div>
+   <div class="erb"><button type="button" id="sya" class="srab">+ Add years</button><button type="button" id="sra" class="srab">+ Add rating</button></div></div>
+  <div class="er" id="stlw"><span class="erl">Libraries</span><details class="dd"><summary id="stlibt"></summary><div class="ddm" id="stlibs"></div></details></div></div>
+ <div class="es" id="stplay"><div class="stl">Playing</div>
+  <div class="er"><span class="erl">Order</span><div class="stseg" id="stord"><button type="button" data-v="shuffle">Shuffle</button><button type="button" data-v="album">In order</button></div></div>
+  <div class="er"><span class="erl">Resume</span><div class="stseg" id="stres"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></div></div>
+  <div id="stpod"><div class="er"><span class="erl">Podcasts</span><details class="dd"><summary id="stpodt"></summary><div class="ddm" id="stpods"></div></details></div>
+   <div class="er" id="stevw"><span class="erl">After every</span><div class="stseg" id="stev"><button type="button" data-v="3">3 songs</button><button type="button" data-v="5">5</button><button type="button" data-v="10">10</button><button type="button" data-v="20">20</button></div></div></div>
+  <div class="er" id="stpx"><span class="erl">Plex</span><div><button type="button" id="stpl">Add to Plex playlists</button><span id="stpn"></span></div></div></div>
  <div id="stinfo"></div>
  <div class="sbtn"><button type="button" id="stdl" class="dang">Delete</button><span class="sp"></span><span class="btng"><button type="button" id="stdp">Duplicate</button><button type="button" id="stcn">Cancel</button><button type="button" id="stsv" class="pri">Save</button></span></div>
 </div></div>
@@ -5041,7 +5108,24 @@ const SRCAB={search:'search',library:'library',playlists:'playlists',play:'play'
 async function loadSources(){let d;try{d=await (await fetch('/api/sources')).json();}catch(e){return;}
  $('sum-src').textContent=d.sources.map(x=>x.name).join(' \u00b7 ');
  $('srcl').innerHTML=d.sources.map(x=>{const st=SRCST[x.state]||[x.state,'bad'];return '<div class="srcr"><div><b>'+esc(x.name)+'</b><span class="'+st[1]+'">'+esc(st[0])+'</span>'+(x.libraries!=null?'<span>'+x.libraries+(x.libraries===1?' library':' libraries')+'</span>':'')+(x.count?'<span>'+esc(x.count)+'</span>':'')+(x.builtin?'<span class="srcb">Built in</span>':'')+(x.kind==='podcasts'?'<button type="button" class="srcp">'+(x.state==='ready'?'Find podcasts':'Open podcasts')+'</button>':'')+'</div><span>Can: '+x.can.map(a=>esc(SRCAB[a]||a)).join(', ')+'</span></div>';}).join('');
- $('srcn').textContent='';}
+ $('srcn').textContent='';loadMf();}
+/* music folders: where folder stations may play from; the page only ever sends an id it was given */
+async function loadMf(){let d;if(!$('mfl').children.length)$('mfl').innerHTML='<div class="ngn">Looking for music\u2026</div>';try{d=await (await fetch('/api/musicfolders')).json();}catch(e){return;}
+ $('mfl').innerHTML=d.map(x=>'<div class="mfr"><span>'+esc(x.path)+'</span><i class="'+(x.ok&&x.n?'':'bad')+'">'+(x.ok?x.n?x.n.toLocaleString()+(x.n===1?' song':' songs'):'No music found':'Not answering')+'</i><button type="button" data-i="'+x.id+'" aria-label="Remove '+esc(x.path)+'">&times;</button></div>').join('');}
+const mfPost=async(a,id)=>(await (await fetch('/api/'+a,{method:'POST',body:JSON.stringify({id})})).json()).status||'';
+$('mfl').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;if(!b.classList.contains('sure')){b.classList.add('sure');b.textContent='Remove?';b.title='Its stations stop playing. The music itself stays.';return;}
+ b.disabled=true;try{await mfPost('mfdel',b.dataset.i);}catch(x){}FOL=null;loadSources();});
+let MFB=null;
+async function mfOpen(i){$('mfx').textContent='';let d;try{d=await (await fetch('/api/drives?i='+encodeURIComponent(i))).json();}catch(e){d={gone:true};}
+ if(d.gone){$('mfx').textContent='This folder cannot be opened.';return;}
+ MFB=d;$('mfd').disabled=!d.path;
+ $('mfw').innerHTML=d.path?'<button type="button" data-i="">Drives</button>'+(d.up?'<span>\u203a</span><button type="button" data-i="'+d.up+'">Up</button>':'')+'<span>\u203a</span><b>'+esc(d.path)+'</b>':'Pick a drive, then open the folder with your music.';
+ $('mfl2').innerHTML=d.rows.map(r=>'<div class="fr"><button type="button" class="fa" data-i="'+r[0]+'"><span class="ft">'+esc(r[1])+'</span><span class="n">\u203a</span></button></div>').join('')||'<div class="none">'+(d.path?'No folders in it.':'No drives found. You can add any folder with homewave-setup folders on the server.')+'</div>';$('mfl2').scrollTop=0;}
+const mfClose=()=>{$('mfp').classList.add('hid');document.body.style.overflow='';};
+$('mfb').onclick=()=>{$('mfw').innerHTML=$('mfl2').innerHTML='';$('mfp').classList.remove('hid');document.body.style.overflow='hidden';mfOpen('');};
+$('mfp').addEventListener('click',e=>{if(e.target===$('mfp'))return mfClose();const b=e.target.closest('button[data-i]');if(b)mfOpen(b.dataset.i);});
+$('mfc').onclick=mfClose;document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('mfp').classList.contains('hid'))mfClose();});
+$('mfd').onclick=async()=>{if(!MFB||!MFB.path)return;let t;$('mfd').disabled=true;try{t=await mfPost('mfadd',MFB.id);}catch(e){t='Could not be added';}$('mfd').disabled=false;if(t){$('mfx').textContent=t;return;}mfClose();FOL=null;$('mfl').innerHTML='';loadSources();};
 $('srcl').addEventListener('click',e=>{if(!e.target.closest('.srcp'))return;go('library');setTimeout(()=>{$('podc').scrollIntoView({block:'start'});if(!$('pshows').querySelector('.hr')){setSM('pod');$('q').focus();}},150);});
 /* a song without a cover: its own sound glides by from right to left on a straight zero line, as on an oscilloscope in
    slow motion. The middle is what plays now: what comes next is on the right, what was just heard on the left. The line
@@ -5410,7 +5494,7 @@ function wrapQ(id){const i=$(id),w=document.createElement('span');w.className='q
 const ICB='M17.71 7.71 12 2h-1v7.59L6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 11 14.41V22h1l5.71-5.71-4.3-4.29 4.3-4.29zM13 5.83l1.88 1.88L13 9.59V5.83zm1.88 10.46L13 18.17v-3.76l1.88 1.88z',ICW='M1 9l2 2c4.97-4.97 13.03-4.97 18 0l2-2C16.93 2.93 7.08 2.93 1 9zm8 8 3 3 3-3c-1.65-1.66-4.34-1.66-6 0zm-4-4 2 2c2.76-2.76 7.24-2.76 10 0l2-2C15.14 9.14 8.87 9.14 5 13z';
 const ICL='M17 2H7c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-5 2c1.1 0 2 .9 2 2s-.9 2-2 2-2-.9-2-2 .9-2 2-2zm0 16c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z';
 const ICE='M13 22h8v-7h-3v-4h-5V9h3V2H8v7h3v2H6v4H3v7h8v-7H8v-2h8v2h-3z';  /* AES67: a network */
-/* station editor */let ED=null,TT=null,EDM='i';
+/* station editor */let ED=null,TT=null;
 const tagLabel=e=>{const x=e.replace(/^-/,'');return x.startsWith('style:')?['style',x.slice(6)]:x.startsWith('mood:')?['mood',x.slice(5)]:['genre',x];};
 const tagCount=e=>{if(!TT)return null;const [k,n]=tagLabel(e);const v=(TT[k]||{})[n];return v==null?null:v;};
 async function openEd(name,kind,grp){let spec=[];
@@ -5425,56 +5509,72 @@ async function openEd(name,kind,grp){let spec=[];
  $('stgen').style.display=ED.full?'':'none';$('stn').style.display=nm?'':'none';$('stnt').style.display=nm?'none':'';$('stnt').textContent=d.pretty||name||'';$('stlw').style.display=(d.kind==='playlist'||ED.libs.length<2)?'none':'';drawOpts();
  ED.yr=spec.map(x=>{let m=/^years:(\d{1,4})-(\d{4})$/.exec(x);if(m)return {op:'..',a:m[1],b:m[2]};m=/^year:(=|!=|>|<)(\d{4})$/.exec(x);return m?{op:m[1],a:m[2],b:''}:null;}).filter(Boolean);drawYr();ED.rat=spec.map(x=>/^rating:(=|!=|>|<)(\d(?:\.5)?)$/.exec(x)).filter(Boolean).map(m=>({op:m[1],v:+m[2]}));drawRat();$('stn').value=(name||'').split('@@')[0];$('stedh').textContent=name?(/^\d{4}s$/.test(name)||(spec.length&&spec.every(x=>x.startsWith('years:')||x.startsWith('year:')||x.startsWith('rating:')||x.startsWith('-')))?'Edit decade':'Edit station'):(kind==='decade'?'New decade':'New station');edAuto();
  $('stdl').style.display=name&&d.deletable?'':'none';$('stdp').style.display=name&&d.options?'':'none';$('stpx').style.display=name&&ED.full?'':'none';if(!ED.full)$('stedh').textContent='Station options';{const lv=/^live:/.test(spec[0]||'');$('stplay').style.display=lv?'none':'';if(lv){$('stlw').style.display=$('stdp').style.display='none';$('stedh').textContent='Edit internet radio station';}}plexBtn(inPlex);$('stdl').classList.remove('sure');$('stdl').textContent='Delete';
- EDM='i';[...$('stmode').children].forEach(x=>x.classList.toggle('on',x.dataset.m==='i'));$('stq').value='';$('stinfo').textContent='';$('stinfo').className='';edBusy(false);drawEd();drawRes();
+ document.querySelectorAll('#sted details').forEach(x=>x.open=false);$('stq').value='';$('stinfo').textContent='';$('stinfo').className='';edBusy(false);drawEd();drawRes();
  ED.grp=name?(d.grp!=null?d.grp:2):(grp!=null?grp:kind==='decade'?1:2);$('stgrp').style.display=d.fixed?'none':'';$('stpfx').style.display=d.fixed?'':'none';drawGrp();
  $('sted').classList.remove('hid');document.body.style.overflow='hidden';ED.snap=edSnap();if(!name)$('stn').focus();}
 const edSnap=()=>JSON.stringify([$('stn').value,ED.src,ED.src==='fold'?ED.fol:ED.spec,ED.pod,ED.yr,ED.rat,ED.opts]);
 /* rating rules, like Plex's: Track rating is / is not / is greater than / is less than, in stars */
 const ROPS=[['=','is'],['!=','is not'],['>','is greater than'],['<','is less than']];
 function drawRat(){const R=ED.rat||[];
- $('srl').innerHTML=R.map((r,i)=>'<div class="srr"><span class="srk">Track rating</span><select data-i="'+i+'" aria-label="Rule">'+ROPS.map(([o,t])=>'<option value="'+o+'"'+(o===r.op?' selected':'')+'>'+t+'</option>').join('')+'</select><span class="srs">'+[1,2,3,4,5].map(n=>'<button type="button" data-i="'+i+'" data-n="'+n+'" class="'+(r.v>=n?'on':r.v===n-0.5?'half':'')+'" aria-label="'+n+' stars">\u2605</button>').join('')+'</span><button type="button" class="schx" data-rx="'+i+'" aria-label="Remove the rule">&times;</button></div>').join('');
+ $('srl').innerHTML=R.map((r,i)=>ED.open!=='r'+i?'':'<div class="srr"><span class="srk">Track rating</span><select data-i="'+i+'" aria-label="Rule">'+ROPS.map(([o,t])=>'<option value="'+o+'"'+(o===r.op?' selected':'')+'>'+t+'</option>').join('')+'</select><span class="srs">'+[1,2,3,4,5].map(n=>'<button type="button" data-i="'+i+'" data-n="'+n+'" class="'+(r.v>=n?'on':r.v===n-0.5?'half':'')+'" aria-label="'+n+' stars">\u2605</button>').join('')+'</span><button type="button" class="schx" data-rx="'+i+'" aria-label="Remove the rule">&times;</button></div>').join('');
  $('sra').style.display=R.length<4?'':'none';}
-$('sra').addEventListener('click',()=>{ED.rat=(ED.rat||[]).concat({op:'>',v:3});drawRat();drawEd();});
-$('srl').addEventListener('change',e=>{const x=e.target.closest('select');if(x)ED.rat[+x.dataset.i].op=x.value;});
+$('sra').addEventListener('click',()=>{ED.rat=(ED.rat||[]).concat({op:'>',v:3});ED.open='r'+(ED.rat.length-1);drawYr();drawRat();drawEd();});
+$('srl').addEventListener('change',e=>{const x=e.target.closest('select');if(x){ED.rat[+x.dataset.i].op=x.value;drawEd();}});
 $('srl').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
- if(b.dataset.rx!=null){ED.rat.splice(+b.dataset.rx,1);drawRat();drawEd();return;}
- const r=ED.rat[+b.dataset.i],n=+b.dataset.n;r.v=r.v===n?n-0.5:n;if(r.v<0.5)r.v=0.5;drawRat();});
+ if(b.dataset.rx!=null){ED.rat.splice(+b.dataset.rx,1);ED.open='';drawRat();drawEd();return;}
+ const r=ED.rat[+b.dataset.i],n=+b.dataset.n;r.v=r.v===n?n-0.5:n;if(r.v<0.5)r.v=0.5;drawRat();drawEd();});
 function closeEd(){$('sted').classList.add('hid');document.body.style.overflow='';ED=null;}
 function edBusy(b){['stsv','stdl','stdp','stcn','stpl'].forEach(i=>$(i).disabled=b);}
 function plexBtn(on){$('stpl').dataset.on=on?'1':'';$('stpl').textContent=on?'Remove from Plex playlists':'Add to Plex playlists';$('stpn').textContent=on?'Smart playlist, kept in step when you save':'Makes a smart playlist in Plex, named with (Hw)';}
 $('stpl').onclick=async()=>{if(!ED||!ED.old)return;const on=$('stpl').dataset.on==='1';edBusy(true);$('stinfo').className='';$('stinfo').textContent=on?'Removing...':'Making the Plex playlist...';
  let j;try{j=await edPost(on?'hwdel':'hwadd',{name:ED.old});}catch(e){j={status:'Failed'};}edBusy(false);
  if(j.plex!=null)plexBtn(j.plex);$('stinfo').textContent=j.status||'';$('stinfo').className=j.plex!=null?'':'err';};
-function drawEd(){const ch=(e,neg)=>{const [k,n]=tagLabel(e),c=tagCount(e);
-  return '<span class="ch">'+(k!=='genre'?'<i>'+k+'</i>':'')+'<b>'+esc(n)+'</b>'+(c!=null?'<i>'+c.toLocaleString()+'</i>':'')+'<button type="button" data-e="'+esc(e)+'" aria-label="Remove">&times;</button></span>';};
+function ruleText(k,r){if(k==='y')return !r.a?'Years\u2026':r.op==='..'?r.a+' to '+(r.b||'\u2026'):({'=':'','!=':'Not ','>':'After ','<':'Before '})[r.op]+r.a;
+ return ({'=':'','!=':'Not ','>':'Over ','<':'Under '})[r.op]+r.v+(r.v===1?' star':' stars');}
+function drawEd(){const ch=e=>{const [k,n]=tagLabel(e),c=tagCount(e),no=e[0]==='-';
+  return '<span class="ch'+(no?' no':'')+'"><button type="button" data-t="'+esc(e)+'" title="'+(no?'Left out. Tap to include it':'Included. Tap to leave it out')+'"><b>'+(no?'Not ':'')+esc(n)+'</b>'+(k!=='genre'?'<i>'+k+'</i>':'')+(c!=null&&!no?'<i>'+c.toLocaleString()+'</i>':'')+'</button><button type="button" data-e="'+esc(e)+'" aria-label="Remove '+esc(n)+'">&times;</button></span>';};
+ const rc=(k,R)=>(R||[]).map((r,i)=>'<span class="ch'+(ED.open===k+i?' op':'')+'"><button type="button" data-o="'+k+i+'" title="Change this rule"><b>'+esc(ruleText(k,r))+'</b></button><button type="button" data-k="'+k+i+'" aria-label="Remove this rule">&times;</button></span>').join('');
  const pos=ED.spec.filter(e=>!e.startsWith('-')),neg=ED.spec.filter(e=>e.startsWith('-'));
- $('sti').innerHTML=pos.map(e=>ch(e)).join('')||'<span class="none">'+((ED.yr||[]).length?'All music from these years.':ED.pod.length&&!(ED.rat||[]).length?'Only the podcasts picked below.':'Everything in the chosen libraries.')+'</span>';
- $('stx').innerHTML=neg.map(e=>ch(e,1)).join('')||'<span class="none">None</span>';
+ $('sti').innerHTML=pos.concat(neg).map(ch).join('')+rc('y',ED.yr)+rc('r',ED.rat)||'<span class="none">'+(ED.pod.length?'Only the podcasts picked below.':'Everything in the chosen libraries.')+'</span>';
+ $('sthint').style.display=pos.length?'':'none';
  drawSrc();drawPods();const tot=pos.reduce((a,e)=>a+(tagCount(e)||0),0);
  if(!$('stinfo').classList.contains('err')&&!$('stsv').disabled)$('stinfo').textContent=ED.src==='fold'||!tot?'':'About '+tot.toLocaleString()+' tracks';}
 /* folders of music on the server: shown by name and number of songs; only their id is ever sent */
 let FOL=null,FAT='';
 async function loadFol(){try{FOL=(await (await fetch('/api/folders')).json()).rows;}catch(e){FOL=[];}if(ED)drawFol();}
-function drawSrc(){const f=ED.src==='fold',dec=/decade/.test($('stedh').textContent);$('stsrw').style.display=ED.full&&!dec&&(ED.canFol||ED.fol.length)?'':'none';$('stfol').style.display=ED.full&&f?'':'none';
+function drawSrc(){const f=ED.src==='fold',dec=/decade/.test($('stedh').textContent);$('stsrw').style.display=ED.full&&!dec?'':'none';$('stfol').style.display=ED.full&&f?'':'none';
  if(ED.full){$('stgen').style.display=f?'none':'';$('stlw').style.display=f||ED.libs.length<2?'none':'';$('stpx').style.display=f||!ED.old?'none':'';}
- [...$('stsr').children].forEach(b=>b.classList.toggle('on',b.dataset.v===ED.src));drawFol();}
+ [...$('stsr').children].forEach(b=>b.classList.toggle('on',b.dataset.v===ED.src));drawFol();
+ $('stmus').style.display=['stsrw','stfol','stgen','stlw'].some(i=>$(i).style.display!=='none')?'':'none';}
 const folName=r=>r?r.split('/').pop():'All folders';
-function drawFol(){if(ED.src!=='fold')return;const by=Object.fromEntries((FOL||[]).map(r=>[r[0],r]));
- $('stfi').innerHTML=ED.fol.map(i=>{const r=by[i];return '<span class="ch"><b>'+esc(r?folName(r[1]):FOL?'Folder not found':'\u2026')+'</b>'+(r?'<i>'+r[2].toLocaleString()+'</i>':'')+'<button type="button" data-f="'+i+'" aria-label="Remove">&times;</button></span>';}).join('')||'<span class="none">None yet. Pick them below; what is in a folder comes along, its subfolders too.</span>';
+function folChip(){if(!ED||ED.src!=='fold')return;$('stfb').textContent=ED.canFol||ED.fol.length?'Choose folders':'Add a music folder in Settings';const by=Object.fromEntries((FOL||[]).map(r=>[r[0],r]));
+ $('stfi').innerHTML=ED.fol.map(i=>{const r=by[i];return '<span class="ch"><span><b>'+esc(r?folName(r[1]):FOL?'Folder not found':'\u2026')+'</b>'+(r?'<i>'+r[2].toLocaleString()+'</i>':'')+'</span><button type="button" data-f="'+i+'" aria-label="Remove">&times;</button></span>';}).join('')||'<span class="none">No folders chosen yet.</span>';}
+/* the folder browser: tick any number, in any folder; nothing changes in the station until Done */
+let FSEL=null,FTOP=0;
+function openFol(){FSEL=ED.fol.slice();FAT='';FTOP=1;$('stfq').value='';$('stfp').classList.remove('hid');drawFol();$('stfr').scrollTop=0;loadFol();}
+function closeFol(){$('stfp').classList.add('hid');FSEL=null;}
+function drawFol(){folChip();if(!FSEL)return;const by=Object.fromEntries((FOL||[]).map(r=>[r[0],r])),q=$('stfq').value.trim().toLowerCase();
+ const n=FSEL.reduce((a,i)=>a+(by[i]?by[i][2]:0),0);$('stfn').textContent=FSEL.length?FSEL.length+(FSEL.length>1?' folders':' folder')+(n?', '+n.toLocaleString()+' songs':''):'None chosen';
+ const up=FAT?FAT.split('/'):[];$('stfw').style.display=q||!up.length?'none':'';
+ $('stfw').innerHTML='<button type="button" data-w="">All folders</button>'+up.map((x,i)=>'<span>\u203a</span>'+(i<up.length-1?'<button type="button" data-w="'+esc(up.slice(0,i+1).join('/'))+'">'+esc(x)+'</button>':'<b>'+esc(x)+'</b>')).join('');
+ if(FOL&&FTOP){FTOP=0;const t=FOL.filter(r=>!r[1].includes('/'));if(t.length===1){FAT=t[0][1];return drawFol();}}
  if(!FOL){$('stfr').innerHTML='<div class="none">Reading the folders\u2026</div>';return;}
- const q=$('stfq').value.trim().toLowerCase(),pre=FAT?FAT+'/':'',kid=r=>r[1]&&r[1].startsWith(pre)&&!r[1].slice(pre.length).includes('/');
+ const pre=FAT?FAT+'/':'',kid=r=>r[1]&&r[1].startsWith(pre)&&!r[1].slice(pre.length).includes('/');
  const rows=FOL.filter(q?r=>r[1].toLowerCase().includes(q):r=>FAT?kid(r):!r[1]||kid(r)),has=new Set();FOL.forEach(r=>{const j=r[1].lastIndexOf('/');if(j>0)has.add(r[1].slice(0,j));});
- const under=r=>ED.fol.some(i=>by[i]&&(by[i][1]===r[1]||!by[i][1]||r[1].startsWith(by[i][1]+'/')));
- $('stfr').innerHTML=(FAT&&!q?'<div class="fr"><button type="button" class="fa" data-up="1">\u2039 '+esc(FAT)+'</button></div>':'')+rows.slice(0,200).map(r=>'<div class="fr"><button type="button" class="fa'+(under(r)?' used':'')+'" data-f="'+r[0]+'"'+(under(r)?' disabled':'')+'><span class="ft">'+esc(q?r[1]||folName(''):folName(r[1]))+'</span><span class="n">'+r[2].toLocaleString()+'</span></button>'+(r[1]&&has.has(r[1])?'<button type="button" class="fo" data-o="'+esc(r[1])+'" aria-label="Open '+esc(folName(r[1]))+'">\u203a</button>':'')+'</div>').join('')
-  +(rows.length>200?'<div class="none">And '+(rows.length-200).toLocaleString()+' more: search for a name.</div>':'')||'<div class="none">'+(q?'No folder matches.':'No folders with music.')+'</div>';}
+ const sel=FSEL.map(i=>by[i]).filter(Boolean).map(r=>r[1]),above=r=>r[1]&&sel.some(x=>!x||r[1].startsWith(x+'/')),below=r=>sel.some(x=>x&&x!==r[1]&&(!r[1]||x.startsWith(r[1]+'/')));
+ $('stfr').innerHTML=rows.slice(0,300).map(r=>{const a=above(r),on=a||sel.includes(r[1]),j=r[1].lastIndexOf('/');
+  return '<div class="fr"><button type="button" role="checkbox" aria-checked="'+(on?'true':below(r)?'mixed':'false')+'" class="fa'+(on?' on':below(r)?' some':'')+'" data-f="'+r[0]+'"'+(a?' disabled title="Comes with the folder it is in"':'')+'><span class="fc"></span><span class="ft">'+esc(folName(r[1]))+(q&&j>0?'<i>'+esc(r[1].slice(0,j))+'</i>':'')+'</span><span class="n">'+r[2].toLocaleString()+'</span></button>'+(r[1]&&has.has(r[1])?'<button type="button" class="fo" data-o="'+esc(r[1])+'" aria-label="Open '+esc(folName(r[1]))+'">\u203a</button>':'')+'</div>';}).join('')
+  +(rows.length>300?'<div class="none">And '+(rows.length-300).toLocaleString()+' more: search for a name.</div>':'')||'<div class="none">'+(q?'No folder matches.':FAT?'The songs are in this folder itself. Go up to pick it.':'No folders with music.')+'</div>';}
+$('stfb').onclick=()=>{if(!ED)return;if(ED.canFol||ED.fol.length)return openFol();closeEd();go('settings');const x=document.querySelector('#setl details[data-k=src]');x.open=true;setTimeout(()=>$('mfb').scrollIntoView({block:'center'}),400);};$('stfc').onclick=closeFol;$('stfp').addEventListener('click',e=>{if(e.target===$('stfp'))closeFol();});
+$('stfd').onclick=()=>{if(!ED||!FSEL)return;ED.fol=FSEL;const r=ED.fol.length===1&&(FOL||[]).find(x=>x[0]===ED.fol[0]);if(r&&r[1]&&!$('stn').value.trim())$('stn').value=folName(r[1]).slice(0,40);closeFol();$('stinfo').textContent='';$('stinfo').className='';drawEd();};
+$('stfw').addEventListener('click',e=>{const b=e.target.closest('button');if(b){FAT=b.dataset.w;drawFol();$('stfr').scrollTop=0;}});
 $('stsr').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!ED)return;ED.src=b.dataset.v;$('stinfo').textContent='';$('stinfo').className='';drawEd();});
 $('stfq').addEventListener('input',drawFol);
 $('stfi').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!ED)return;ED.fol=ED.fol.filter(x=>x!==b.dataset.f);drawEd();});
-$('stfr').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!ED)return;
- if(b.dataset.up){FAT=FAT.includes('/')?FAT.slice(0,FAT.lastIndexOf('/')):'';drawFol();}
- else if(b.dataset.o){FAT=b.dataset.o;$('stfq').value='';drawFol();$('stfr').scrollTop=0;}
- else if(b.dataset.f){const r=FOL.find(x=>x[0]===b.dataset.f);  /* a folder takes the place of those in it */
-  ED.fol=ED.fol.filter(i=>{const y=FOL.find(x=>x[0]===i);return !y||r[1]&&!y[1].startsWith(r[1]+'/');}).concat(r[0]);if(!$('stn').value.trim()&&r[1])$('stn').value=folName(r[1]).slice(0,40);drawEd();}});
+$('stfr').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!FSEL)return;
+ if(b.dataset.o){FAT=b.dataset.o;$('stfq').value='';drawFol();$('stfr').scrollTop=0;return;}
+ const r=FOL.find(x=>x[0]===b.dataset.f);  /* a folder takes the place of those in it */
+ FSEL=FSEL.includes(r[0])?FSEL.filter(i=>i!==r[0]):FSEL.filter(i=>{const y=FOL.find(x=>x[0]===i);return !y||r[1]&&!y[1].startsWith(r[1]+'/');}).concat(r[0]);drawFol();});
 function drawRes(){const q=$('stq').value.trim().toLowerCase(),r=[];
  if(q&&TT){for(const k of ['genre','style','mood'])for(const [n,c] of Object.entries(TT[k]||{}))if(n.toLowerCase().includes(q))r.push([k,n,c]);}
  r.sort((a,b)=>{const s=x=>x[1].toLowerCase().startsWith(q)?0:1;return s(a)-s(b)||(b[2]||0)-(a[2]||0)||a[1].localeCompare(b[1]);});
@@ -5486,34 +5586,40 @@ function edAuto(){$('stn').placeholder=autoName()||'';}
 /* year rules, in the same form as the rating rules, plus "is between" for ranges such as decades */
 const YOPS=[['=','is'],['!=','is not'],['>','is greater than'],['<','is less than'],['..','is between']];
 function drawYr(){const Y=ED.yr||[];
- $('syl').innerHTML=Y.map((r,i)=>'<div class="srr"><span class="srk">Year</span><select data-i="'+i+'" aria-label="Rule">'+YOPS.map(([o,t])=>'<option value="'+o+'"'+(o===r.op?' selected':'')+'>'+t+'</option>').join('')+'</select><input class="syi" data-i="'+i+'" data-k="a" value="'+esc(r.a)+'" inputmode="numeric" maxlength="4" placeholder="year" autocomplete="off" aria-label="Year">'+(r.op==='..'?'<span class="srk">and</span><input class="syi" data-i="'+i+'" data-k="b" value="'+esc(r.b)+'" inputmode="numeric" maxlength="4" placeholder="year" autocomplete="off" aria-label="Last year">':'')+'<button type="button" class="schx" data-yx="'+i+'" aria-label="Remove the rule">&times;</button></div>').join('');
+ $('syl').innerHTML=Y.map((r,i)=>ED.open!=='y'+i?'':'<div class="srr"><span class="srk">Year</span><select data-i="'+i+'" aria-label="Rule">'+YOPS.map(([o,t])=>'<option value="'+o+'"'+(o===r.op?' selected':'')+'>'+t+'</option>').join('')+'</select><input class="syi" data-i="'+i+'" data-k="a" value="'+esc(r.a)+'" inputmode="numeric" maxlength="4" placeholder="year" autocomplete="off" aria-label="Year">'+(r.op==='..'?'<span class="srk">and</span><input class="syi" data-i="'+i+'" data-k="b" value="'+esc(r.b)+'" inputmode="numeric" maxlength="4" placeholder="year" autocomplete="off" aria-label="Last year">':'')+'<button type="button" class="schx" data-yx="'+i+'" aria-label="Remove the rule">&times;</button></div>').join('');
  $('sya').style.display=Y.length<4?'':'none';}
-$('sya').addEventListener('click',()=>{ED.yr=(ED.yr||[]).concat({op:'..',a:'',b:''});drawYr();edAuto();const i=$('syl').querySelectorAll('input');if(i.length)i[i.length-2]&&i[i.length-2].focus();});
+$('sya').addEventListener('click',()=>{ED.yr=(ED.yr||[]).concat({op:'..',a:'',b:''});ED.open='y'+(ED.yr.length-1);drawYr();drawRat();drawEd();edAuto();const i=$('syl').querySelectorAll('input');if(i.length)i[i.length-2]&&i[i.length-2].focus();});
 $('syl').addEventListener('change',e=>{const x=e.target.closest('select');if(!x)return;const r=ED.yr[+x.dataset.i];r.op=x.value;if(r.op!=='..')r.b='';drawYr();edAuto();drawEd();});
-$('syl').addEventListener('input',e=>{const x=e.target.closest('input');if(!x)return;ED.yr[+x.dataset.i][x.dataset.k]=x.value.trim();edAuto();});
-$('syl').addEventListener('click',e=>{const b=e.target.closest('button[data-yx]');if(!b)return;ED.yr.splice(+b.dataset.yx,1);drawYr();edAuto();drawEd();});
-$('str').addEventListener('click',e=>{const b=e.target.closest('button[data-e]');if(!b)return;const t=b.dataset.e;ED.spec.push(EDM==='x'?'-'+t:t);drawEd();drawRes();$('stq').focus();});
-['sti','stx'].forEach(id=>$(id).addEventListener('click',e=>{const b=e.target.closest('button[data-e]');if(!b)return;ED.spec=ED.spec.filter(x=>x!==b.dataset.e);drawEd();drawRes();}));
+$('syl').addEventListener('input',e=>{const x=e.target.closest('input');if(!x)return;ED.yr[+x.dataset.i][x.dataset.k]=x.value.trim();edAuto();drawEd();});
+$('syl').addEventListener('click',e=>{const b=e.target.closest('button[data-yx]');if(!b)return;ED.yr.splice(+b.dataset.yx,1);ED.open='';drawYr();edAuto();drawEd();});
+$('str').addEventListener('click',e=>{const b=e.target.closest('button[data-e]');if(!b)return;const t=b.dataset.e;ED.spec.push(t);$('stq').value='';drawEd();drawRes();$('stq').focus();});
+$('sti').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!ED)return;const d=b.dataset;
+ if(d.e){ED.spec=ED.spec.filter(x=>x!==d.e);drawRes();}
+ else if(d.t)ED.spec=ED.spec.map(x=>x!==d.t?x:x[0]==='-'?x.slice(1):'-'+x);
+ else if(d.o)ED.open=ED.open===d.o?'':d.o;
+ else if(d.k){(d.k[0]==='y'?ED.yr:ED.rat).splice(+d.k.slice(1),1);ED.open='';edAuto();}
+ drawYr();drawRat();drawEd();});
 function drawPods(){$('stpod').style.display=ED.full&&ED.shows.length?'':'none';
  $('stpods').innerHTML=ED.shows.map(x=>'<button type="button" data-p="'+esc(x.id)+'" class="'+(ED.pod.includes(x.id)?'on':'')+'">'+esc(x.title)+'</button>').join('');
+ $('stpodt').innerHTML='<span>'+esc(ED.shows.filter(x=>ED.pod.includes(x.id)).map(x=>x.title).join(', ')||'None')+'</span>';
  $('stevw').style.display=ED.pod.length&&(ED.src==='fold'||ED.spec.some(e=>!e.startsWith('-'))||(ED.yr||[]).length||(ED.rat||[]).length)?'':'none';
  [...$('stev').children].forEach(b=>b.classList.toggle('on',+b.dataset.v===ED.opts.every));}
 $('stpods').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!ED)return;const k=b.dataset.p;ED.pod=ED.pod.includes(k)?ED.pod.filter(x=>x!==k):ED.pod.concat(k);drawEd();});
 $('stev').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!ED)return;ED.opts.every=+b.dataset.v;drawPods();});
 function drawOpts(){const o=ED.opts,all=o.libs==='all';
  $('stlibs').innerHTML='<button type="button" data-l="all" class="'+(all?'on':'')+'">All</button>'+ED.libs.map(l=>'<button type="button" data-l="'+esc(l.id)+'" class="'+(!all&&o.libs.includes(l.id)?'on':'')+'">'+esc(l.title)+'</button>').join('');
+ $('stlibt').innerHTML='<span>'+esc(all?'All libraries':ED.libs.filter(l=>o.libs.includes(l.id)).map(l=>l.title).join(', '))+'</span>';
  [...$('stord').children].forEach(b=>b.classList.toggle('on',b.dataset.v===o.order));[...$('stres').children].forEach(b=>b.classList.toggle('on',(b.dataset.v==='1')===!!o.resume));}
 $('stlibs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!ED)return;const o=ED.opts,id=b.dataset.l;
  if(id==='all')o.libs='all';else{let l=o.libs==='all'?[]:o.libs.slice();l=l.includes(id)?l.filter(x=>x!==id):l.concat(id);o.libs=l.length?l:'all';}drawOpts();});
 $('stord').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!ED)return;ED.opts.order=b.dataset.v;drawOpts();});
 /* Group: which of the three station groups the station is shown in, named as the groups are */
-function drawGrp(){$('stgrp').innerHTML=GN.map(g=>'<button type="button" data-v="'+g.i+'" class="'+(g.i===ED.grp?'on':'')+'">'+esc(g.n)+'</button>').join('');}
-$('stgrp').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||!ED)return;const was=ED.grp;ED.grp=+b.dataset.v;drawGrp();if(ED.old){let t='';try{t=(await (await fetch('/api/groupset?n='+encodeURIComponent(ED.old)+'&g='+ED.grp,{method:'POST'})).json()).status||'';}catch(x){t='Failed';}if(!ED)return;
+function drawGrp(){$('stgrp').innerHTML=GN.map(g=>'<option value="'+g.i+'">'+esc(g.n)+'</option>').join('');$('stgrp').value=ED.grp;}
+$('stgrp').addEventListener('change',async()=>{if(!ED)return;const was=ED.grp;ED.grp=+$('stgrp').value;if(ED.old){let t='';try{t=(await (await fetch('/api/groupset?n='+encodeURIComponent(ED.old)+'&g='+ED.grp,{method:'POST'})).json()).status||'';}catch(x){t='Failed';}if(!ED)return;
   if(t&&!/ moved to /.test(t)){ED.grp=was;drawGrp();edErr(t);}else{$('stinfo').className='';$('stinfo').textContent=t;}}lastSt='';refresh();});
 $('stres').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!ED)return;ED.opts.resume=b.dataset.v==='1';drawOpts();});
-$('stmode').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;EDM=b.dataset.m;[...$('stmode').children].forEach(x=>x.classList.toggle('on',x===b));});
 $('stcn').onclick=closeEd;$('sted').addEventListener('click',e=>{if(e.target===$('sted')&&!$('stsv').disabled)closeEd();});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&ED&&!$('stsv').disabled)closeEd();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&FSEL)closeFol();else if(e.key==='Escape'&&ED&&!$('stsv').disabled)closeEd();});
 const edErr=t=>{$('stinfo').textContent=t;$('stinfo').className='err';};
 async function edPost(a,b){const r=await fetch('/api/'+a,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});return r.json();}
 $('stsv').onclick=async()=>{if(!ED.full){edBusy(true);$('stinfo').className='';$('stinfo').textContent='Saving and building the station...';
@@ -5855,7 +5961,7 @@ const TIPS=[
 ['.trl .trp','Play the whole album'],['.trl .trr','Play this song next'],
 ['.chs .ch button','Take this out'],['#mixs button[data-v="0"]','Only songs by the artists and albums picked'],['#mixs button[data-v="1"]','Add songs by similar artists too'],
 ['#mixc','Clear the mix'],['#mixp','Play the mix'],['#sac','Clear the Sonic Adventure'],['#sago','Play a path of similar songs from the start song to the end song'],
-['#stn','Name of the station'],['#stq','Find genres, styles and moods to add'],['#stfq','Find a folder by its name'],['#sya','Only songs from these years'],['#sra','Only songs with this rating'],
+['#stn','Name of the station'],['#stq','Find genres, styles and moods to add'],['#stfq','Find a folder by its name'],['#stfb','Pick one folder or more'],['#sya','Only songs from these years'],['#sra','Only songs with this rating'],
 ['#stpl','Make a Plex smart playlist from this station'],['#stdl','Delete this station'],['#stdp','Make a copy of this station'],['#stcn','Close without saving'],['#stsv','Save the station'],
 ['.lrate','Auto plays each song at its own rate. Pick one rate if your amplifier or DAC clicks or mutes when the rate changes. Rates show once this output has been idle'],['.djw','Guest DJ: picks songs to play between the station\'s songs'],['.gh span','Click to rename this group'],['.gh .ghc','Show or hide the stations'],['#stgrp button','Show the station in this group'],['.mx','Add to or take out of the mix'],['.sapk','Add to or take out of the Sonic Adventure'],['.stb.stnew','Make a new station in this group'],['button[data-m=i]','Add what you pick next to the station'],['button[data-m=e]','Leave what you pick next out of the station'],['#stord button[data-v=shuffle]','Play the station shuffled'],['#stord button[data-v=album]','Play album by album, track by track']];
 function tips(){TIPS.forEach(([q,t])=>document.querySelectorAll(q).forEach(e=>{if(!e.dataset.own&&e.title!==t)e.title=t;}));}
@@ -6075,11 +6181,17 @@ class H(BaseHTTPRequestHandler):
             self.out(json.dumps({'name': n, 'spec': spec, 'editable': st_editable(spec, n), 'plex': n in hw_map() if n else False,
                                  'options': bool(n) and st_has_opts(n, spec), 'pretty': R['pretty'](n) if n else '', 'kind': st_kind(spec), 'all': False, 'deletable': bool(n) and bool(spec) and st_deletable(spec, n), 'grp': R['group'](n) if n else None, 'fixed': n in radiocfg.C.get('pinned', []),
                                  'opts': radiocfg.st_opts(n) if n else dict(radiocfg.OPT_DEFAULT),
-                                 'shows': [{'id': 'podcasts~' + x['id'], 'title': x['title']} for x in pod().mine()], 'folders': bool(folders.root()),
+                                 'shows': [{'id': 'podcasts~' + x['id'], 'title': x['title']} for x in pod().mine()], 'folders': bool(folders.roots()),
                                  'libs': [{'id': str(l['id']), 'title': l['title']} for l in radiocfg.music()]}), 'application/json')
+        elif self.path == '/api/musicfolders':  # the music folders themselves, for Settings
+            n = {x['rel']: x['n'] for x in folders.listing()}
+            self.out(json.dumps([{'id': folders.fid(r), 'path': r, 'n': n.get(t, 0), 'ok': os.path.isdir(r)} for r, t in folders.labels().items()]), 'application/json')
+        elif self.path.split('?')[0] == '/api/drives':
+            i = urllib.parse.parse_qs(self.path.partition('?')[2]).get('i', [''])[0]
+            self.out(json.dumps(folders.browse(i) or {'gone': True}), 'application/json')
         elif self.path == '/api/folders':
             try:  # names and counts only; stations are made with the id
-                d = {'on': bool(folders.root()), 'rows': [[x['id'], x['rel'], x['n']] for x in folders.listing()]}
+                d = {'on': bool(folders.roots()), 'rows': [[x['id'], x['rel'], x['n']] for x in folders.listing()]}
             except Exception as e:
                 print('folders:', type(e).__name__, flush=True)
                 d = {'on': True, 'rows': []}
@@ -6298,6 +6410,11 @@ class H(BaseHTTPRequestHandler):
                     except ValueError as e:
                         r = {'status': str(e)}
                 self.out(json.dumps(r), 'application/json')
+                return
+            if a in ('mfadd', 'mfdel'):
+                n = int(self.headers.get('Content-Length') or 0)
+                i = str((json.loads(self.rfile.read(n) or b'{}') if n else {}).get('id') or '')
+                self.out(json.dumps({'status': folders.add_id(i) if a == 'mfadd' else folders.remove(i) or ''}), 'application/json')
                 return
             if a in ('stsave', 'stdel', 'stcopy', 'hwadd', 'hwdel', 'stopts'):
                 n = int(self.headers.get('Content-Length') or 0)
@@ -6794,7 +6911,7 @@ def home_hide(k):
 
 
 def _fold_art(path, rk):
-    return {'art': '/api/folderart?f=' + folders.fid(folders.rel_of(path))} if not rk and folders.title(path) else {}
+    return {'art': '/api/folderart?f=' + folders.fid(path)} if not rk and folders.title(path) else {}
 
 
 def home():
@@ -6996,4 +7113,5 @@ except socket.gaierror as e:
     # the address in config.json is not one this server knows: listen on every address instead
     print(f"web page address {_host!r} not usable ({e}); using every address (0.0.0.0) instead. Fix it with: homewave-setup network", flush=True)
     srv = Srv(('0.0.0.0', _port), H)
+folders.upgrade()
 srv.serve_forever()

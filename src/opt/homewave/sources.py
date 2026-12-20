@@ -407,8 +407,8 @@ def listing():
             out.append({'id': k, 'kind': k, 'name': m.TITLE, 'builtin': False, 'can': [a for a in ABILITIES if a in m.CAN],
                         'count': m.count({}) if hasattr(m, 'count') else '', 'state': 'ready'})
     import folders
-    if folders.root():  # set on the server: see folders.py
-        n = next((x['n'] for x in folders.listing(600) if not x['rel']), 0)
+    if folders.roots():
+        n = sum(x['n'] for x in folders.listing(600) if '/' not in x['rel'])
         out.append({'id': 'folders', 'kind': 'folders', 'name': 'Folders', 'builtin': True, 'can': ['play', 'mix'],
                     'count': f'{n:,} songs', 'state': 'ready' if n else 'unreachable'})
     return {'sources': out, 'kinds': [{'kind': k, 'title': m.TITLE, 'can': [a for a in ABILITIES if a in m.CAN],
