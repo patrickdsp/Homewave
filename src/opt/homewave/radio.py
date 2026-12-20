@@ -375,7 +375,7 @@ if OPT['order'] == 'album' and root is None and spec and not spec[0].startswith(
     files.sort()  # album by album: the folders keep each album's tracks together and in order
 if EPS:
     EPS = dict(list(EPS.items())[:max(1, len(files) // OPT['every'])]) if files else EPS
-print("station", name, "-", len(files) + len(EPS), "tracks", flush=True)
+print("station", radiocfg.st_name(name), "-", len(files) + len(EPS), "tracks", flush=True)
 if (stylemode or moodmode) and not files:
     sys.exit("no tracks for " + tagname)
 if not ordered:

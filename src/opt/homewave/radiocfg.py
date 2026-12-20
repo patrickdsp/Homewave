@@ -199,7 +199,7 @@ def st_group(k, c=None):
     c = c if c is not None else fresh()
     have = {i for i, _ in st_groups(c)}
     g = (c.get('st_groups') or {}).get(k)
-    want = 0 if k in c.get('pinned', []) else g if g in have else 1 if re.fullmatch(r'\d{4}s|\d{4}(-\d{4})?', k) else 2
+    want = 0 if k in c.get('pinned', []) else g if g in have else 1 if re.fullmatch(r'\d{4}s|\d{4}(-\d{4})?', st_name(k)) else 2
     return want if want in have else 2
 
 
@@ -233,6 +233,36 @@ def spot_wanted(station):
     """Stations that keep a spot in every album: In order with Resume on."""
     o = st_opts(station)
     return bool(o['resume']) and o['order'] == 'album'
+
+
+SAME = '@@same'  # in a station's key: funk@@same2 is another station called Funk, shown in another group
+
+
+def st_name(k):
+    """The name of a station, from its key."""
+    return str(k).split(SAME, 1)[0]
+
+
+def st_names_in(g, stations, but=()):
+    """The names taken in a station group."""
+    c = fresh()
+    return {st_name(k) for k in stations if not k.startswith('_') and k not in but and st_group(k, c) == g}
+
+
+def st_key(name, stations):
+    """The key for a new station of this name: the name itself, marked when another group has one too."""
+    n, k = 2, name
+    while k in stations:
+        k, n = f'{name}{SAME}{n}', n + 1
+    return k
+
+
+def st_label(k, stations):
+    """A station's name for lists without groups: with its group, when another has the same name."""
+    name = st_name(k)
+    if sum(st_name(x) == name for x in stations) < 2:
+        return name
+    return f'{name} ({dict(st_groups())[st_group(k)]})'
 
 
 def st_slug(name):

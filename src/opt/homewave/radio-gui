@@ -1478,7 +1478,9 @@ def state():
         _sp = st_load()
     except (OSError, ValueError):
         _sp = {}
-    d['stations'] = [{'n': i + 1, 'k': s, 'name': R['pretty'](s), 'cur': s == cur, 'g': R['group'](s), 'e': st_editable(_sp.get(s), s), 'o': st_has_opts(s, _sp.get(s))} for i, s in enumerate(R['names']())]
+    _ns = R['names']()
+    full = {s: R['pretty'](radiocfg.st_label(s, _ns)) for s in _ns}
+    d['stations'] = [{'n': i + 1, 'k': s, 'name': full[s], 's': R['pretty'](s), 'cur': s == cur, 'g': R['group'](s), 'e': st_editable(_sp.get(s), s), 'o': st_has_opts(s, _sp.get(s))} for i, s in enumerate(R['names']())]
     try:
         lines = R['render']()
     except OSError:
@@ -1816,26 +1818,76 @@ def opts_set(name, o, old=None):
     radiocfg.st_opts_write(d)
 
 
+def st_place(name, old=None):
+    """The group a station of this name is shown in: where it is now, else by its kind."""
+    c = radiocfg.fresh()
+    if old and (c.get('st_groups') or {}).get(old) in dict(radiocfg.st_groups(c)):
+        return radiocfg.st_group(old, c)
+    return radiocfg.st_group(name, dict(c, st_groups={}))
+
+
+def st_taken(name, d, old=None, g=None):
+    """Why a station cannot have this name in its group, or ''. Other groups may have one of the same name."""
+    g = st_place(name, old) if g is None else g
+    if name not in radiocfg.st_names_in(g, d, (old,)):
+        return ''
+    return f"There is already a station called {R['pretty'](name)} in {dict(radiocfg.st_groups())[g]}"
+
+
+def st_rename(old, name):
+    """Give a station another name; its options, place, schedule, group and Plex playlist go along."""
+    d = st_load()
+    new = radiocfg.st_key(name, [k for k in d if k != old])
+    if new == old:
+        return old
+    st_write({(new if k == old else k): v for k, v in d.items()})
+    opts_set(new, radiocfg.st_opts_all().get(old), old)
+    try:
+        os.replace(*(f'{CFG}/cache/{radiocfg.st_slug(k)}.json' for k in (old, new)))
+    except OSError:
+        pass
+    st_renamed(old, new)
+    c = radiocfg.load()
+    if old in (c.get('plex_playlists') or {}):  # the Plex playlist a saved list plays from goes along
+        c['plex_playlists'][new] = c['plex_playlists'].pop(old)
+        radiocfg.save(c)
+    return new
+
+
+def st_unclash(moved, end):
+    """After groups changed: a station that came to a group with one of the same name gets an addition."""
+    n = 0
+    for k in sorted(moved):
+        d, name, g = st_load(), radiocfg.st_name(k), radiocfg.st_group(k)
+        taken = radiocfg.st_names_in(g, d, (k,))
+        if name not in taken:
+            continue
+        new, i = name, 1
+        while new in taken:
+            add = f' ({end})' if i == 1 else f' ({end} {i})'
+            new, i = name[:40 - len(add)].rstrip() + add.lower(), i + 1
+        c = radiocfg.load()  # it stays in this group, whatever its new name
+        c['st_groups'] = dict(c.get('st_groups') or {}, **{k: g})
+        radiocfg.save(c)
+        radiocfg.fresh()
+        st_rename(k, new)
+        n += 1
+    return n
+
+
 def st_opts_save(b):
     """Options only, for stations whose songs are not edited here (playlists); with a new name, renamed too."""
     name = (b.get('name') or '').strip()
     d = st_load()
     if name not in d or not st_has_opts(name, d[name]):
         return {'status': 'This station has no options'}
-    new = st_clean_name(b.get('rename') or name)
-    if new != name:
-        why = 'This station cannot be renamed' if not st_deletable(d[name], name) else st_name_error(new) \
-            or ('A station with that name already exists' if new in d else '')
+    new = st_clean_name(b.get('rename') or radiocfg.st_name(name))
+    if new != radiocfg.st_name(name):
+        why = 'This station cannot be renamed' if not st_deletable(d[name], name) else st_name_error(new) or st_taken(new, d, name)
         if why:
             return {'status': why}
-        st_write({(new if k == name else k): v for k, v in d.items()})
-        opts_set(new, radiocfg.st_opts_all().get(name), name)
-        st_renamed(name, new)
-        c = radiocfg.load()
-        if name in (c.get('plex_playlists') or {}):  # the Plex playlist a saved list plays from goes along
-            c['plex_playlists'][new] = c['plex_playlists'].pop(name)
-            radiocfg.save(c)
-        name, d = new, st_load()
+        name = st_rename(name, new)
+        d = st_load()
     opts_set(name, opts_clean(b.get('opts'), d[name]))
     n, warn = st_rebuild(name)
     if n is None:
@@ -1910,8 +1962,10 @@ def group_set(k, g):
     if k in c.get('pinned', []):
         return ''
     sg = dict(c.get('st_groups') or {})
-    if sg.get(k) == g:
+    if radiocfg.st_group(k) == g:
         return ''
+    if st_taken(radiocfg.st_name(k), st_load(), k, g):
+        return st_taken(radiocfg.st_name(k), st_load(), k, g)
     sg[k] = g
     c['st_groups'] = sg
     radiocfg.save(c)
@@ -1965,8 +2019,10 @@ def group_add(name):
     else:
         return 'There are as many groups as there can be'
     c['groups'] = g
+    before = {k: radiocfg.st_group(k) for k in st_load()}
     radiocfg.save(c)
     radiocfg.fresh()
+    st_unclash({k for k, v in before.items() if radiocfg.st_group(k) != v}, '2')
     return 'Added the group ' + name
 
 
@@ -1984,9 +2040,11 @@ def group_del(i):
     g[i] = None
     c['groups'] = g
     c['st_groups'] = {k: v for k, v in (c.get('st_groups') or {}).items() if v != i}
+    moved = {k for k in st_load() if radiocfg.st_group(k) == i}
     radiocfg.save(c)
     radiocfg.fresh()
-    return f'Removed the group {have[i]}. Its stations are in {have[2]}'
+    n = st_unclash(moved, have[i])
+    return f'Removed the group {have[i]}. Its stations are in {have[2]}' + (f', {n} with ({have[i]}) after the name' if n else '')
 
 
 def sched_rename(old, new):
@@ -2013,7 +2071,7 @@ def st_name_error(name):
     """Why a station cannot have this name, or ''."""
     if not name:
         return 'Give the station a name'
-    return 'That name cannot be used' if name.startswith('_') or name == 'off' or len(name) > 40 else ''
+    return 'That name cannot be used' if name.startswith('_') or radiocfg.SAME in name or name == 'off' or len(name) > 40 else ''
 
 
 def st_renamed(old, new):
@@ -2037,7 +2095,7 @@ def st_copy(b):
     taken, n = {radiocfg.st_slug(k) for k in d}, 1
     while True:
         end = ' (copy)' if n == 1 else f' (copy {n})'
-        name = old[:40 - len(end)].rstrip() + end
+        name = radiocfg.st_name(old)[:40 - len(end)].rstrip() + end
         if radiocfg.st_slug(name) not in taken:
             break
         n += 1
@@ -2091,13 +2149,20 @@ def st_save(b):
         return {'status': 'That station no longer exists'}
     if old and not st_editable(d[old], old):
         return {'status': 'This station cannot be edited'}
-    if name in d and name != old:
-        return {'status': 'A station with that name already exists'}
+    grp = b.get('grp') if not old and b.get('grp') in dict(radiocfg.st_groups()) else None
+    if st_taken(name, d, old, grp):
+        return {'status': st_taken(name, d, old, grp)}
+    name = old if old and radiocfg.st_name(old) == name else radiocfg.st_key(name, [k for k in d if k != old])
     if old:
         d = {(name if k == old else k): (spec if k == old else v) for k, v in d.items()}
     else:
         d[name] = spec
     st_write(d)
+    if grp is not None and grp != radiocfg.st_group(name):
+        c = radiocfg.load()
+        c['st_groups'] = dict(c.get('st_groups') or {}, **{name: grp})
+        radiocfg.save(c)
+        radiocfg.fresh()
     opts_set(name, opts_clean(b.get('opts'), spec), old)
     if old and old != name:
         st_renamed(old, name)
@@ -2241,7 +2306,7 @@ def hw_add(name):
             f = hw_filters(l, spec)
             if f is None:
                 continue
-            title = R['pretty'](name) + (f" - {l.get('title') or l['id']}" if len(libs) > 1 else '') + HW
+            title = R['full'](name) + (f" - {l.get('title') or l['id']}" if len(libs) > 1 else '') + HW
             uri = f"server://{mid}/com.plexapp.plugins.library/library/sections/{l['id']}/all?{f}"
             r = _plex_send('/playlists?type=audio&smart=1&title=' + urllib.parse.quote(title) + '&uri=' + urllib.parse.quote(uri, safe=''), 'POST')
             p = r.find('Playlist') if r is not None else None
@@ -2300,8 +2365,9 @@ def list_save(name):
         d = st_load()
     except (OSError, ValueError):
         return 'Could not read the stations'
-    if name in d:
-        return 'There is already a station called ' + R['pretty'](name)
+    if st_name_error(name) or st_taken(name, d):
+        return st_name_error(name) or st_taken(name, d)
+    name = radiocfg.st_key(name, d)
     try:
         files = mpv_playlist()
     except Exception:
@@ -2342,7 +2408,7 @@ def list_save(name):
         mid = _plex('/identity').get('machineIdentifier')
         u = lambda ks: urllib.parse.quote(f"server://{mid}/com.plexapp.plugins.library/library/metadata/{','.join(ks)}", safe='')
         # long lists go to Plex in parts, so the address never gets too long
-        r = _plex_send('/playlists?type=audio&smart=0&title=' + urllib.parse.quote(R['pretty'](name) + HW)
+        r = _plex_send('/playlists?type=audio&smart=0&title=' + urllib.parse.quote(R['pretty'](radiocfg.st_label(name, [*d, name])) + HW)
                        + '&uri=' + u(keys[:200]), 'POST')
         p = r.find('Playlist') if r is not None else None
         pid = p.get('ratingKey') if p is not None else None
@@ -2547,8 +2613,8 @@ def do_plset(chosen):
 
 def sched_get():
     names = R['names']()
-    return {'items': [[radiocfg.hhmm(t), st, 'Radio off' if st == 'off' else R['pretty'](st)] for t, st in radiocfg.live_schedule()],
-            'stations': [['off', 'Radio off']] + [[s, R['pretty'](s)] for s in names]}
+    return {'items': [[radiocfg.hhmm(t), st, 'Radio off' if st == 'off' else R['full'](st)] for t, st in radiocfg.live_schedule()],
+            'stations': [['off', 'Radio off']] + [[s, R['full'](s)] for s in names]}
 
 
 def sched_change(add=None, drop=None):
@@ -2567,7 +2633,7 @@ def sched_change(add=None, drop=None):
         if st != 'off' and st not in R['names']():
             return 'Unknown station'
         d[t] = st
-        msg = f"{radiocfg.hhmm(t)} {'Radio off' if st == 'off' else R['pretty'](st)}"
+        msg = f"{radiocfg.hhmm(t)} {'Radio off' if st == 'off' else R['full'](st)}"
     c['schedule'] = [[radiocfg.hhmm(t), st] for t, st in sorted(d.items())]
     radiocfg.save(c)
     radiocfg.write_schedule_timer(c['schedule'])
@@ -4389,6 +4455,14 @@ body[data-view=now] .pbar{display:none}
 .hs.all{color:var(--lab)!important}
 .hre{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px 12px}
 .hr .ha{width:100%;aspect-ratio:1;margin-bottom:6px}
+.hrow{display:flex;gap:12px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.hrow::-webkit-scrollbar{display:none}
+.hrow .hr{flex:0 0 calc((100% - 60px)/5.5);scroll-snap-align:start}
+.hrh{display:flex;align-items:center;justify-content:space-between;min-height:var(--h);margin-bottom:8px}
+.hrh h2{margin:0!important}
+#hrb svg{width:20px;height:20px;fill:currentColor;display:block}
+@media (any-hover:none){#hrb{display:none!important}}
+@media (max-width:600px){.hrow .hr{flex-basis:calc((100% - 36px)/3.4)}}
 @media (hover:hover){.hc:hover,.hs:hover{background:var(--ctlh)}.hr:hover b{color:var(--acc)}}
 @media (max-width:600px){.hgo{grid-template-columns:minmax(0,1fr)}.hre{grid-template-columns:repeat(3,minmax(0,1fr))}}
 /* while searching, the results take the place of the Home page */
@@ -4597,7 +4671,7 @@ body .ntabs>button{flex:1;height:40px!important}
 <div class="card grp1 homec" data-page="home">
 <section id="h-st" class="hid"><h2>Your stations</h2><div class="hst" id="hst"></div></section>
 <section id="h-go" class="hid"><h2>Continue listening</h2><div class="hgo" id="hgo"></div></section>
-<section id="h-re" class="hid"><h2>Recently played</h2><div class="hre" id="hre"></div></section></div>
+<section id="h-re" class="hid"><div class="hrh"><h2>Recently played</h2><span class="btng" id="hrb"><button type="button" data-d="-1" aria-label="Scroll back"><svg viewBox="0 0 24 24"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z"/></svg></button><button type="button" data-d="1" aria-label="Scroll on"><svg viewBox="0 0 24 24"><path d="M8.6 16.6 10 18l6-6-6-6-1.4 1.4 4.6 4.6z"/></svg></button></span></div><div class="hre hrow" id="hre"></div></section></div>
 <div class="card grp1" data-page="stations"><div id="stations"></div>
 <div class="gadd"><button type="button" id="gnew" class="hs">+ New group</button></div></div>
 <div id="lb"><img id="lbi" alt=""></div>
@@ -4665,8 +4739,12 @@ function drawHome(){const s=window.S;if(!HM||!s||!s.stations)return;
  $('hgo').querySelectorAll('.hc').forEach(b=>b.onclick=()=>{const x=goes[+b.dataset.i];act(x.station?'station/'+by(x.station).n:x.act);});
  $('hst').innerHTML=st.map(x=>'<button type="button" class="hs'+(x.cur?' cur':'')+'" data-n="'+x.n+'">'+esc(x.name)+'</button>').join('')+'<button type="button" class="hs all">All stations</button>';
  [...$('hst').children].forEach(b=>b.onclick=()=>b.dataset.n?act('station/'+b.dataset.n):go('stations'));
- $('hre').innerHTML=HM.recent.map((x,i)=>{const j=x.t.indexOf(' - '),a=j>0?x.t.slice(0,j):'',t=j>0?x.t.slice(j+3):x.t;return '<button type="button" class="hr" data-i="'+i+'" title="Play '+esc(x.t)+' next"><span class="ha">'+artImg(x.rk)+'</span><b>'+esc(t)+'</b><span>'+esc(a)+'</span></button>';}).join('');
- [...$('hre').children].forEach(b=>b.onclick=()=>act('song?f='+encodeURIComponent(HM.recent[+b.dataset.i].f)));}
+ const at=$('hre').scrollLeft;$('hre').innerHTML=HM.recent.map((x,i)=>{const j=x.t.indexOf(' - '),a=j>0?x.t.slice(0,j):'',t=j>0?x.t.slice(j+3):x.t;return '<button type="button" class="hr" data-i="'+i+'" title="Play '+esc(x.t)+' next"><span class="ha">'+artImg(x.rk)+'</span><b>'+esc(t)+'</b><span>'+esc(a)+'</span></button>';}).join('');
+ [...$('hre').children].forEach(b=>b.onclick=()=>act('song?f='+encodeURIComponent(HM.recent[+b.dataset.i].f)));$('hre').scrollLeft=at;hrEnds();}
+/* Recently played is one row: swipe it, or use the arrows with a mouse */
+function hrEnds(){const r=$('hre'),b=$('hrb').children;b[0].disabled=r.scrollLeft<4;b[1].disabled=r.scrollLeft+r.clientWidth>r.scrollWidth-4;$('hrb').style.visibility=r.scrollWidth>r.clientWidth+4?'':'hidden';}
+$('hre').addEventListener('scroll',hrEnds,{passive:true});window.addEventListener('resize',hrEnds);
+$('hrb').onclick=e=>{const b=e.target.closest('button');if(b)$('hre').scrollBy({left:b.dataset.d*$('hre').clientWidth*.85,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});};
 /* Podcasts, on the Library page */
 const mins=t=>{const m=Math.max(1,Math.round(t/60));return m<60?m+' min':Math.floor(m/60)+' h'+(m%60?' '+m%60+' min':'');};
 const podGet=async u=>{try{return await (await fetch(u)).json();}catch(e){return {error:'No answer from Homewave'};}};
@@ -4825,7 +4903,7 @@ if(L.air){const a=L.air;x+='<div class="chip btc air" title="AirPlay speaker on 
  if(js!==lastSt&&!$('stations').querySelector('.gh input')){lastSt=js;$('stations').textContent='';const bx={};GN.forEach(g=>{const n=s.stations.filter(x=>x.g===g.i).length,c=s.stations.some(x=>x.g===g.i&&x.cur);
    $('stations').insertAdjacentHTML('beforeend','<h2 class="gh'+(gShut(g.i)?' shut':'')+(c?' has':'')+'" data-g="'+g.i+'"><span title="Click to rename or remove">'+esc(g.n)+'</span><em>'+n+'</em><button type="button" class="ghc" aria-expanded="'+!gShut(g.i)+'" aria-label="Show or hide '+esc(g.n)+'"><svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5z"/></svg></button></h2><div class="st"></div>');bx[g.i]=$('stations').lastElementChild;});
   s.stations.forEach(x=>{const box=bx[x.g]||bx[2];const b=document.createElement('button');const xe=x.e||x.o;b.className='stb'+(x.cur?' cur':'')+(xe?' hased':'');
-   b.innerHTML=(xe?'<span class="stm">':'')+'<i>'+x.n+'</i><span>'+(x.name==='Favourites'?'<svg viewBox="0 0 24 24" style="width:14px;height:14px;fill:var(--teal);margin-right:6px;vertical-align:-2px"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.6 4.5 7.1 4.5c2 0 3.6 1.1 4.9 2.9 1.3-1.8 2.9-2.9 4.9-2.9 3.5 0 5.7 3.5 4.4 6.8-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg>':'')+esc(x.name).replace(/\//g,'/<wbr>')+'</span>'+(xe?'</span><span class="ed" role="button" aria-label="Edit station" title="Edit station"><svg viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></span>':'');b.onclick=ev=>{if(ev.target.closest('.ed')){ev.stopPropagation();openEd(x.k);return;}act('station/'+x.n);};box.appendChild(b);});
+   b.innerHTML=(xe?'<span class="stm">':'')+'<i>'+x.n+'</i><span>'+(x.s==='Favourites'?'<svg viewBox="0 0 24 24" style="width:14px;height:14px;fill:var(--teal);margin-right:6px;vertical-align:-2px"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.6 4.5 7.1 4.5c2 0 3.6 1.1 4.9 2.9 1.3-1.8 2.9-2.9 4.9-2.9 3.5 0 5.7 3.5 4.4 6.8-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg>':'')+esc(x.s).replace(/\//g,'/<wbr>')+'</span>'+(xe?'</span><span class="ed" role="button" aria-label="Edit station" title="Edit station"><svg viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></span>':'');b.onclick=ev=>{if(ev.target.closest('.ed')){ev.stopPropagation();openEd(x.k);return;}act('station/'+x.n);};box.appendChild(b);});
   GN.forEach(g=>{const b=document.createElement('button');b.type='button';b.className='stb stnew';b.innerHTML='<span>+ New '+(['Playlists','Decades'][g.i]===g.n?one(g.n):'station')+'</span>';b.onclick=()=>openEd(null,g.i===1?'decade':null,g.i);bx[g.i].appendChild(b);});}
 }
 async function refresh(){try{const r=await fetch('/api/state');show(await r.json());}catch(e){}}
@@ -5035,7 +5113,7 @@ async function openEd(name,kind,grp){let spec=[];
  ED.pod.forEach(k=>{if(!ED.shows.some(x=>x.id===k))ED.shows.push({id:k,title:'Not followed any more'});});
  ED.ren=!ED.full&&!!d.deletable;const nm=ED.full||ED.ren;
  $('stgen').style.display=ED.full?'':'none';$('stn').style.display=nm?'':'none';$('stnt').style.display=nm?'none':'';$('stnt').textContent=d.pretty||name||'';$('stlw').style.display=(d.kind==='playlist'||ED.libs.length<2)?'none':'';drawOpts();
- ED.yr=spec.map(x=>{let m=/^years:(\d{1,4})-(\d{4})$/.exec(x);if(m)return {op:'..',a:m[1],b:m[2]};m=/^year:(=|!=|>|<)(\d{4})$/.exec(x);return m?{op:m[1],a:m[2],b:''}:null;}).filter(Boolean);drawYr();ED.rat=spec.map(x=>/^rating:(=|!=|>|<)(\d(?:\.5)?)$/.exec(x)).filter(Boolean).map(m=>({op:m[1],v:+m[2]}));drawRat();$('stn').value=name||'';$('stedh').textContent=name?(/^\d{4}s$/.test(name)||(spec.length&&spec.every(x=>x.startsWith('years:')||x.startsWith('year:')||x.startsWith('rating:')||x.startsWith('-')))?'Edit decade':'Edit station'):(kind==='decade'?'New decade':'New station');edAuto();
+ ED.yr=spec.map(x=>{let m=/^years:(\d{1,4})-(\d{4})$/.exec(x);if(m)return {op:'..',a:m[1],b:m[2]};m=/^year:(=|!=|>|<)(\d{4})$/.exec(x);return m?{op:m[1],a:m[2],b:''}:null;}).filter(Boolean);drawYr();ED.rat=spec.map(x=>/^rating:(=|!=|>|<)(\d(?:\.5)?)$/.exec(x)).filter(Boolean).map(m=>({op:m[1],v:+m[2]}));drawRat();$('stn').value=(name||'').split('@@')[0];$('stedh').textContent=name?(/^\d{4}s$/.test(name)||(spec.length&&spec.every(x=>x.startsWith('years:')||x.startsWith('year:')||x.startsWith('rating:')||x.startsWith('-')))?'Edit decade':'Edit station'):(kind==='decade'?'New decade':'New station');edAuto();
  $('stdl').style.display=name&&d.deletable?'':'none';$('stdp').style.display=name&&d.options?'':'none';$('stpx').style.display=name&&ED.full?'':'none';if(!ED.full)$('stedh').textContent='Station options';plexBtn(inPlex);$('stdl').classList.remove('sure');$('stdl').textContent='Delete';
  EDM='i';[...$('stmode').children].forEach(x=>x.classList.toggle('on',x.dataset.m==='i'));$('stq').value='';$('stinfo').textContent='';$('stinfo').className='';edBusy(false);drawEd();drawRes();
  ED.grp=name?(d.grp!=null?d.grp:2):(grp!=null?grp:kind==='decade'?1:2);$('stgrp').style.display=d.fixed?'none':'';$('stpfx').style.display=d.fixed?'':'none';drawGrp();
@@ -5097,7 +5175,8 @@ $('stlibs').addEventListener('click',e=>{const b=e.target.closest('button');if(!
 $('stord').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!ED)return;ED.opts.order=b.dataset.v;drawOpts();});
 /* Group: which of the three station groups the station is shown in, named as the groups are */
 function drawGrp(){$('stgrp').innerHTML=GN.map(g=>'<button type="button" data-v="'+g.i+'" class="'+(g.i===ED.grp?'on':'')+'">'+esc(g.n)+'</button>').join('');}
-$('stgrp').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||!ED)return;ED.grp=+b.dataset.v;drawGrp();if(ED.old)await act('groupset?n='+encodeURIComponent(ED.old)+'&g='+ED.grp);lastSt='';});
+$('stgrp').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||!ED)return;const was=ED.grp;ED.grp=+b.dataset.v;drawGrp();if(ED.old){let t='';try{t=(await (await fetch('/api/groupset?n='+encodeURIComponent(ED.old)+'&g='+ED.grp,{method:'POST'})).json()).status||'';}catch(x){t='Failed';}if(!ED)return;
+  if(t&&!/ moved to /.test(t)){ED.grp=was;drawGrp();edErr(t);}else{$('stinfo').className='';$('stinfo').textContent=t;}}lastSt='';refresh();});
 $('stres').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!ED)return;ED.opts.resume=b.dataset.v==='1';drawOpts();});
 $('stmode').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;EDM=b.dataset.m;[...$('stmode').children].forEach(x=>x.classList.toggle('on',x===b));});
 $('stcn').onclick=closeEd;$('sted').addEventListener('click',e=>{if(e.target===$('sted')&&!$('stsv').disabled)closeEd();});
@@ -5113,8 +5192,7 @@ $('stsv').onclick=async()=>{if(!ED.full){edBusy(true);$('stinfo').className='';$
  if(!$('stn').value.trim()){const a=autoName();if(!a)return edErr('Give the station a name.');$('stn').value=a;}if(spec.length&&!spec.some(e=>!e.startsWith('-')))return edErr('Add a genre, style or mood to include, a range of years or a rating, for the exclusions to apply to.');
  ED.pod.forEach(k=>spec.push('source:'+k));
  edBusy(true);$('stinfo').className='';$('stinfo').textContent='Saving and building the station. Large stations can take a minute...';
- let j;try{j=await edPost('stsave',{old:ED.old,name:$('stn').value,spec,opts:ED.opts});}catch(e){j={status:'Failed'};}
- if(!ED.old&&j.name)await act('groupset?n='+encodeURIComponent(j.name)+'&g='+ED.grp,true);
+ let j;try{j=await edPost('stsave',{old:ED.old,name:$('stn').value,spec,opts:ED.opts,grp:ED.grp});}catch(e){j={status:'Failed'};}
  edBusy(false);lastSt='';refresh();if(window.SCH_RELOAD)SCH_RELOAD();
  if(j.tracks===0){ED.old=j.name;ED.snap=edSnap();$('stdl').style.display=$('stdp').style.display='';$('stedh').textContent='Edit station';edErr('Saved, but no tracks match. Check the years or the exclusions.');}
  else if(j.tracks!=null){$('msg').textContent=j.status+(j.warn?' ('+j.warn+')':'');clearTimeout(msgT);msgT=setTimeout(()=>{$('msg').textContent='';},6000);closeEd();}
@@ -6205,7 +6283,7 @@ def home():
             continue
         try:
             r = json.load(open(f"{CFG}/resume-{radiocfg.st_slug(k)}.json"))
-            go.append({'title': R['pretty'](k), 'sub': lib['titles'].get(r['path']) or R['label'](r['path']), 'pos': float(r.get('pos') or 0),
+            go.append({'title': R['full'](k), 'sub': lib['titles'].get(r['path']) or R['label'](r['path']), 'pos': float(r.get('pos') or 0),
                        'rk': lib['rk'].get(r['path']), 'id': 'station:' + k, 'station': k, 'now': k == now, 'ts': r.get('ts') or 0})
         except (OSError, ValueError, KeyError, TypeError):
             pass
@@ -6235,7 +6313,7 @@ def home():
     go = sorted((x for x in go if x['ts'] > hid.get(x['id'], 0)), key=lambda x: -x['ts'])
     rec = recent_load()
     return {'go': go[:6], 'stations': list(dict.fromkeys(x.get('station') for x in rec if x.get('station'))),
-            'recent': [{'f': x['path'], 't': x.get('title') or '', 'rk': x.get('rk')} for x in rec if x['path'] in lib['titles']][:12]}
+            'recent': [{'f': x['path'], 't': x.get('title') or '', 'rk': x.get('rk')} for x in rec if x['path'] in lib['titles']][:40]}
 
 
 threading.Thread(target=count_tags, daemon=True).start()

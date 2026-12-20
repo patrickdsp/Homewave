@@ -462,7 +462,7 @@ def setup_schedule():
         names = sorted(k for k in json.load(open(CFG + '/stations.json')) if not k.startswith('_'))
     except (OSError, ValueError):
         names = []
-    show = lambda sch: ', '.join(f"{radiocfg.hhmm(t)} {'radio off' if s == 'off' else s}" for t, s in sorted(sch.items())) or 'none'
+    show = lambda sch: ', '.join(f"{radiocfg.hhmm(t)} {'radio off' if s == 'off' else radiocfg.st_label(s, names)}" for t, s in sorted(sch.items())) or 'none'
     print('  The radio can automatically switch stations on a set schedule.')
     print(f"  Current: {show(dict(radiocfg.schedule()))}")
     if not yes('  Change the schedule?', default=False):
@@ -470,7 +470,7 @@ def setup_schedule():
     if not names:
         print('  No stations yet; build the stations first.')
         return
-    items = ['radio off'] + names
+    items = ['radio off'] + [radiocfg.st_label(n, names) for n in names]
     rows = (len(items) + 2) // 3
     w = max(len(n) for n in items) + 2
     for r in range(rows):

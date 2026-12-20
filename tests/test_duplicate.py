@@ -80,8 +80,11 @@ class Duplicate(unittest.TestCase):
 
     def test_renaming_a_playlist_station(self):
         self.assertNotIn('tracks', self.web.post('stopts', {'name': 'kept', 'rename': 'other', 'opts': {}}))
-        self.assertNotIn('tracks', self.web.post('stopts', {'name': 'adventure', 'rename': 'jazz', 'opts': {}}))
-        self.assertEqual(self.web.post('stopts', {'name': 'adventure', 'rename': 'trip', 'opts': {}})['tracks'], 3)
+        # refused for a name in its own group, fine for one in another group; its Plex playlist goes along
+        self.assertNotIn('tracks', self.web.post('stopts', {'name': 'adventure', 'rename': 'everything', 'opts': {}}))
+        self.assertEqual(self.web.post('stopts', {'name': 'adventure', 'rename': 'jazz', 'opts': {}})['name'], 'jazz@@same2')
+        self.assertEqual(self.box.read('config.json')['plex_playlists'], {'jazz': ['50'], 'jazz@@same2': ['7']})
+        self.assertEqual(self.web.post('stopts', {'name': 'jazz@@same2', 'rename': 'trip', 'opts': {}})['tracks'], 3)
         self.assertEqual(self.box.read('config.json')['plex_playlists'], {'jazz': ['50'], 'trip': ['7']})
 
 

@@ -25,6 +25,8 @@ button. Anyone at home can change the station from a phone or computer.
 - Station groups: add your own (one for each person at home, say), click a name to rename or remove it, and move any
   station to any group in the station editor. Each group folds away with its arrow; every phone or computer
   remembers for itself which ones are folded. Removing a group keeps its stations.
+- Stations in different groups can have the same name. Where no groups are shown, such as the schedule and Home
+  Assistant, the group is added to the name.
 - Save anything that plays as a station: a mix, a Sonic Adventure, an album, an artist, a genre.
 - Tap Playlist to see what's coming up and jump to any song.
 

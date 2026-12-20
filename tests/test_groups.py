@@ -48,6 +48,35 @@ class Groups(unittest.TestCase):
         self.act('groupadd', n='decades')  # comes back as it was
         self.assertEqual((self.state()[0], self.state()[1]['1980s']), (['Decades', 'Stations'], 'Decades'))
 
+    def test_the_same_name_in_two_groups(self):
+        self.act('groupadd', n='Ann')
+        r = self.web.post('stsave', {'name': 'Funk', 'spec': ['Soul'], 'opts': {}, 'grp': 0})
+        self.assertEqual(r['status'], 'There is already a station called Funk in Playlists')
+        key = self.web.post('stsave', {'name': 'Funk', 'spec': ['Soul'], 'opts': {'resume': True}, 'grp': 3})['name']
+        self.assertEqual(key, 'funk@@same2')
+        st = self.box.read('stations.json')
+        self.assertEqual((st['funk'], st[key]), (['Funk'], ['Soul']))  # two stations, each with its own songs
+        self.assertEqual(self.box.read('station-opts.json'), {key: {'libs': 'all', 'resume': True, 'order': 'shuffle'}})
+        d = {s['k']: (s['s'], s['name']) for s in json.loads(self.web.get('/api/state'))['stations']}
+        self.assertEqual((d['funk'], d[key], d['jazz']), (('Funk', 'Funk (Playlists)'), ('Funk', 'Funk (Ann)'), ('Jazz', 'Jazz')))
+        self.assertIn([key, 'Funk (Ann)'], json.loads(self.web.get('/api/schedule'))['stations'])
+        # saved again under its own name it stays what it is; moved to the other it is refused
+        self.assertEqual(self.web.post('stsave', {'old': key, 'name': 'funk', 'spec': ['Soul', 'Disco'], 'opts': {}})['name'], key)
+        self.assertEqual(self.act('groupset', n=key, g=0), 'There is already a station called Funk in Playlists')
+        self.assertEqual(self.act('groupset', n='funk', g=2), 'Funk moved to Stations')
+        # its group goes: it comes to the group that has a Funk already
+        self.assertIn('1 with (Ann) after the name', self.act('groupdel', i=3))
+        st = self.box.read('stations.json')
+        self.assertEqual((st['funk'], st['funk (ann)']), (['Funk'], ['Soul', 'Disco']))
+        self.assertNotIn(key, st)
+        self.assertEqual(self.state()[1]['funk (ann)'], 'Stations')
+
+    def test_rename_to_a_name_of_another_group(self):
+        self.assertEqual(self.web.post('stsave', {'old': 'jazz', 'name': 'funk', 'spec': ['Jazz'], 'opts': {}})['name'], 'funk@@same2')
+        self.assertIn('cannot be used', self.web.post('stsave', {'old': 'funk', 'name': 'a@@same3', 'spec': ['Jazz'], 'opts': {}})['status'])
+        self.web.post('stdel', {'name': 'funk'})
+        self.assertEqual([s['name'] for s in json.loads(self.web.get('/api/state'))['stations'] if s['k'].startswith('funk')], ['Funk'])
+
     def test_deleted_station_and_its_place(self):
         self.act('groupadd', n='Ann')
         self.act('groupset', n='jazz', g=3)
