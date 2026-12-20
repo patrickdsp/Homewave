@@ -4619,6 +4619,7 @@ body .ntabs{display:flex!important;margin-top:8px;height:40px}
 body .ntabs>button{flex:1;height:40px!important}
 #p-queue .nx{border-top:0}
 .nowc .simw{margin-top:8px}
+#hctl .simw{margin-top:0}
 .nowc .simw .djw{flex:1;min-width:0;padding:0 0 0 14px;cursor:pointer;transition:background-color .12s}
 .nowc .simw .djw+button{box-shadow:inset 1px 0 0 rgba(var(--ink),.10)}
 @media (hover:hover){.nowc .simw .djw:hover{background:var(--ctlh)}}
@@ -4666,7 +4667,8 @@ body button:disabled:not(#_d#_d#_d#_d#_d#_d#_d#_d) svg{fill:var(--off)!important
  window.hwLook=x=>{v=x;try{localStorage.setItem("hw-look",x);}catch(e){}set(1);};window.hwLookGet=()=>v;})();</script>
 <nav class="nav" aria-label="Pages"><a class="brand" href="#home" aria-label="Homewave, to Home"><svg viewBox="0 0 32 32" aria-hidden="true"><defs><clipPath id="lgc"><circle cx="16" cy="16" r="12.4"/></clipPath></defs><circle class="lr" cx="16" cy="16" r="14"/><g clip-path="url(#lgc)"><path class="lw" d="M-22 17c3-6 5-6 7 0s4 6 6 0 4-6 7 0 4 6 6 0 4-6 7 0 4 6 6 0 4-6 7 0 4 6 6 0 4-6 7 0 4 6 6 0"/></g></svg><span>Home<i>wave</i></span></a><a href="#home" data-go="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg><span>Home</span></a><a href="#library" data-go="library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z"/></svg><span>Search</span></a><a href="#stations" data-go="stations"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.24 6.15C2.51 6.43 2 7.17 2 8v12c0 1.1.89 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.11-.89-2-2-2H8.3l8.26-3.34L15.88 1 3.24 6.15zM7 20c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm13-8h-2v-2h-2v2H4V8h16v4z"/></svg><span>Stations</span></a><a href="#settings" data-go="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94s-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7 7 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.47.47 0 0 0-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.48.48 0 0 0-.59.22L2.74 8.87a.47.47 0 0 0 .12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54a6.7 6.7 0 0 0 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.47.47 0 0 0-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg><span>Settings</span></a></nav>
 <div class="pbar" id="pbar"><a class="pbi" href="#now" title="Show Now Playing"><span class="pba"><i class="wvm" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M-22 17c3-6 5-6 7 0s4 6 6 0 4-6 7 0 4 6 6 0 4-6 7 0 4 6 6 0 4-6 7 0 4 6 6 0 4-6 7 0 4 6 6 0"/></svg></i><img id="pba" alt=""></span><span class="pbt"><b id="pbt">-</b><span id="pbs"></span></span></a><button type="button" id="pbp" aria-label="Previous track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button><button type="button" id="pbm" aria-label="Play or pause"><svg viewBox="0 0 24 24" id="pbpp"></svg></button><button type="button" id="pbn" aria-label="Next track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button><a class="pbv" href="#now" title="Speaker and volume"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg><span id="pbv"></span></a><i id="pbf"></i></div>
-<div class="card nowc" data-page="now">
+<div class="card nowc" data-page="home" id="hctl"></div>
+<div class="card nowc" data-page="now" id="nowc">
  <div class="nhead"><button type="button" id="nback" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg></button><span id="nst"></span></div>
  <div class="head"><div class="art"><i class="wvm" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M-22 17c3-6 5-6 7 0s4 6 6 0 4-6 7 0 4 6 6 0 4-6 7 0 4 6 6 0 4-6 7 0 4 6 6 0 4-6 7 0 4 6 6 0"/></svg></i><img id="art" alt="" onload="this.style.visibility='visible';this.parentNode.classList.add('has')" onerror="this.style.visibility='hidden';this.parentNode.classList.remove('has')"></div>
  <div class="meta"><div id="title">-</div><div id="artist"></div><div id="album"></div><div class="mline"><span id="year"></span><span id="genre" class="gl"></span><span id="label"></span></div><div class="rline"><div class="rate" id="rate"></div><button id="fav" onclick="act('fav')" aria-label="Favourite"><svg viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.6 4.5 7.1 4.5c2 0 3.6 1.1 4.9 2.9 1.3-1.8 2.9-2.9 4.9-2.9 3.5 0 5.7 3.5 4.4 6.8-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg></button></div><span id="srcb" class="srcb"></span></div></div>
@@ -4806,7 +4808,11 @@ async function loadLyrics(){const k=(window.S||{}).rk,box=$('lyr');if(!k){box.te
 let NTAB='',tagAll=false;
 function nowTab(p,keep){NTAB=p===NTAB&&!keep?'':p;$('p-queue').classList.toggle('hid',NTAB!=='queue');$('p-more').classList.toggle('hid',NTAB!=='more');$('lyr').classList.toggle('on',NTAB==='lyrics');
  $('ntabs').querySelectorAll('[data-p]').forEach(b=>{b.classList.toggle('on',b.dataset.p===NTAB);b.setAttribute('aria-expanded',b.dataset.p===NTAB);});
- if(NTAB==='queue')qOpen();else qClose();if(NTAB==='lyrics'){lyK=null;loadLyrics();}try{localStorage.setItem('hw-ntab',NTAB);}catch(e){}}
+ if(NTAB==='queue')qOpen();else qClose();if(NTAB==='lyrics'){lyK=null;loadLyrics();}if(VIEW!=='home')try{localStorage.setItem('hw-ntab',NTAB);}catch(e){}}
+/* Guest DJ, similar music, Queue, Lyrics, Details and Night are on Home and on Now Playing: one set, moved to the page
+   that shows. Home starts with them folded, Now Playing as it was left */
+function ctlTo(v){if(v!=='home'&&v!=='now')return;const to=$(v==='home'?'hctl':'nowc');if($('simw').parentNode!==to)to.append(...['simw','ntabs','p-queue','lyr','p-more'].map($));
+ let t='';if(v==='now')try{t=localStorage.getItem('hw-ntab')||'';}catch(e){}nowTab(t,true);}
 /* the pages: the part after # in the address, so the browser's Back button works */
 const VIEWS=['home','library','stations','settings','now'];let VIEW='',VPREV='home';
 function setView(){let v=location.hash.slice(1);if(!VIEWS.includes(v))v='home';if(v===VIEW)return;if(VIEW&&VIEW!=='now')VPREV=VIEW;VIEW=v;document.body.dataset.view=v;window.scrollTo(0,0);
@@ -4814,7 +4820,7 @@ function setView(){let v=location.hash.slice(1);if(!VIEWS.includes(v))v='home';i
  document.querySelectorAll('.nav a[data-go]').forEach(a=>{const on=a.dataset.go===v;a.classList.toggle('on',on);if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
  const st=v==='settings';$('chips').classList.toggle('hid',!st);$('setl').classList.toggle('hid',!st);if(st){loadSums();loadSources();loadBk();}
  if(v==='home')loadHome();if(v==='library')loadPods();
- if(v==='now'){window.dispatchEvent(new Event('resize'));if(NTAB==='queue')qOpen();}}
+ ctlTo(v);if(v==='now')window.dispatchEvent(new Event('resize'));}
 const go=v=>{location.hash=v;};
 /* the Home page */
 let HM=null,hmK='';
@@ -5700,8 +5706,7 @@ $('pbp').onclick=()=>act('prev');$('pbn').onclick=()=>act('next');$('pbm').oncli
 $('volr').addEventListener('input',()=>{volHold=1;const v=$('volr').value;$('vol').textContent=v+'%';$('volr').style.setProperty('--v',v+'%');});
 $('volr').addEventListener('change',()=>{act('volset/'+$('volr').value,true).finally(()=>setTimeout(()=>{volHold=0;},1200));$('volr').blur();});
 window.addEventListener('hashchange',setView);setView();
-try{const t=localStorage.getItem('hw-ntab');if(t)nowTab(t,1);}catch(e){}
-setInterval(()=>{if(document.hidden)return;if(VIEW==='home')loadHome();if(VIEW==='library'&&!PSH&&!$('pres').childNodes.length)loadPods();},20000);
+setInterval(()=>{if(document.hidden)return;if(VIEW==='home')loadHome();if(VIEW==='library'&&!PSH)loadPods();},20000);
 refresh();setInterval(refresh,1000);
 setInterval(()=>{const dt=document.querySelector('details[data-k="spk"]');if(dt&&dt.open&&!document.hidden)loadBt();},3000);
 setInterval(()=>{const dt=document.querySelector('details[data-k="spk"]');if(dt&&dt.open&&!document.hidden&&!$('aesrow').classList.contains('hid'))loadOut();},5000);
