@@ -20,6 +20,7 @@ button. Anyone at home can change the station from a phone or computer.
 ### Stations
 - Built from the genres, styles and decades in your libraries.
 - Create, edit, duplicate and delete stations; your changes stay when stations are updated.
+- Mix music from Plex, folders on the server, podcasts and internet radio in one station.
 - Filter by genre, style and mood, and by year and rating rules like Plex's smart playlists.
 - Plex playlists as stations, and any station as a Plex smart playlist.
 - Station groups: add your own (one for each person at home, say), click a name to rename or remove it, and move any
@@ -41,11 +42,11 @@ button. Anyone at home can change the station from a phone or computer.
 - Lyrics for the song playing.
 
 ### Pages
-- **Home:** what plays, with Queue, Lyrics, Details, Night, Guest DJ and similar music right under it; the stations you
-  used last; go on where you left off (stations with Resume on; the × takes one off the list and keeps its place);
-  and the songs played last. **Search**, **Stations** and **Settings** have pages of their own.
-- The bar under the menu shows what plays, on every page. Click or drag its blue line to move through the song. Tap
-  the bar for **Now Playing** (tap its top to close it): the waveform, volume, speakers, repeat, Guest DJ, similar
+- **Home:** the whole player with its large cover; the last 4 stations you used; go on where you left off (stations with
+  Resume on; the × takes one off the list and keeps its place); and the songs played last. **Search**, **Stations** and
+  **Settings** have pages of their own.
+- On the other pages, and on Home once you scroll down, a bar at the top shows what plays. Click or drag its blue line to
+  move through the song. Tap the bar for **Now Playing** (tap its top to close it), the same player as on Home: the waveform, volume, speakers, repeat, Guest DJ, similar
   music, queue, lyrics and night mode. Year, genre, label and your rating are by the title; **Details** has the
   styles, moods, critic rating and file. A song without a cover shows its own sound as a moving wave, flat when
   paused.
@@ -115,9 +116,9 @@ button. Anyone at home can change the station from a phone or computer.
 - Previous and next go to your other internet radio stations. Stop, and play again: you hear what is on air then.
 - A station that drops is opened again by itself. Loud stations are turned down to the level of your music; this is
   measured once, so the first time can be louder.
-- **Between the songs:** in the station editor, pick internet radio stations you follow or added to play between the songs, after
-  every 3, 5, 10 or 20, for 5, 15, 30 or 60 minutes at a time. **Next** goes back to the music sooner, and a station that
-  does not answer is passed over.
+- **Between the songs:** in the station editor, pick internet radio stations you follow or added to play between the
+  songs, after every 3, 5, 10 or 20, for 5, 15, 30 or 60 minutes at a time. **Next** goes back to the music sooner, and a
+  station that does not answer is passed over.
 - Live radio has nothing to wind through, rate or repeat, so Guest DJ, similar music and Lyrics are off while it plays.
 
 ### Speakers
@@ -164,7 +165,7 @@ button. Anyone at home can change the station from a phone or computer.
 <table>
   <tr>
     <td><img src="docs/images/player-light.png" alt="The web player in the light look" width="300"></td>
-    <td><img src="docs/images/home.png" alt="Home: your stations, where you left off and what played last" width="300"></td>
+    <td><img src="docs/images/home.png" alt="Home: the player, recent stations, where you left off and what played last" width="300"></td>
     <td><img src="docs/images/stations.png" alt="Radio stations" width="300"></td>
     <td><img src="docs/images/system.png" alt="Speaker management" width="300"></td>
     <td><img src="docs/images/edit-stations.png" alt="Editing a station" width="300"></td>
@@ -220,16 +221,16 @@ Lyrics from Plex's online service need Plex Pass; lyric files (`.lrc`) next to y
   - **Terminal:** text pasted into the terminal screen by accident is ignored, so a command meant for the shell can't press
     its keys. The search box still takes pasted text.
   - **Mixed stations:** one station can now play music from Plex, folders, podcasts and internet radio together. In the
-    station editor, turn on **Plex**, **Local Folders** or both, and pick internet radio stations to play between the songs for
-    5, 15, 30 or 60 minutes at a time.
+    station editor, turn on **Plex**, **Local Folders** or both, and pick internet radio stations to play between the
+    songs for 5, 15, 30 or 60 minutes at a time.
   - **Station editor:** podcasts and internet radio stations that are picked show their names, each with its own **×**, and
     one **×** removes them all.
   - **Schedule:** type over a time to change it; its station stays. `homewave-setup schedule` can do so too.
   - **Folders** are called **Local Folders** everywhere, and audio sources are listed in alphabetical order.
     **Internet Radio** there has a button that opens its search.
   - **Home** has the whole player at the top, with the large cover and all controls, on phones and computers. Below it are
-    the last 4 stations as **Recent stations** (it was called Your stations), Continue listening and Recently played. When you scroll down, the
-    small player comes in at the top.
+    the last 4 stations as **Recent stations** (it was called Your stations), Continue listening and Recently played.
+    When you scroll down, the small player comes in at the top.
   - **Follow internet radio:** stations you follow have an area of their own on the **Search** page, as podcasts do, also
     in the terminal. They can be mixed into other stations without being stations themselves.
   - **Details** links to the website of the internet radio station or podcast that plays, when it has one.
