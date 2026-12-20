@@ -260,7 +260,8 @@ def st_key(name, stations):
 def title(s):
     """Every word with a capital, as on a record: ann's 80s mix is Ann's 80s Mix."""
     s = re.sub(r"(?<=\w)(['\u2019](?:S|T|D|M|Ll|Re|Ve))\b", lambda m: m.group(1).lower(), s.title())
-    return s.replace('Mpb', 'MPB').replace('Idm', 'IDM').replace('0S', '0s').replace('Dj ', 'DJ ')
+    s = re.sub(r'\b(?:Mpb|Idm|Otr|Fm|Dj)\b', lambda m: m.group().upper(), s)
+    return s.replace('0S', '0s')
 
 
 def st_label(k, stations, show=str):

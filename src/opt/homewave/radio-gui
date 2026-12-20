@@ -4405,7 +4405,7 @@ body.playing .brand .lw{animation-play-state:running}
 @media (hover:hover){.nav a:not(.on):hover{color:var(--hi);background:var(--ctl)}}
 @media (max-width:600px){
   .nav{flex-wrap:wrap;gap:2px}
-  .nav a.brand{flex:1 0 100%;flex-direction:row;gap:9px;height:40px;margin:0}
+  .nav a.brand{flex:1 0 100%;flex-direction:row;justify-content:flex-start;gap:9px;height:40px;margin:0;padding:0 6px}
   .nav .brand svg{width:28px;height:28px}
   .nav a{flex:1 1 0;min-width:0;flex-direction:column;gap:2px;height:50px;padding:0;font-size:12px}
   .nav a svg{width:20px;height:20px}
@@ -4476,7 +4476,7 @@ body[data-view=now] .pbar{display:none}
 .pnew{position:absolute;right:5px;top:5px;padding:1px 7px;border-radius:8px;background:var(--acc);color:#fff;font-style:normal;font-size:11px;font-weight:600}
 .pnone{grid-column:1/-1}
 #pods:not(:empty){margin-top:12px}
-@media (max-width:380px){body .srch .seg>button{padding:0 2px!important;font-size:13px!important}}
+@media (max-width:420px){body .srch .seg>button{flex:1 1 auto;min-width:0!important;padding:0 1px!important;font-size:12px!important}}
 #pods .ngn{margin:6px 2px}
 .pr{display:flex;align-items:center;gap:11px;padding:8px;border-radius:var(--r);background:var(--ctl);margin-bottom:6px}
 .pr .ha{width:48px;height:48px}

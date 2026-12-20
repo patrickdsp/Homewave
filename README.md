@@ -101,8 +101,9 @@ button. Anyone at home can change the station from a phone or computer.
 - The web player works in any browser at home, phones included, in a light, dark or automatic look. Every
   button explains itself when you hover over it.
 - Your own colours: every colour of the web player is in one file you can copy and edit.
-- The `homewave` command shows the same layout in a terminal, for example over SSH, with every key listed at the
-  bottom.
+- The `homewave` command shows the same pages in a terminal, for example over SSH: Home, Search, Stations and
+  Settings, with the Queue, Lyrics and Details tabs under the player. Everything can be clicked, and every key is
+  listed at the bottom.
 - `homewave-report` gathers what is needed when asking for help, with passwords left out.
 
 ### Home Assistant
