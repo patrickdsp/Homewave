@@ -46,10 +46,12 @@ class Duplicate(unittest.TestCase):
                          [False, True, False])
 
     def test_copy_changes_on_its_own(self):
+        import os
         self.copy('jazz')
+        os.makedirs(self.box.cfg + '/cache', exist_ok=True)
+        open(self.box.cfg + '/cache/jazz-copy.json', 'w').write('{}')
         r = self.web.post('stsave', {'old': 'jazz (copy)', 'name': 'Only Rock', 'spec': ['Rock'], 'opts': {}})
         self.assertEqual(r['tracks'], 1)
-        import os
         self.assertEqual([os.path.exists(f'{self.box.cfg}/cache/{f}.json') for f in ('jazz-copy', 'only-rock')], [False, True])
         st = self.box.read('stations.json')
         self.assertEqual((st['jazz'], st['only rock']), (RULES, ['Rock']))
