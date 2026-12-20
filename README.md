@@ -1,4 +1,4 @@
-# Homewave for Plex 2.3.2
+# Homewave for Plex 2.3.3
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Website](https://patrickdsp.github.io/Homewave/)** · **[Home Assistant](https://github.com/patrickdsp/homewave-ha)**
 
@@ -217,6 +217,8 @@ Without Plex Pass, **With similar artists** in the mix builder uses Plex's list 
 Lyrics from Plex's online service need Plex Pass; lyric files (`.lrc`) next to your songs show without it.
 
 ## Changelog
+- **2.3.3** (2026-12-20):
+  - **Menu:** the page you opened the player from stays highlighted while the player is open.
 - **2.3.2** (2026-12-20):
   - **Terminal:** text pasted into the terminal screen by accident is ignored, so a command meant for the shell can't press
     its keys. The search box still takes pasted text.

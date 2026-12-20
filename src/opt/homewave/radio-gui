@@ -5079,7 +5079,8 @@ function ctlTo(v){if(v!=='home'&&v!=='now')return;let t='';if(v==='now')try{t=lo
 const VIEWS=['home','library','stations','settings','now'];let VIEW='',VPREV='home';
 function setView(){let v=location.hash.slice(1);if(!VIEWS.includes(v))v='home';if(v===VIEW)return;if(VIEW&&VIEW!=='now')VPREV=VIEW;VIEW=v;document.body.dataset.view=v;window.scrollTo(0,0);
  document.querySelectorAll('[data-page]').forEach(e=>e.classList.toggle('off-v',!e.dataset.page.split(' ').includes(v)));
- document.querySelectorAll('.nav a[data-go]').forEach(a=>{const on=a.dataset.go===v;a.classList.toggle('on',on);if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
+ const tab=v==='now'?VPREV:v;  // the player has no tab of its own: the page it was opened from stays lit
+ document.querySelectorAll('.nav a[data-go]').forEach(a=>{const on=a.dataset.go===tab;a.classList.toggle('on',on);if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
  const st=v==='settings';$('chips').classList.toggle('hid',!st);$('setl').classList.toggle('hid',!st);if(st){loadSums();loadSources();loadBk();}
  if(v==='home')loadHome();if(v==='library'){loadPods();loadRads();}
  ctlTo(v);pbShow();if(v==='now'||v==='home')window.dispatchEvent(new Event('resize'));}
