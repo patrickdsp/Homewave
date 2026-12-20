@@ -4228,7 +4228,7 @@ body :is(.btr .lrate,#_r#_r#_r){margin-left:auto;flex:none;width:auto;min-width:
 body :is(.ctl .djw,#_d#_d#_d){padding:0 0 0 16px!important;gap:6px!important}
 body :is(.djw .dji,#_d#_d#_d){gap:8px!important}
 /* ---- pages: Home, Library, Stations, Settings and Now Playing; one shows at a time ---- */
-body{max-width:760px;padding-bottom:calc(104px + env(safe-area-inset-bottom))}
+body{max-width:760px}
 .off-v{display:none!important}
 body[data-view=home] #srcc :is(.brw,details.tp,#libs){display:none!important}
 .nav{display:flex;align-items:center;gap:4px;margin:0 0 14px;padding:7px;background:color-mix(in srgb,var(--card) 90%,transparent);border:1px solid var(--line);border-radius:18px;box-shadow:0 8px 26px rgba(var(--shade),.18);backdrop-filter:blur(12px)}
@@ -4254,11 +4254,9 @@ body.playing .brand .lw{animation-play-state:running}
   .nav a svg{width:20px;height:20px}
   body[data-view=now] .nav{display:none}
 }
-/* the bar at the bottom */
-.pbar{position:fixed;z-index:8;left:50%;bottom:calc(10px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(728px,100vw - 20px);display:flex;align-items:center;gap:2px;padding:8px;background:var(--card2);border:1px solid var(--line);border-radius:16px;box-shadow:0 8px 26px rgba(var(--shade),.35);overflow:hidden}
-body[data-view=now] .pbar,body[data-view=home].pshown .pbar{display:none}
-body[data-view=home] .nowc .nhead{display:none}
-body[data-view=now]{padding-bottom:32px}
+/* the bar under the menu: what plays, in view on every page */
+.pbar{position:sticky;z-index:8;top:calc(8px + env(safe-area-inset-top));margin:0 0 14px;display:flex;align-items:center;gap:2px;padding:8px;background:var(--card2);border:1px solid var(--line);border-radius:16px;box-shadow:0 8px 26px rgba(var(--shade),.35);overflow:hidden}
+body[data-view=now] .pbar{display:none}
 .pbar a{color:inherit;text-decoration:none}
 .pbi{display:flex;align-items:center;gap:11px;flex:1;min-width:0;border-radius:10px}
 .pba,.ha{display:block;flex:none;border-radius:8px;overflow:hidden;background:var(--ctl) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%238b94a5' fill-opacity='.6' d='M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z'/%3E%3C/svg%3E") center/45% no-repeat}
@@ -4277,8 +4275,6 @@ body[data-view=now]{padding-bottom:32px}
 #pbf{position:absolute;left:0;bottom:0;height:2px;width:0;background:var(--acc)}
 @media (hover:hover){.pbar button:hover,.pbv:hover{background:var(--ctlh)}}
 @media (max-width:600px){.pbv,#pbp{display:none!important}}
-#msg{bottom:calc(88px + env(safe-area-inset-bottom))}
-body[data-view=now] #msg{bottom:20px}
 /* Home */
 .homec section:not(.hid)~section{margin-top:22px}
 .homec section.hid,#p-queue.hid,#p-more.hid{display:none}
@@ -4352,10 +4348,8 @@ body .ntabs>button{flex:1;height:40px!important}
 .mf:has(>:last-child:empty){display:none}
 #p-more .info{margin-top:0}
 @media (max-width:600px){
-  body[data-view=home] .nowc .head{gap:14px}
-  body[data-view=home] .nowc .art{flex:0 0 130px;height:130px}
-  body[data-view=now] .nowc .head{flex-direction:column;align-items:stretch;gap:14px}
-  body[data-view=now] .nowc .art{flex:none;width:100%;max-width:340px;height:auto;aspect-ratio:1;margin:0 auto}
+  .nowc .head{flex-direction:column;align-items:stretch;gap:14px}
+  .nowc .art{flex:none;width:100%;max-width:340px;height:auto;aspect-ratio:1;margin:0 auto}
   .nowc .tr{gap:8px;justify-content:space-between}
   .mrow{grid-template-columns:minmax(0,1fr)}
   .nowc .tgs #spsw{order:5;flex-basis:100%}
@@ -4376,7 +4370,8 @@ body .ntabs>button{flex:1;height:40px!important}
  let ft=0;const set=f=>{const h=document.documentElement,n=v==="auto"?(m.matches?"light":"dark"):v;if(f&&h.dataset.look!==n){h.classList.add("lookfade");clearTimeout(ft);ft=setTimeout(()=>h.classList.remove("lookfade"),700);}h.dataset.look=n;};set();m.addEventListener("change",()=>set(1));
  window.hwLook=x=>{v=x;try{localStorage.setItem("hw-look",x);}catch(e){}set(1);};window.hwLookGet=()=>v;})();</script>
 <nav class="nav" aria-label="Pages"><a class="brand" href="#home" aria-label="Homewave, to Home"><svg viewBox="0 0 32 32" aria-hidden="true"><defs><clipPath id="lgc"><circle cx="16" cy="16" r="12.4"/></clipPath></defs><circle class="lr" cx="16" cy="16" r="14"/><g clip-path="url(#lgc)"><path class="lw" d="M-22 17c3-6 5-6 7 0s4 6 6 0 4-6 7 0 4 6 6 0 4-6 7 0 4 6 6 0 4-6 7 0 4 6 6 0 4-6 7 0 4 6 6 0"/></g></svg><span>Home<i>wave</i></span></a><a href="#home" data-go="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg><span>Home</span></a><a href="#library" data-go="library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-2 5h-3v5.5a2.5 2.5 0 1 1-1.5-2.3V5H18v2z"/></svg><span>Library</span></a><a href="#stations" data-go="stations"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.24 6.15C2.51 6.43 2 7.17 2 8v12c0 1.1.89 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.11-.89-2-2-2H8.3l8.26-3.34L15.88 1 3.24 6.15zM7 20c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm13-8h-2v-2h-2v2H4V8h16v4z"/></svg><span>Stations</span></a><a href="#settings" data-go="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94s-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7 7 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.47.47 0 0 0-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.48.48 0 0 0-.59.22L2.74 8.87a.47.47 0 0 0 .12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54a6.7 6.7 0 0 0 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.47.47 0 0 0-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg><span>Settings</span></a></nav>
-<div class="card nowc" data-page="now home">
+<div class="pbar" id="pbar"><a class="pbi" href="#now" title="Show Now Playing"><span class="pba"><img id="pba" alt=""></span><span class="pbt"><b id="pbt">-</b><span id="pbs"></span></span></a><button type="button" id="pbp" aria-label="Previous track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button><button type="button" id="pbm" aria-label="Play or pause"><svg viewBox="0 0 24 24" id="pbpp"></svg></button><button type="button" id="pbn" aria-label="Next track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button><a class="pbv" href="#now" title="Speaker and volume"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg><span id="pbv"></span></a><i id="pbf"></i></div>
+<div class="card nowc" data-page="now">
  <div class="nhead"><button type="button" id="nback" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg></button><span id="nst"></span></div>
  <div class="head"><div class="art"><div id="artx"></div><img id="art" alt="" onload="this.style.visibility='visible';this.parentNode.classList.add('has')" onerror="this.style.visibility='hidden';this.parentNode.classList.remove('has')"></div>
  <div class="meta"><div id="title">-</div><div id="artist"></div><div id="album"></div><span id="srcb" class="srcb"></span></div></div>
@@ -4467,8 +4462,8 @@ body .ntabs>button{flex:1;height:40px!important}
 <div id="mixb" class="pick hid"><div class="mixh">Mix</div><div class="chs" id="mixl"></div><div class="mixa"><div class="stseg" id="mixs"><button type="button" data-v="0">Only these</button><button type="button" data-v="1" class="on">With similar artists</button></div><span class="sp"></span><span class="btng"><button type="button" id="mixc">Clear</button><button type="button" id="mixp" class="pri">Play mix</button></span></div></div>
 <div id="sab" class="pick hid"><div class="mixh">Sonic Adventure</div><div class="chs" id="sal"></div><div class="mixa"><span class="sp"></span><span class="btng"><button type="button" id="sac">Clear</button><button type="button" id="sago" class="pri">Play adventure</button></span></div></div></div>
 <div class="card grp1 homec" data-page="home">
-<section id="h-go" class="hid"><h2>Continue listening</h2><div class="hgo" id="hgo"></div></section>
 <section id="h-st" class="hid"><h2>Your stations</h2><div class="hst" id="hst"></div></section>
+<section id="h-go" class="hid"><h2>Continue listening</h2><div class="hgo" id="hgo"></div></section>
 <section id="h-re" class="hid"><h2>Recently played</h2><div class="hre" id="hre"></div></section></div>
 <div class="card grp1" data-page="stations"><h2 class="gh" data-g="0"><span title="Click to rename">Playlists</span><button type="button" class="ghc" aria-label="Show or hide the stations"><svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5z"/></svg></button></h2>
 <div class="st" id="stations"></div>
@@ -4476,7 +4471,6 @@ body .ntabs>button{flex:1;height:40px!important}
 <div class="st" id="decades"></div>
 <h2 class="gh" data-g="2"><span title="Click to rename">Stations</span></h2>
 <div class="st" id="genres"></div></div>
-<div class="pbar" id="pbar"><a class="pbi" href="#now" title="Show Now Playing"><span class="pba"><img id="pba" alt=""></span><span class="pbt"><b id="pbt">-</b><span id="pbs"></span></span></a><button type="button" id="pbp" aria-label="Previous track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button><button type="button" id="pbm" aria-label="Play or pause"><svg viewBox="0 0 24 24" id="pbpp"></svg></button><button type="button" id="pbn" aria-label="Next track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button><a class="pbv" href="#now" title="Speaker and volume"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg><span id="pbv"></span></a><i id="pbf"></i></div>
 <div id="lb"><img id="lbi" alt=""></div>
 <div id="sted" class="hid" role="dialog" aria-modal="true" aria-labelledby="stedh"><div class="stedc">
  <h2 id="stedh">Edit station</h2>
@@ -4522,7 +4516,7 @@ function setView(){let v=location.hash.slice(1);if(!VIEWS.includes(v))v='home';i
  document.querySelectorAll('.nav a[data-go]').forEach(a=>{const on=a.dataset.go===v;a.classList.toggle('on',on);if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
  const st=v==='settings';$('chips').classList.toggle('hid',!st);$('setl').classList.toggle('hid',!st);if(st){loadSums();loadSources();}
  if(v==='home')loadHome();
- if(v==='now'||v==='home'){window.dispatchEvent(new Event('resize'));if(NTAB==='queue')qOpen();}}
+ if(v==='now'){window.dispatchEvent(new Event('resize'));if(NTAB==='queue')qOpen();}}
 const go=v=>{location.hash=v;};
 /* the Home page */
 let HM=null,hmK='';
@@ -4548,7 +4542,7 @@ async function loadSources(){let d;try{d=await (await fetch('/api/sources')).jso
  $('sum-src').textContent=d.sources.map(x=>x.name).join(' \u00b7 ');
  $('srcl').innerHTML=d.sources.map(x=>{const st=SRCST[x.state]||[x.state,'bad'];return '<div class="srcr"><div><b>'+esc(x.name)+'</b><span class="'+st[1]+'">'+esc(st[0])+'</span>'+(x.libraries!=null?'<span>'+x.libraries+(x.libraries===1?' library':' libraries')+'</span>':'')+(x.builtin?'<span class="srcb">Built in</span>':'')+'</div><span>Can: '+x.can.map(a=>esc(SRCAB[a]||a)).join(', ')+'</span></div>';}).join('');
  $('srcn').textContent=d.kinds.length?'':'Plex is the only source in this version.';}
-/* the bar at the bottom: what plays, on every page */
+/* the bar under the menu */
 let pbK=null,volHold=0;
 function bar(s){document.body.classList.toggle('playing',!!s.radio&&!s.paused);const r=s.rows||{},t=s.title||(s.radio?'-':'Radio is off');$('pbt').textContent=t;$('pbs').textContent=s.artist||(s.radio?'':'Tap play to start');
  $('pbpp').innerHTML=s.paused||!s.radio?PLAY:PAUSE;$('pbf').style.width=(s.pos!=null&&s.dur?Math.min(100,s.pos/s.dur*100):0)+'%';
@@ -5294,8 +5288,6 @@ $('pbp').onclick=()=>act('prev');$('pbn').onclick=()=>act('next');$('pbm').oncli
 $('volr').addEventListener('input',()=>{volHold=1;const v=$('volr').value;$('vol').textContent=v+'%';$('volr').style.setProperty('--v',v+'%');});
 $('volr').addEventListener('change',()=>{act('volset/'+$('volr').value,true).finally(()=>setTimeout(()=>{volHold=0;},1200));$('volr').blur();});
 window.addEventListener('hashchange',setView);setView();
-/* the bar shows on Home only once the player is scrolled away */
-new IntersectionObserver(e=>document.body.classList.toggle('pshown',e[0].isIntersecting)).observe(document.querySelector('.nowc .tr'));
 try{const t=localStorage.getItem('hw-ntab');if(t)nowTab(t,1);}catch(e){}
 setInterval(()=>{if(VIEW==='home'&&!document.hidden)loadHome();},20000);
 refresh();setInterval(refresh,1000);

@@ -36,12 +36,12 @@ button. Anyone at home can change the station from a phone or computer.
 - Lyrics for the song playing.
 
 ### Pages
-- **Home:** the player, search, go on where you left off (stations with Resume on; the × takes one off the list and
-  keeps its place), the stations you used last, and the songs played last. **Library**, **Stations** and
-  **Settings** have pages of their own.
-- The player has the waveform, volume, speakers, queue, lyrics and night mode, and under **More** the rating,
-  repeat, Guest DJ, similar music and track details. On the other pages a bar at the bottom shows what plays:
-  tap it for **Now Playing**.
+- **Home:** search, the stations you used last, go on where you left off (stations with Resume on; the × takes one
+  off the list and keeps its place), and the songs played last. **Library**, **Stations** and **Settings** have
+  pages of their own.
+- The bar under the menu shows what plays, on every page. Tap it for **Now Playing**: the waveform, volume,
+  speakers, queue, lyrics and night mode, and under **More** the rating, repeat, Guest DJ, similar music and track
+  details.
 
 ### Ratings, search and browse
 - 0 to 5 stars, half stars included, saved in Plex. The heart gives 5 stars in one tap.
