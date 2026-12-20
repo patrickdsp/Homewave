@@ -101,6 +101,9 @@ def _row(x):
             'tags': ', '.join([t.strip() for t in str(x.get('tags') or '').split(',') if t.strip()][:3])}
 
 
+# places that show even when only one station gives them: small ones would go missing otherwise
+PLACES = {'CA': {'Alberta', 'British Columbia', 'Manitoba', 'New Brunswick', 'Newfoundland and Labrador', 'Northwest Territories', 'Nova Scotia',
+                 'Nunavut', 'Ontario', 'Prince Edward Island', 'Quebec', 'Saskatchewan', 'Yukon'}}
 _countries = {}  # country -> (when, its stations)
 
 
@@ -130,7 +133,8 @@ def menus(country=''):
         for g in gs:
             genres[g] = genres.get(g, 0) + 1
     few = 2 if len(rows) >= 100 else 1  # the odd one is often a mistake
-    places = sorted(p for p, n in places.items() if p and len(p) <= 60 and n > 2)
+    known = PLACES.get(country.upper(), ())
+    places = sorted(p for p, n in places.items() if p and len(p) <= 60 and (n > 2 or p in known))
     return {'genres': [g for g in radiogenres.GENRES if genres.get(g, 0) >= few], 'places': places if len(places) > 1 else []}
 
 

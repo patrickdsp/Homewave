@@ -289,5 +289,17 @@ class Playing(Base):
         self.assertIn('Added', s)
 
 
+class Places(unittest.TestCase):
+    def test_small_canadian_places_show(self):
+        import source_radio
+        row = lambda p: ({'name': 'x'}, ['Rock'], p, 'a')
+        was, source_radio._country = source_radio._country, lambda cc: [row(p) for p in ['Ontario'] * 3 + ['Nunavut', 'Ontaryo', '']]
+        try:
+            self.assertEqual(['Nunavut', 'Ontario'], source_radio.menus('CA')['places'])  # one station is enough, a misspelling is not
+            self.assertEqual([], source_radio.menus('US')['places'])  # elsewhere it takes three
+        finally:
+            source_radio._country = was
+
+
 if __name__ == '__main__':
     unittest.main()

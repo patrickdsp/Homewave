@@ -1,4 +1,4 @@
-# Homewave for Plex 2.3.0
+# Homewave for Plex 2.3.1
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Website](https://patrickdsp.github.io/Homewave/)** · **[Home Assistant](https://github.com/patrickdsp/homewave-ha)**
 
@@ -212,6 +212,14 @@ Without Plex Pass, **With similar artists** in the mix builder uses Plex's list 
 Lyrics from Plex's online service need Plex Pass; lyric files (`.lrc`) next to your songs show without it.
 
 ## Changelog
+- **2.3.1** (2026-12-20):
+  - **Station editor:** **Include** and **Exclude** are back next to the search box, so a genre, style or mood can be left
+    out of a station straight away. Names in the station show **+** or **−**: tap one to switch it.
+  - **Internet radio:** the red **Live** notice shows everywhere a live stream is playing: the player at the top, the
+    station's button and the list of stations found, and in the terminal.
+  - **Queue, Lyrics, Details and Night** press in like the other buttons, and sit below Guest DJ on every page.
+  - Buttons that belong together are joined in more places, and **Your stations** takes less room on a phone.
+  - **Internet radio:** Canada's list has every province and territory, Nunavut too.
 - **2.3.0** (2026-12-20):
   - **Folder stations:** play folders of music on the server, from any drive or mount, also when it is not in Plex. Add
     music folders in **Settings > Audio Sources**.

@@ -4617,7 +4617,9 @@ body[data-view=now] .pbar{display:none}
 .ht span,.hr>span:last-child{font-size:var(--f-s);color:var(--lab)}
 .hst{display:flex;flex-wrap:wrap;gap:8px}
 .hst .hs{height:40px;background:var(--ctl)}
-@media (max-width:600px){.hst .hs:nth-child(n+5):not(.all){display:none}}  /* four on a phone */
+@media (max-width:600px){.hst .hs:nth-child(n+5):not(.all){display:none}  /* four on a phone, two by two; a long name is cut short */
+ .hst{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.hst .hs{text-align:left}.hst .hs.all{grid-column:1/-1;text-align:center}
+ body.lon .hst .hs.cur{display:flex;align-items:center}body.lon .hst .hs.cur .hsn{min-width:0;overflow:hidden;text-overflow:ellipsis}}
 @media (hover:hover){.hst .hs:hover{background:var(--ctlh)}}
 .hs{height:var(--h);padding:0 14px;border-radius:var(--r);background:var(--btn);color:var(--hi)!important;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hs.cur{color:var(--acc)!important}
@@ -4662,13 +4664,19 @@ body :is(#stn,#stgrp,#stq,#stfq,#stpl,#stfb){width:100%!important;max-width:none
 #sted .stseg:not(#_h#_h#_h){display:flex;width:100%}
 #sted .stseg:not(#_h#_h#_h)>button{flex:1 1 0;min-width:0;padding:0 6px!important}
 #sted .chs{min-height:0;margin:0 0 10px}
+#sted .stadd{display:flex;flex-wrap:wrap;gap:8px}
+#sted .stadd .stseg:not(#_h#_h#_h#_h){flex:1 0 170px;width:auto}
+#sted .stadd>.qw{flex:4 1 230px;min-width:0;width:auto}
 #sted .chs .ch{padding:0 2px 0 0;gap:0;border:0;border-radius:var(--r);overflow:hidden}
 #sted .chs .ch>:first-child{display:inline-flex;align-items:center;gap:6px;width:auto;min-height:34px;height:auto;padding:0 2px 0 12px;border-radius:0;text-align:left;font-size:var(--f-m)!important;color:var(--hi)}
 #sted .chs .ch b{font-weight:500;overflow-wrap:anywhere}
 #sted .chs .ch>:last-child{width:32px;height:34px;flex:none}
 #sted .chs .ch.no b{color:var(--red)}
 #sted .chs .ch.op{box-shadow:inset 0 0 0 1px var(--acc)}
-#sthint{color:var(--mut);font-size:var(--f-s);margin:-4px 2px 10px}
+#sthint{color:var(--lab);font-size:var(--f-m);line-height:1.6;margin:-2px 2px 10px}
+#sted .sw{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;flex:none;border-radius:5px;background:var(--accbg);color:var(--acc);font:700 14px/1 -apple-system,system-ui,sans-serif;vertical-align:-3px}
+#sted :is(.ch.no .sw,.sw.no){background:rgba(var(--ink),.09);color:var(--red)}
+#sted .chs .ch>:first-child:has(.sw){padding-left:8px}
 #sted .srr{margin:8px 0 0}
 .erb{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
 .er>.dd{margin:0;border:0;border-radius:var(--r);background:var(--btn);min-width:0;overflow:hidden}
@@ -4699,6 +4707,12 @@ body :is(#stn,#stgrp,#stq,#stfq,#stpl,#stfb){width:100%!important;max-width:none
 #livb path{fill:none;stroke:var(--acc);stroke-width:1.6;vector-effect:non-scaling-stroke;stroke-linejoin:round}
 #livb .hs{flex:none}
 body.live #livb{display:flex}
+/* the red notice, everywhere a live stream that is on air shows */
+#pbl{display:none}
+body.lon #pbl,body.lon .hst .hs.cur::after,body.lon .stb.cur:not(.hased)::after,body.lon .stb.cur .stm::after,body.lon .pr.on .prp::after{display:block;flex:none;margin-left:auto;padding:2px 7px;border-radius:6px;background:color-mix(in srgb,var(--red,#df6f68) 18%,transparent);color:var(--red,#df6f68);font-size:12px;font-style:normal;font-weight:600;line-height:1.35}
+body.lon .hst .hs.cur::after,body.lon .stb.cur:not(.hased)::after,body.lon .stb.cur .stm::after,body.lon .pr.on .prp::after{content:'Live'}
+body.lon .hst .hs.cur::after{display:inline-block;margin-left:8px}
+body.lon .stb.cur:not(#_h#_h){height:auto!important}
 body.live :is(#seek,.times,#rate,#fav),body.live #pbk{display:none!important}
 body.lwait #livb svg{display:none}
 #liva{margin-left:auto}
@@ -4779,16 +4793,32 @@ body .ntabs>button{flex:1;height:40px!important}
 body[data-view=home] .pbar{margin-bottom:0}
 body[data-view=home] .pbar.join{border-radius:16px 16px 0 0;border-bottom-color:transparent;box-shadow:none}
 #hctl:not(#_h#_h#_h#_h#_h#_h#_h#_h){display:flex;flex-direction:column;margin:0 0 14px;padding:6px 10px 10px;background:var(--card2);border:1px solid var(--line);border-top:0;border-radius:0 0 16px 16px}
-#hctl:not(#_h#_h#_h#_h#_h#_h#_h#_h) .simw{order:1;margin-top:6px}
 #hctl:not(#_h#_h#_h#_h#_h#_h#_h#_h)>:is(#p-queue,#lyr,#p-more){order:2}
-#hctl:not(#_h#_h#_h#_h#_h#_h#_h#_h) .ntabs{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));height:auto;margin:0;background:none!important;box-shadow:none!important}
+#hctl:not(#_h#_h#_h#_h#_h#_h#_h#_h) .ntabs{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));height:auto;margin:8px 0 0}
 #hctl:not(#_h#_h#_h#_h#_h#_h#_h#_h) .hi{display:block!important}
-#hctl:not(#_h#_h#_h#_h#_h#_h#_h#_h) .ntabs>button{display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:5px!important;height:54px!important;min-width:0;padding:0 2px!important;border:0!important;border-radius:10px!important;background:none!important;box-shadow:none!important;color:var(--lab)!important}
+#hctl:not(#_h#_h#_h#_h#_h#_h#_h#_h) .ntabs>button{display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:5px!important;height:54px!important;min-width:0;padding:0 2px!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;color:var(--hi)!important}
+#hctl:not(#_h#_h#_h#_h#_h#_h#_h#_h) .ntabs>button+button{box-shadow:inset 1px 0 0 rgba(var(--ink),.10)!important}
 #hctl:not(#_h#_h#_h#_h#_h#_h#_h#_h) .ntabs>button span{font-size:12px;font-weight:500;line-height:1.2}
 #hctl:not(#_h#_h#_h#_h#_h#_h#_h#_h) .ntabs svg{width:22px!important;height:22px!important;fill:currentColor!important}
 #hctl:not(#_h#_h#_h#_h#_h#_h#_h#_h) .ntabs>.on{color:var(--acc)!important}
 @media (max-width:360px){.nowc .simw>button{padding:0 4px;gap:5px;font-size:13px!important}}
-@media (hover:hover){#hctl:not(#_h#_h#_h#_h#_h#_h#_h#_h) .ntabs>:hover{background:var(--ctl)!important}}
+@media (hover:hover){#hctl:not(#_h#_h#_h#_h#_h#_h#_h#_h) .ntabs>:not(:disabled):hover{background:var(--ctlh)!important}}
+/* buttons that belong together are one pad: the player bar, Maintenance, Browser with the speakers (on a phone with Radio) */
+body .pbar .pbg{flex:none;margin-left:6px}
+body .pbar .pbg:not(#_h#_h#_h#_h#_h#_h#_h#_h#_h)>button{width:42px;min-width:42px;height:40px;padding:0!important}
+#sted .erb.btng>button{flex:1 1 0;min-width:0}
+body .tlg:not(#_h#_h#_h#_h#_h#_h#_h){display:flex!important;flex-wrap:wrap;gap:0!important;overflow:hidden;border-radius:var(--r);background:var(--btn)!important;box-shadow:inset 0 1px 0 var(--keyhi),0 1px 2px var(--keylo)}
+body .tlg:not(#_h#_h#_h#_h#_h#_h#_h)>button{flex:1 1 30%!important;min-width:9.5em;border-radius:0!important;background:none!important;box-shadow:-1px 0 0 rgba(var(--ink),.10),0 -1px 0 rgba(var(--ink),.10)!important;transform:none!important}
+body .tlg:not(#_h#_h#_h#_h#_h#_h#_h)>button:not(:disabled):active{background:rgba(var(--shade),.14)!important}
+@media (hover:hover){body .tlg:not(#_h#_h#_h#_h#_h#_h#_h)>button:not(:disabled):not(:active):hover{background:var(--ctlh)!important}}
+body .nowc .tgs>#osw:not(#_h#_h#_h#_h){border-radius:var(--r) 0 0 var(--r)!important;margin-right:-8px}
+@media (min-width:601px){body .nowc .tgs>#spsw:not(#_h#_h#_h#_h){border-radius:0 var(--r) var(--r) 0!important;clip-path:inset(-2px -4px -4px 0);border-left:1px solid rgba(var(--ink),.10)!important}}
+@media (max-width:600px){body .nowc .tgs>#radio:not(#_h#_h#_h#_h){border-radius:0 var(--r) var(--r) 0!important;border-left:1px solid rgba(var(--ink),.10)!important}
+ body.lon .stb.cur .stm{flex-wrap:wrap;gap:2px 8px}body.lon .stb.cur .stm>span{flex:1 1 100%}body.lon .stb.cur .stm::after{margin:0 0 2px}}
+/* Queue, Lyrics, Details and Night press in like every other key, on Home and Now Playing alike */
+.ntabs>button>*{transition:transform .08s}
+body .ntabs#ntabs:not(#_h#_h#_h#_h#_h#_h#_h#_h#_h)>button:not(:disabled):active{background:rgba(var(--shade),.14)!important;box-shadow:inset 0 1px 3px var(--keylo)!important}
+body .ntabs>button:not(:disabled):active>*{transform:translateY(1px)}
 .nowc .simw .djw{flex:1;min-width:0;padding:0 0 0 14px;cursor:pointer;transition:background-color .12s}
 .nowc .simw .djw+button{box-shadow:inset 1px 0 0 rgba(var(--ink),.10)}
 @media (hover:hover){.nowc .simw .djw:hover{background:var(--ctlh)}}
@@ -4835,7 +4865,7 @@ body button:disabled:not(#_d#_d#_d#_d#_d#_d#_d#_d) svg{fill:var(--off)!important
  let ft=0;const set=f=>{const h=document.documentElement,n=v==="auto"?(m.matches?"light":"dark"):v;if(f&&h.dataset.look!==n){h.classList.add("lookfade");clearTimeout(ft);ft=setTimeout(()=>h.classList.remove("lookfade"),700);}h.dataset.look=n;};set();m.addEventListener("change",()=>set(1));
  window.hwLook=x=>{v=x;try{localStorage.setItem("hw-look",x);}catch(e){}set(1);};window.hwLookGet=()=>v;})();</script>
 <nav class="nav" aria-label="Pages"><a class="brand" href="#home" aria-label="Homewave, to Home"><svg viewBox="0 0 32 32" aria-hidden="true"><defs><clipPath id="lgc"><circle cx="16" cy="16" r="12.4"/></clipPath></defs><circle class="lr" cx="16" cy="16" r="14"/><g clip-path="url(#lgc)"><path class="lw" d="M-20 10.6C-17.81 10.6 -16.19 21 -14 21C-11.81 21 -10.19 10.6 -8 10.6C-5.81 10.6 -4.19 21 -2 21C0.19 21 1.81 10.6 4 10.6C6.19 10.6 7.81 21 10 21C12.19 21 13.81 10.6 16 10.6C18.19 10.6 19.81 21 22 21C24.19 21 25.81 10.6 28 10.6C30.19 10.6 31.81 21 34 21C36.19 21 37.81 10.6 40 10.6C42.19 10.6 43.81 21 46 21C48.19 21 49.81 10.6 52 10.6"/></g></svg><span>Home<i>wave</i></span></a><a href="#home" data-go="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg><span>Home</span></a><a href="#library" data-go="library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z"/></svg><span>Search</span></a><a href="#stations" data-go="stations"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.24 6.15C2.51 6.43 2 7.17 2 8v12c0 1.1.89 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.11-.89-2-2-2H8.3l8.26-3.34L15.88 1 3.24 6.15zM7 20c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm13-8h-2v-2h-2v2H4V8h16v4z"/></svg><span>Stations</span></a><a href="#settings" data-go="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94s-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7 7 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.47.47 0 0 0-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.48.48 0 0 0-.59.22L2.74 8.87a.47.47 0 0 0 .12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54a6.7 6.7 0 0 0 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.47.47 0 0 0-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg><span>Settings</span></a></nav>
-<div class="pbar" id="pbar"><a class="pbi" href="#now" title="Show Now Playing"><span class="pba"><i class="wvm" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M-20 15c3 6 5 6 7 0s4-6 6 0 4 6 7 0 4-6 6 0 4 6 7 0 4-6 6 0 4 6 7 0 4-6 6 0 4 6 7 0 4-6 6 0"/></svg></i><img id="pba" alt=""></span><span class="pbt"><b id="pbt">-</b><span id="pbs"></span></span></a><button type="button" id="pbp" aria-label="Previous track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button><button type="button" id="pbm" aria-label="Play or pause"><svg viewBox="0 0 24 24" id="pbpp"></svg></button><button type="button" id="pbn" aria-label="Next track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button><a class="pbv" href="#now" title="Speaker and volume"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg><span id="pbv"></span></a><div id="pbk" title="Click or drag to move through the song"><i id="pbf"></i></div></div>
+<div class="pbar" id="pbar"><a class="pbi" href="#now" title="Show Now Playing"><span class="pba"><i class="wvm" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M-20 15c3 6 5 6 7 0s4-6 6 0 4 6 7 0 4-6 6 0 4 6 7 0 4-6 6 0 4 6 7 0 4-6 6 0 4 6 7 0 4-6 6 0"/></svg></i><img id="pba" alt=""></span><span class="pbt"><b id="pbt">-</b><span id="pbs"></span></span><em id="pbl">Live</em></a><span class="btng pbg"><button type="button" id="pbp" aria-label="Previous track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button><button type="button" id="pbm" aria-label="Play or pause"><svg viewBox="0 0 24 24" id="pbpp"></svg></button><button type="button" id="pbn" aria-label="Next track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button></span><a class="pbv" href="#now" title="Speaker and volume"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg><span id="pbv"></span></a><div id="pbk" title="Click or drag to move through the song"><i id="pbf"></i></div></div>
 <div class="card nowc" data-page="home" id="hctl"></div>
 <div class="card nowc" data-page="now" id="nowc">
  <div class="nhead" title="Close the player"><button type="button" id="nback" aria-label="Close the player"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg></button><span id="nst"></span></div>
@@ -4961,10 +4991,10 @@ body button:disabled:not(#_d#_d#_d#_d#_d#_d#_d#_d) svg{fill:var(--off)!important
   <div id="stsrw"><div class="stseg" id="stsr"><button type="button" data-v="plex">Plex</button><button type="button" data-v="fold">Folders</button></div></div>
   <div id="stfol"><div class="chs" id="stfi"></div>
    <button type="button" id="stfb" class="srab">Choose folders</button></div>
-  <div id="stgen"><div class="chs" id="sti"></div><div id="sthint">Tap a name to leave it out instead.</div>
-   <input id="stq" type="search" placeholder="Add a genre, style or mood" aria-label="Add a genre, style or mood" autocomplete="off"><div id="str"></div>
+  <div id="stgen"><div class="chs" id="sti"></div><div id="sthint"></div>
+   <div class="stadd"><div class="stseg" id="stmode" role="group" aria-label="What picking a name does"><button type="button" data-m="i" class="on" aria-pressed="true">Include</button><button type="button" data-m="x" aria-pressed="false">Exclude</button></div><input id="stq" type="search" placeholder="Add a genre, style or mood" aria-label="Add a genre, style or mood" autocomplete="off"></div><div id="str"></div>
    <div id="syl"></div><div id="srl"></div>
-   <div class="erb"><button type="button" id="sya" class="srab">+ Add years</button><button type="button" id="sra" class="srab">+ Add rating</button></div></div>
+   <div class="erb btng"><button type="button" id="sya" class="srab">+ Add years</button><button type="button" id="sra" class="srab">+ Add rating</button></div></div>
   <div class="er" id="stlw"><span class="erl">Libraries</span><details class="dd"><summary id="stlibt"></summary><div class="ddm" id="stlibs"></div></details></div></div>
  <div class="es" id="stplay"><div class="stl">Playing</div>
   <div class="er"><span class="erl">Order</span><div class="stseg" id="stord"><button type="button" data-v="shuffle">Shuffle</button><button type="button" data-v="album">In order</button></div></div>
@@ -5023,7 +5053,7 @@ function drawHome(){const s=window.S;if(!HM||!s||!s.stations)return;
  const gat=$('hgo').scrollLeft;$('hgo').innerHTML=goes.map((x,i)=>'<div class="hcw"><button type="button" class="hc" data-i="'+i+'"><span class="ha">'+artImg(x.rk,x.art)+'</span><span class="ht"><b>'+esc(x.title)+'</b><span>'+esc(x.sub||'')+'</span><span>'+(x.left?mins(x.left)+' left':'At '+hms(x.pos))+'</span></span></button><button type="button" class="hcx" data-i="'+i+'" aria-label="Take '+esc(x.title)+' out of this list">&times;</button></div>').join('');
  $('hgo').scrollLeft=gat;$('hgo').querySelectorAll('.hcx').forEach(b=>b.onclick=()=>act('homehide?k='+encodeURIComponent(goes[+b.dataset.i].id)).then(loadHome));
  $('hgo').querySelectorAll('.hc').forEach(b=>b.onclick=()=>{const x=goes[+b.dataset.i];act(x.station?'station/'+by(x.station).n:x.act);});
- $('hst').innerHTML=st.map(x=>'<button type="button" class="hs'+(x.cur?' cur':'')+'" data-n="'+x.n+'">'+esc(x.name)+'</button>').join('')+'<button type="button" class="hs all">All stations</button>';
+ $('hst').innerHTML=st.map(x=>'<button type="button" class="hs'+(x.cur?' cur':'')+'" data-n="'+x.n+'" title="'+esc(x.name)+'"><span class="hsn">'+esc(x.name)+'</span></button>').join('')+'<button type="button" class="hs all">All stations</button>';
  [...$('hst').children].forEach(b=>b.onclick=()=>b.dataset.n?act('station/'+b.dataset.n):go('stations'));
  const at=$('hre').scrollLeft;$('hre').innerHTML=HM.recent.map((x,i)=>{const j=x.t.indexOf(' - '),a=j>0?x.t.slice(0,j):'',t=j>0?x.t.slice(j+3):x.t;return '<button type="button" class="hr" data-i="'+i+'" title="Play '+esc(x.t)+' next"><span class="ha">'+artImg(x.rk,x.art)+'</span><b>'+esc(t)+'</b><span>'+esc(a)+'</span></button>';}).join('');
  [...$('hre').children].forEach(b=>b.onclick=()=>act('song?f='+encodeURIComponent(HM.recent[+b.dataset.i].f)));$('hre').scrollLeft=at;hrEnds();}
@@ -5083,7 +5113,7 @@ function drawRad(){const k=radKey(),q=k[0],pick=k[1]||k[2];if(RF&&RF.k!==k.join(
  else if(RF.error)h='<div class="ngn">'+esc(RF.error)+'</div>';
  else if(!RF.rows)h='<div class="ngn">Looking for stations…</div>';
  else{const few=SM==='all'?RF.rows.slice(0,4):RF.rows,now=((window.S||{}).stations||[]).find(x=>x.cur);
-  h=few.map((x,i)=>'<div class="pr"><button type="button" class="prp" data-play="'+i+'" title="Play '+esc(x.name)+'"><span class="ha">'+artImg(null,/^https:/.test(x.art)?x.art:'')+'</span><span class="ht"><b>'+esc(x.name)+'</b><span>'+esc([x.about,x.tags].filter(Boolean).join(' \u00b7 '))+'</span></span></button><span class="btng"><button type="button" class="lpl'+(radNow(x)?' on':'')+'" data-play="'+i+'" title="'+(radNow(x)?'Playing now':'Play it now, without adding it')+'" aria-label="Play '+esc(x.name)+'"><svg viewBox="0 0 24 24">'+PLAY+'</svg></button><button type="button" class="lad" data-i="'+i+'" title="Keep it in your stations"'+(x.mine||x.busy?' disabled':'')+'>'+(x.busy?'Adding…':x.mine?'Added':'Add')+'</button></span></div>').join('')||'<div class="ngn">No stations found</div>';
+  h=few.map((x,i)=>'<div class="pr'+(radNow(x)?' on':'')+'"><button type="button" class="prp" data-play="'+i+'" title="Play '+esc(x.name)+'"><span class="ha">'+artImg(null,/^https:/.test(x.art)?x.art:'')+'</span><span class="ht"><b>'+esc(x.name)+'</b><span>'+esc([x.about,x.tags].filter(Boolean).join(' \u00b7 '))+'</span></span></button><span class="btng"><button type="button" class="lpl'+(radNow(x)?' on':'')+'" data-play="'+i+'" title="'+(radNow(x)?'Playing now':'Play it now, without adding it')+'" aria-label="Play '+esc(x.name)+'"><svg viewBox="0 0 24 24">'+PLAY+'</svg></button><button type="button" class="lad" data-i="'+i+'" title="Keep it in your stations"'+(x.mine||x.busy?' disabled':'')+'>'+(x.busy?'Adding…':x.mine?'Added':'Add')+'</button></span></div>').join('')||'<div class="ngn">No stations found</div>';
   if(RF.rows.length>few.length)h+='<button type="button" class="hs all" data-all="1">Show more stations</button>';
   else if(RF.more&&SM==='rad')h+='<button type="button" class="hs all" data-more="1">'+(RF.busy?'Looking…':'Show more stations')+'</button>';}
  $('rads').innerHTML=h;}
@@ -5174,7 +5204,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!SC.raf)S
 let pbK=null,volHold=0,pbD=false;
 /* internet radio: Live in place of the timeline, and what asks for a song from your own music is off */
 let LNOW='';
-function liveBar(s){const l=s.radio&&s.live,b=document.body.classList,k=l?(l.add||'')+l.name:'';if(k!==LNOW){LNOW=k;if(RF&&RF.rows)drawRad();}b.toggle('live',!!l);b.toggle('lwait',!!l&&!l.on&&!s.paused);$('rep').disabled=!!l;
+function liveBar(s){const l=s.radio&&s.live,b=document.body.classList,k=l?(l.add||'')+l.name:'';if(k!==LNOW){LNOW=k;if(RF&&RF.rows)drawRad();}b.toggle('live',!!l);b.toggle('lon',!!l&&l.on&&!s.paused);b.toggle('lwait',!!l&&!l.on&&!s.paused);$('rep').disabled=!!l;
  $('ntabs').querySelectorAll('[data-p=queue],[data-p=lyrics]').forEach(x=>x.disabled=!!l);if(l&&(NTAB==='queue'||NTAB==='lyrics'))nowTab('');
  if(!l)return;$('livt').textContent=s.paused?'Stopped':l.on?'Live':l.tries>2?'No answer, trying again':'Connecting…';$('liva').style.display=l.add?'':'none';}
 $('liva').onclick=()=>{const l=(window.S||{}).live;if(l&&l.add)act('liveadd?id='+l.add);};
@@ -5519,7 +5549,7 @@ async function openEd(name,kind,grp){let spec=[];
  $('stgen').style.display=ED.full?'':'none';$('stn').style.display=nm?'':'none';$('stnt').style.display=nm?'none':'';$('stnt').textContent=d.pretty||name||'';$('stlw').style.display=(d.kind==='playlist'||ED.libs.length<2)?'none':'';drawOpts();
  ED.yr=spec.map(x=>{let m=/^years:(\d{1,4})-(\d{4})$/.exec(x);if(m)return {op:'..',a:m[1],b:m[2]};m=/^year:(=|!=|>|<)(\d{4})$/.exec(x);return m?{op:m[1],a:m[2],b:''}:null;}).filter(Boolean);drawYr();ED.rat=spec.map(x=>/^rating:(=|!=|>|<)(\d(?:\.5)?)$/.exec(x)).filter(Boolean).map(m=>({op:m[1],v:+m[2]}));drawRat();$('stn').value=(name||'').split('@@')[0];$('stedh').textContent=name?(/^\d{4}s$/.test(name)||(spec.length&&spec.every(x=>x.startsWith('years:')||x.startsWith('year:')||x.startsWith('rating:')||x.startsWith('-')))?'Edit decade':'Edit station'):(kind==='decade'?'New decade':'New station');edAuto();
  $('stdl').style.display=name&&d.deletable?'':'none';$('stdp').style.display=name&&d.options?'':'none';$('stpx').style.display=name&&ED.full?'':'none';if(!ED.full)$('stedh').textContent='Station options';{const lv=/^live:/.test(spec[0]||'');$('stplay').style.display=lv?'none':'';if(lv){$('stlw').style.display=$('stdp').style.display='none';$('stedh').textContent='Edit internet radio station';}}plexBtn(inPlex);$('stdl').classList.remove('sure');$('stdl').textContent='Delete';
- document.querySelectorAll('#sted details').forEach(x=>x.open=false);$('stq').value='';$('stinfo').textContent='';$('stinfo').className='';edBusy(false);drawEd();drawRes();
+ document.querySelectorAll('#sted details').forEach(x=>x.open=false);$('stq').value='';edMode('i');$('stinfo').textContent='';$('stinfo').className='';edBusy(false);drawEd();drawRes();
  ED.grp=name?(d.grp!=null?d.grp:2):(grp!=null?grp:kind==='decade'?1:2);$('stgrp').style.display=d.fixed?'none':'';$('stpfx').style.display=d.fixed?'':'none';drawGrp();
  $('sted').classList.remove('hid');document.body.style.overflow='hidden';ED.snap=edSnap();if(!name)$('stn').focus();}
 const edSnap=()=>JSON.stringify([$('stn').value,ED.src,ED.src==='fold'?ED.fol:ED.spec,ED.pod,ED.yr,ED.rat,ED.opts]);
@@ -5542,11 +5572,11 @@ $('stpl').onclick=async()=>{if(!ED||!ED.old)return;const on=$('stpl').dataset.on
 function ruleText(k,r){if(k==='y')return !r.a?'Years\u2026':r.op==='..'?r.a+' to '+(r.b||'\u2026'):({'=':'','!=':'Not ','>':'After ','<':'Before '})[r.op]+r.a;
  return ({'=':'','!=':'Not ','>':'Over ','<':'Under '})[r.op]+r.v+(r.v===1?' star':' stars');}
 function drawEd(){const ch=e=>{const [k,n]=tagLabel(e),c=tagCount(e),no=e[0]==='-';
-  return '<span class="ch'+(no?' no':'')+'"><button type="button" data-t="'+esc(e)+'" title="'+(no?'Left out. Tap to include it':'Included. Tap to leave it out')+'"><b>'+(no?'Not ':'')+esc(n)+'</b>'+(k!=='genre'?'<i>'+k+'</i>':'')+(c!=null&&!no?'<i>'+c.toLocaleString()+'</i>':'')+'</button><button type="button" data-e="'+esc(e)+'" aria-label="Remove '+esc(n)+'">&times;</button></span>';};
+  return '<span class="ch'+(no?' no':'')+'"><button type="button" data-t="'+esc(e)+'" title="'+(no?'Excluded. Tap to include it':'Included. Tap to exclude it')+'"><span class="sw" aria-hidden="true">'+(no?'\u2212':'+')+'</span><b>'+(no?'Not ':'')+esc(n)+'</b>'+(k!=='genre'?'<i>'+k+'</i>':'')+(c!=null&&!no?'<i>'+c.toLocaleString()+'</i>':'')+'</button><button type="button" data-e="'+esc(e)+'" aria-label="Remove '+esc(n)+'">&times;</button></span>';};
  const rc=(k,R)=>(R||[]).map((r,i)=>'<span class="ch'+(ED.open===k+i?' op':'')+'"><button type="button" data-o="'+k+i+'" title="Change this rule"><b>'+esc(ruleText(k,r))+'</b></button><button type="button" data-k="'+k+i+'" aria-label="Remove this rule">&times;</button></span>').join('');
  const pos=ED.spec.filter(e=>!e.startsWith('-')),neg=ED.spec.filter(e=>e.startsWith('-'));
  $('sti').innerHTML=pos.concat(neg).map(ch).join('')+rc('y',ED.yr)+rc('r',ED.rat)||'<span class="none">'+(ED.pod.length?'Only the podcasts picked below.':'Everything in the chosen libraries.')+'</span>';
- $('sthint').style.display=pos.length?'':'none';
+ $('sthint').style.display=ED.spec.length?'':'none';$('sthint').innerHTML=(pos.length?'Tap a name with <span class="sw">+</span> to exclude it. ':'')+(neg.length?'Tap a name with <span class="sw no">\u2212</span> to include it.':'');
  drawSrc();drawPods();const tot=pos.reduce((a,e)=>a+(tagCount(e)||0),0);
  if(!$('stinfo').classList.contains('err')&&!$('stsv').disabled)$('stinfo').textContent=ED.src==='fold'||!tot?'':'About '+tot.toLocaleString()+' tracks';}
 /* folders of music on the server: shown by name and number of songs; only their id is ever sent */
@@ -5585,6 +5615,10 @@ $('stfr').addEventListener('click',e=>{const b=e.target.closest('button');if(!b|
  if(b.dataset.o){FAT=b.dataset.o;$('stfq').value='';drawFol();$('stfr').scrollTop=0;return;}
  const r=FOL.find(x=>x[0]===b.dataset.f);  /* a folder takes the place of those in it */
  FSEL=FSEL.includes(r[0])?FSEL.filter(i=>i!==r[0]):FSEL.filter(i=>{const y=FOL.find(x=>x[0]===i);return !y||r[1]&&!y[1].startsWith(r[1]+'/');}).concat(r[0]);drawFol();});
+/* whether a picked genre, style or mood goes in the station or is left out of it */
+let EDM='i';
+function edMode(m){EDM=m;[...$('stmode').children].forEach(b=>{const on=b.dataset.m===m;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);});const t=m==='x'?'Leave out a genre, style or mood':'Add a genre, style or mood';$('stq').placeholder=t;$('stq').setAttribute('aria-label',t);}
+$('stmode').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&ED){edMode(b.dataset.m);$('stq').focus();}});
 function drawRes(){const q=$('stq').value.trim().toLowerCase(),r=[];
  if(q&&TT){for(const k of ['genre','style','mood'])for(const [n,c] of Object.entries(TT[k]||{}))if(n.toLowerCase().includes(q))r.push([k,n,c]);}
  r.sort((a,b)=>{const s=x=>x[1].toLowerCase().startsWith(q)?0:1;return s(a)-s(b)||(b[2]||0)-(a[2]||0)||a[1].localeCompare(b[1]);});
@@ -5602,7 +5636,7 @@ $('sya').addEventListener('click',()=>{ED.yr=(ED.yr||[]).concat({op:'..',a:'',b:
 $('syl').addEventListener('change',e=>{const x=e.target.closest('select');if(!x)return;const r=ED.yr[+x.dataset.i];r.op=x.value;if(r.op!=='..')r.b='';drawYr();edAuto();drawEd();});
 $('syl').addEventListener('input',e=>{const x=e.target.closest('input');if(!x)return;ED.yr[+x.dataset.i][x.dataset.k]=x.value.trim();edAuto();drawEd();});
 $('syl').addEventListener('click',e=>{const b=e.target.closest('button[data-yx]');if(!b)return;ED.yr.splice(+b.dataset.yx,1);ED.open='';drawYr();edAuto();drawEd();});
-$('str').addEventListener('click',e=>{const b=e.target.closest('button[data-e]');if(!b)return;const t=b.dataset.e;ED.spec.push(t);$('stq').value='';drawEd();drawRes();$('stq').focus();});
+$('str').addEventListener('click',e=>{const b=e.target.closest('button[data-e]');if(!b)return;const t=b.dataset.e;ED.spec.push(EDM==='x'?'-'+t:t);$('stq').value='';drawEd();drawRes();$('stq').focus();});
 $('sti').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!ED)return;const d=b.dataset;
  if(d.e){ED.spec=ED.spec.filter(x=>x!==d.e);drawRes();}
  else if(d.t)ED.spec=ED.spec.map(x=>x!==d.t?x:x[0]==='-'?x.slice(1):'-'+x);
@@ -5971,7 +6005,7 @@ const TIPS=[
 ['.trl .trp','Play the whole album'],['.trl .trr','Play this song next'],
 ['.chs .ch button','Take this out'],['#mixs button[data-v="0"]','Only songs by the artists and albums picked'],['#mixs button[data-v="1"]','Add songs by similar artists too'],
 ['#mixc','Clear the mix'],['#mixp','Play the mix'],['#sac','Clear the Sonic Adventure'],['#sago','Play a path of similar songs from the start song to the end song'],
-['#stn','Name of the station'],['#stq','Find genres, styles and moods to add'],['#stfq','Find a folder by its name'],['#stfb','Pick one folder or more'],['#sya','Only songs from these years'],['#sra','Only songs with this rating'],
+['#stn','Name of the station'],['#stq','Find genres, styles and moods'],['#stmode button[data-m="i"]','Names you pick go in the station'],['#stmode button[data-m="x"]','Names you pick are left out of the station'],['#stfq','Find a folder by its name'],['#stfb','Pick one folder or more'],['#sya','Only songs from these years'],['#sra','Only songs with this rating'],
 ['#stpl','Make a Plex smart playlist from this station'],['#stdl','Delete this station'],['#stdp','Make a copy of this station'],['#stcn','Close without saving'],['#stsv','Save the station'],
 ['.lrate','Auto plays each song at its own rate. Pick one rate if your amplifier or DAC clicks or mutes when the rate changes. Rates show once this output has been idle'],['.djw','Guest DJ: picks songs to play between the station\'s songs'],['.gh span','Click to rename this group'],['.gh .ghc','Show or hide the stations'],['#stgrp button','Show the station in this group'],['.mx','Add to or take out of the mix'],['.sapk','Add to or take out of the Sonic Adventure'],['.stb.stnew','Make a new station in this group'],['button[data-m=i]','Add what you pick next to the station'],['button[data-m=e]','Leave what you pick next out of the station'],['#stord button[data-v=shuffle]','Play the station shuffled'],['#stord button[data-v=album]','Play album by album, track by track']];
 function tips(){TIPS.forEach(([q,t])=>document.querySelectorAll(q).forEach(e=>{if(!e.dataset.own&&e.title!==t)e.title=t;}));}

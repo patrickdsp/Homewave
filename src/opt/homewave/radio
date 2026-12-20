@@ -973,16 +973,25 @@ class Screen:
 
     def grid(self, cells):
         """Numbered stations in columns, row by row as on the web page. cells: (n, name, action, current)."""
-        cw = min(max(len(f"{n}  {name}") for n, name, _, _ in cells) + 3, max(12, self.w - 2))
+        tag = ' \u25cf Live' if airing() else ''  # on the station playing, when it is a live stream
+        cw = min(max(len(f"{n}  {name}") + (len(tag) if cur else 0) for n, name, _, cur in cells) + 3, max(12, self.w - 2))
         cols = max(1, (self.w - 2) // cw)
         for r in range(0, len(cells), cols):
             line, x = [('  ', '')], 2
             for n, name, action, cur in cells[r:r + cols]:
-                txt = name if len(name) <= cw - 6 else name[:cw - 7] + '…'
-                line += [(f"{n:>2}", 'lab'), ('  ' + txt, 'on' if cur else ''), (' ' * (cw - 4 - len(txt)), '')]
+                end = tag if cur else ''
+                room = cw - 6 - len(end)
+                txt = name if len(name) <= room else name[:room - 1] + '…'
+                line += [(f"{n:>2}", 'lab'), ('  ' + txt, 'on' if cur else ''), (end, 'bad'), (' ' * (cw - 4 - len(txt) - len(end)), '')]
                 self.hits.append((len(self.lines), x, x + cw - 1, action))
                 x += cw
             self.add(line)
+
+
+def airing():
+    """What the page says about the live stream that is on air now; None when nothing live plays."""
+    lv = ST.get('live')
+    return lv if lv and lv.get('on') and not ST.get('paused') and on_live() else None
 
 
 def paint(pieces, width):
@@ -1209,7 +1218,10 @@ def draw_search(s):
     elif live_.get('error'):
         s.text('  ' + live_['error'], 'bad')
     else:
+        lv = airing() or {}
         for x in live_['rows'][:15]:
+            if lv and (lv['add'] == x['id'] if lv.get('add') else x.get('mine') and lv.get('name') == x['name']):
+                s.add([('  \u25cf Live', 'bad')])
             s.item(x['name'], x['about'], ('web', 'liveplay?id=' + x['id']), mark='\u25b6')
             s.buttons([('Play', ('web', 'liveplay?id=' + x['id']), False), ('Added' if x.get('mine') else 'Add to your stations', None if x.get('mine') else ('liveadd', x['id']), False)])
         if not live_['rows']:
