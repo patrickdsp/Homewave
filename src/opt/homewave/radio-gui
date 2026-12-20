@@ -4904,30 +4904,37 @@ async function loadSources(){let d;try{d=await (await fetch('/api/sources')).jso
  $('srcn').textContent='';}
 $('srcl').addEventListener('click',e=>{if(!e.target.closest('.srcp'))return;go('library');setTimeout(()=>{$('podc').scrollIntoView({block:'start'});if(!$('pshows').querySelector('.hr')){setSM('pod');$('q').focus();}},150);});
 /* a song without a cover: its own sound glides by from right to left on a straight zero line, as on an oscilloscope in
-   slow motion. Pieces of what plays now follow each other, cut where the sound crosses zero, so the line never breaks.
-   Flat in silence and when paused. Drawn only while it can be seen */
-const SC={key:'',gen:0,parts:{},busy:false,pos:0,at:0,on:false,amp:0,peak:0,line:new Array(30).fill(0),head:0,piece:[],raf:0,last:0,still:matchMedia('(prefers-reduced-motion:reduce)')};
+   slow motion. The middle is what plays now: what comes next is on the right, what was just heard on the left. The line
+   is made of pieces cut where the sound crosses zero, so it never breaks. Flat in silence and when paused. Drawn only while it can be seen */
+const SC={key:'',gen:0,parts:{},busy:false,pos:0,at:0,on:false,fill:true,amp:0,peak:0,line:new Array(30).fill(0),head:0,piece:[],raf:0,last:0,still:matchMedia('(prefers-reduced-motion:reduce)')};
 document.querySelector('.brand .lw').addEventListener('animationiteration',e=>{if(!document.body.classList.contains('playing'))e.target.classList.remove('mv');});
 const scEls=()=>[...document.querySelectorAll('.art:not(.has) .wvm path,.pba .wvm path')].filter(p=>p.closest('.wvm').offsetParent&&!(p.closest('.pba')&&$('pba').style.visibility==='visible'));
 async function scGet(n){if(SC.busy||SC.parts[n])return;SC.busy=true;const g=SC.gen;let v=[];
  try{const b=await (await fetch('/api/scope?n='+n)).arrayBuffer();v=new Int16Array(b,0,b.byteLength>>1);}catch(e){}
  SC.busy=false;if(g!==SC.gen)return;let m=0;for(let i=0;i<v.length;i+=2)m=Math.max(m,Math.abs(v[i]));
  SC.parts[n]={v,m};for(const k in SC.parts)if(Math.abs(k-n)>2)delete SC.parts[k];}
-/* the next piece: from the strongest beat of the last quarter second, between two places where the sound crosses zero */
-function scPiece(){const pos=SC.pos+(performance.now()-SC.at)/1000,n=Math.floor(pos/10),p=SC.parts[n];
+const SCC=16.33,SCS=17;  /* the point of the line in the middle of the circle, and how many points glide by in a second */
+const scNow=()=>SC.pos+(SC.on?(performance.now()-SC.at)/1000:0);
+/* the piece for a moment of the song: from the strongest beat in the quarter second around it, between two places where
+   the sound crosses zero */
+function scPiece(pos){if(pos<0)return [0];const n=Math.floor(pos/10),p=SC.parts[n];
  if(!p)scGet(n);else if(pos%10>6)scGet(n+1);if(!p||p.v.length<400)return [0];
  const v=p.v,c=Math.min(v.length-40,Math.round(pos%10*1200));SC.peak=Math.max(p.m,SC.peak*.97,300);let from=-1,top=0;
- for(let i=Math.max(0,c-300);i<c;i++)if(v[i]<0&&v[i+1]>=0){let m=0;for(let j=i;j<i+12;j++)m=Math.max(m,Math.abs(v[j]));if(m>top){top=m;from=i+1;}}
+ for(let i=Math.max(0,c-150),e=Math.min(v.length-13,c+150);i<e;i++)if(v[i]<0&&v[i+1]>=0){let m=0;for(let j=i;j<i+12;j++)m=Math.max(m,Math.abs(v[j]));if(m>top){top=m;from=i+1;}}
  if(from<0||top<SC.peak*.01)return [0,0,0,0];let to=from+9;while(to<from+34&&!(v[to-1]<0&&v[to]>=0))to++;
  return [...v.slice(from,to)].map(x=>Math.sign(x)*Math.pow(Math.min(1,Math.abs(x)/SC.peak),.7));}
+/* a new song, or another place in it: the whole line at once, so the sound starts in the middle and not at the edge */
+function scFill(){const t=scNow(),p=SC.parts[Math.floor(t/10)];if(!p){scGet(Math.floor(t/10));return;}
+ SC.fill=false;SC.amp=0;SC.head=0;const l=[];while(l.length<30)l.push(...scPiece(t+(l.length-SCC)/SCS));SC.line=l.slice(0,30);SC.piece=l.slice(30);}
 function scDraw(t){SC.raf=0;const els=scEls(),dt=Math.min(.1,(t-SC.last)/1000||0);SC.last=t;if(!els.length||document.hidden)return;
- if(SC.on&&!SC.still.matches){SC.head+=dt*17;while(SC.head>=1){SC.head--;if(!SC.piece.length)SC.piece=scPiece();SC.line.push(SC.piece.shift());SC.line.shift();}}
+ if(SC.on&&!SC.still.matches){if(SC.fill)scFill();SC.head+=dt*SCS;while(SC.head>=1){SC.head--;if(!SC.piece.length)SC.piece=scPiece(scNow()+(29-SCC)/SCS);SC.line.push(SC.piece.shift());SC.line.shift();}}
  SC.amp+=((SC.on&&!SC.still.matches?1:0)-SC.amp)*Math.min(1,dt*5);if(!SC.on&&SC.amp<.01)SC.amp=0;
  const P=SC.line.map((y,i)=>[35-(29-i+SC.head)*1.5,16-y*SC.amp*10.5]),f=x=>x.toFixed(2);let s='M'+P[0].map(f);
  for(let i=1;i<29;i++)s+='Q'+P[i].map(f)+' '+f((P[i][0]+P[i+1][0])/2)+','+f((P[i][1]+P[i+1][1])/2);
  els.forEach(e=>e.setAttribute('d',s));
  if(SC.on&&!SC.still.matches||!SC.on&&SC.amp)SC.raf=requestAnimationFrame(scDraw);}
-function scope(s){const k=(s.title||'')+'|'+(s.artist||'')+'|'+(s.dur||'');if(k!==SC.key){SC.key=k;SC.gen++;SC.parts={};SC.peak=0;SC.piece=[];}
+function scope(s){const k=(s.title||'')+'|'+(s.artist||'')+'|'+(s.dur||'');if(k!==SC.key){SC.key=k;SC.gen++;SC.parts={};SC.peak=0;SC.piece=[];SC.line.fill(0);SC.fill=true;}
+ else if(Math.abs((+s.pos||0)-scNow())>2)SC.fill=true;
  SC.pos=+s.pos||0;SC.at=performance.now();SC.on=!!s.radio&&!s.paused;if(!SC.raf)SC.raf=requestAnimationFrame(scDraw);}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!SC.raf)SC.raf=requestAnimationFrame(scDraw);});
 /* the bar under the menu */
