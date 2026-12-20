@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-import ast, ipaddress, json, os, random, re, shutil, socket, ssl, subprocess, threading, time
+import array, ast, ipaddress, json, os, random, re, shutil, socket, ssl, subprocess, threading, time
 import urllib.error, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -1008,21 +1008,22 @@ def levels(k):
             WAVE.pop(next(iter(WAVE)))
     return v
 
-SCOPE = {}  # (song, part): its sound, for the wave shown where a song has no cover
+SCOPE = {}  # (song, part): how loud it is, for the wave shown where a song has no cover
 SCOPEL = threading.Lock()
 
 
 def scope(n):
-    """Ten seconds of the song that plays, from 10 * n on: only its low notes, 1200 values a second (16 bits), which
-    is all a small wave can show. Nothing for a stream."""
+    """How loud the song that plays is, from 10 * n seconds on for ten seconds: 20 values a second, 0 to 255.
+    Nothing for a stream."""
     f = R['q']('path')
     if not isinstance(f, str) or not os.path.isfile(f) or not 0 <= n < 10000:
         return b''
     with SCOPEL:  # one at a time
         if (f, n) not in SCOPE:
             r = subprocess.run(['ffmpeg', '-v', 'error', '-nostdin', '-ss', str(n * 10), '-t', '10', '-i', 'file:' + f, '-vn', '-ac', '1',
-                                '-af', 'lowpass=f=200,lowpass=f=200', '-ar', '1200', '-f', 's16le', '-'], capture_output=True, timeout=20)
-            SCOPE[f, n] = r.stdout
+                                '-ar', '8000', '-f', 's16le', '-'], capture_output=True, timeout=20)
+            v = array.array('h', r.stdout[:len(r.stdout) // 2 * 2])
+            SCOPE[f, n] = bytes(min(255, round((sum(x * x for x in v[i:i + 400]) / 400) ** .5 / 32768 * 360)) for i in range(0, len(v), 400))
             while len(SCOPE) > 12:
                 SCOPE.pop(next(iter(SCOPE)))
         return SCOPE[f, n]
@@ -4894,32 +4895,29 @@ async function loadSources(){let d;try{d=await (await fetch('/api/sources')).jso
  $('srcl').innerHTML=d.sources.map(x=>{const st=SRCST[x.state]||[x.state,'bad'];return '<div class="srcr"><div><b>'+esc(x.name)+'</b><span class="'+st[1]+'">'+esc(st[0])+'</span>'+(x.libraries!=null?'<span>'+x.libraries+(x.libraries===1?' library':' libraries')+'</span>':'')+(x.count?'<span>'+esc(x.count)+'</span>':'')+(x.builtin?'<span class="srcb">Built in</span>':'')+(x.kind==='podcasts'?'<button type="button" class="srcp">'+(x.state==='ready'?'Find podcasts':'Open podcasts')+'</button>':'')+'</div><span>Can: '+x.can.map(a=>esc(SRCAB[a]||a)).join(', ')+'</span></div>';}).join('');
  $('srcn').textContent='';}
 $('srcl').addEventListener('click',e=>{if(!e.target.closest('.srcp'))return;go('library');setTimeout(()=>{$('podc').scrollIntoView({block:'start'});if(!$('pshows').querySelector('.hr')){setSM('pod');$('q').focus();}},150);});
-/* a song without a cover: its own sound as the logo's wave, flat when paused. Drawn only while it can be seen */
-const SC={key:'',gen:0,parts:{},busy:false,pos:0,at:0,on:false,amp:0,y:new Array(17).fill(0),raf:0,last:0,still:matchMedia('(prefers-reduced-motion:reduce)')};
+/* a song without a cover: the song itself glides by as the logo's wave, from right to left, each crest as tall as
+   that moment is loud; flat when paused. Drawn only while it can be seen */
+const SC={key:'',gen:0,parts:{},busy:false,pos:0,at:0,now:0,on:false,amp:0,peak:0,low:0,raf:0,last:0,still:matchMedia('(prefers-reduced-motion:reduce)')},SCT=.24;  /* seconds from crest to dip */
 const scEls=()=>[...document.querySelectorAll('.art:not(.has) .wvm path,.pba .wvm path')].filter(p=>p.closest('.wvm').offsetParent&&!(p.closest('.pba')&&$('pba').style.visibility==='visible'));
-async function scGet(n){if(SC.busy||SC.parts[n])return;SC.busy=true;const g=SC.gen;let v=null;
- try{const b=await (await fetch('/api/scope?n='+n)).arrayBuffer();v=new Int16Array(b,0,b.byteLength>>1);}catch(e){}
- SC.busy=false;if(g!==SC.gen)return;let m=1;if(v)for(let i=0;i<v.length;i+=2)m=Math.max(m,Math.abs(v[i]));
- SC.parts[n]={v:v&&v.length>60?v:null,m};for(const k in SC.parts)if(Math.abs(k-n)>2)delete SC.parts[k];}
-/* the wave's 17 heights now, -1 to 1: 18 thousandths of a second of the song, starting where it crosses the middle so it stands still */
-function scNow(pos){const n=Math.floor(pos/10),p=SC.parts[n];if(!p)scGet(n);else if(pos%10>6&&!SC.parts[n+1])scGet(n+1);
- const t=performance.now()/1000;if(!p||!p.v)return SC.y.map((_,i)=>.75*Math.sin(i/16*4*Math.PI+t*4.8));
- SC.peak=Math.max(p.m,SC.peak||0);const v=p.v,W=20,c0=Math.min(v.length-W-30,Math.max(16,Math.round(pos%10*1200)));
- /* as tall as the moment is loud, but a quiet part is still a wave */
- const at=c=>{const y=SC.y.map((_,i)=>{const x=c+(i-8)/16*W,a=Math.floor(x),f=x-a;return (v[a]||0)*(1-f)+(v[a+1]||0)*f;}),m=Math.max(1,...y.map(Math.abs)),g=m<SC.peak*.004?0:Math.pow(m/SC.peak,.22)/m;return y.map(b=>b*g);};
- /* of the places where it crosses the middle, the one most like what is drawn now: the wave flows on and does not jump */
- let best=null,bd=1e9;for(let i=0;i<26;i++)if(v[c0+i]<0&&v[c0+i+1]>=0){const y=at(c0+i),q=y.reduce((a,b,n)=>a+(b-SC.y[n])**2,0);if(q<bd){bd=q;best=y;}}
- return best||at(c0);}
-function scDraw(t){SC.raf=0;const els=scEls();if(!els.length||document.hidden)return;
- if(t-SC.last<30){SC.raf=requestAnimationFrame(scDraw);return;}SC.last=t;
- const to=SC.on?scNow(SC.pos+(performance.now()-SC.at)/1000):SC.y.map(()=>0);let d=0;
- SC.y=SC.y.map((y,i)=>{const n=y+(to[i]-y)*(SC.still.matches?1:SC.on?.5:.2);d=Math.max(d,Math.abs(n));return n;});
- if(!SC.on&&d<.01)SC.y=SC.y.map(()=>0);
- const P=SC.y.map((y,i)=>[(-2+i*2.25).toFixed(2),(16-y*11).toFixed(2)]);let s='M'+P[0];
- for(let i=1;i<16;i++)s+='Q'+P[i]+' '+((+P[i][0]+ +P[i+1][0])/2).toFixed(2)+','+((+P[i][1]+ +P[i+1][1])/2).toFixed(2);s+='L'+P[16];
+async function scGet(n){if(SC.busy||SC.parts[n]||n<0)return;SC.busy=true;const g=SC.gen;let v=null;
+ try{v=new Uint8Array(await (await fetch('/api/scope?n='+n)).arrayBuffer());}catch(e){}
+ SC.busy=false;if(g!==SC.gen)return;SC.parts[n]=v&&v.length?v:[];for(const k in SC.parts)if(Math.abs(k-n)>2)delete SC.parts[k];}
+/* the height of crest k, 0 to 1; a plain wave where the sound is not known */
+function scH(k){let m=-1;for(let i=-1;i<2;i++){const a=Math.round(k*SCT*20)+i,p=SC.parts[Math.floor(a/200)];if(p&&p.length)m=Math.max(m,p[a%200]||0);}
+ return m<0?.5:m<2?0:.12+.88*Math.max(0,Math.min(1,(m-SC.low)/(SC.peak-SC.low)))**1.3;}
+function scDraw(t){SC.raf=0;const els=scEls(),dt=Math.min(.1,(t-SC.last)/1000||0);SC.last=t;if(!els.length||document.hidden)return;
+ /* the page hears where the song is every second or so; the wave keeps a steady pace and drifts to it */
+ if(SC.on){const real=SC.pos+(performance.now()-SC.at)/1000,e=real-SC.now;if(Math.abs(e)>1.5)SC.now=real;else SC.now+=dt*(1+Math.max(-.15,Math.min(.15,e)));
+  const n=Math.floor(SC.now/10);scGet(n);if(SC.now%10<2&&SC.parts[n])scGet(n-1);if(SC.now%10>6&&SC.parts[n])scGet(n+1);
+  /* between the softest and the loudest of these seconds, so the beat shows in loud music too */
+  const a=[].concat(...Object.values(SC.parts).map(x=>[...x])).filter(x=>x>1).sort((x,y)=>x-y),hi=a.length?a[Math.floor(a.length*.97)]:40,lo=a.length?Math.min(a[Math.floor(a.length*.08)],hi*.75):0,f=SC.peak?Math.min(1,dt):1;
+  SC.peak+=(hi-SC.peak)*f;SC.low+=(lo-SC.low)*f;}
+ SC.amp+=((SC.on?1:0)-SC.amp)*Math.min(1,dt*5);if(!SC.on&&SC.amp<.01||SC.still.matches)SC.amp=SC.on?1:0;
+ const D=5.4,k0=Math.floor(SC.now/SCT)+2;let s='',px=0,py=0;
+ for(let k=k0;k>k0-9;k--){const x=32-(SC.now/SCT-k)*D,y=16-(k%2?-1:1)*scH(k)*SC.amp*9.5;s+=s?'C'+(px-D*.42).toFixed(2)+' '+py.toFixed(2)+' '+(x+D*.42).toFixed(2)+' '+y.toFixed(2)+' '+x.toFixed(2)+' '+y.toFixed(2):'M'+x.toFixed(2)+' '+y.toFixed(2);px=x;py=y;}
  els.forEach(e=>e.setAttribute('d',s));
- if(SC.on&&!SC.still.matches||!SC.on&&d>=.01)SC.raf=requestAnimationFrame(scDraw);}
-function scope(s){const k=(s.title||'')+'|'+(s.artist||'')+'|'+(s.dur||'');if(k!==SC.key){SC.key=k;SC.gen++;SC.parts={};SC.peak=0;}
+ if(SC.on&&!SC.still.matches||!SC.on&&SC.amp)SC.raf=requestAnimationFrame(scDraw);}
+function scope(s){const k=(s.title||'')+'|'+(s.artist||'')+'|'+(s.dur||'');if(k!==SC.key){SC.key=k;SC.gen++;SC.parts={};SC.peak=SC.low=0;}
  SC.pos=+s.pos||0;SC.at=performance.now();SC.on=!!s.radio&&!s.paused;if(!SC.raf)SC.raf=requestAnimationFrame(scDraw);}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!SC.raf)SC.raf=requestAnimationFrame(scDraw);});
 /* the bar under the menu */

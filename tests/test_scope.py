@@ -10,9 +10,9 @@ class Scope(unittest.TestCase):
         self.box = harness.Sandbox(config={'plex_plays': False})
         self.addCleanup(self.box.close)
         self.song = self.box.dir + '/a song.wav'
-        with wave.open(self.song, 'wb') as w:  # 12 seconds of 100 Hz
+        with wave.open(self.song, 'wb') as w:  # 12 seconds, soft from the fifth
             w.setparams((1, 2, 8000, 0, 'NONE', ''))
-            w.writeframes(b''.join(struct.pack('<h', int(20000 * math.sin(i * 2 * math.pi * 100 / 8000))) for i in range(96000)))
+            w.writeframes(b''.join(struct.pack('<h', int((10400 if i < 40000 else 1040) * math.sin(i * 2 * math.pi * 100 / 8000))) for i in range(96000)))
         s = socket.socket(socket.AF_UNIX)
         s.bind(self.box.dir + '/radio-mpv.sock')
         s.listen(20)
@@ -34,22 +34,20 @@ class Scope(unittest.TestCase):
                 return
 
     def part(self, n):
-        b = urllib.request.urlopen(f'{self.web.url}/api/scope?n={n}', timeout=30, context=ssl._create_unverified_context()).read()
-        return struct.unpack(f'<{len(b) // 2}h', b)
+        return urllib.request.urlopen(f'{self.web.url}/api/scope?n={n}', timeout=30, context=ssl._create_unverified_context()).read()
 
     def test_parts(self):
         v = self.part(0)
-        self.assertAlmostEqual(12000, len(v), delta=50)
-        self.assertGreater(max(v), 15000)
-        ups = sum(a < 0 <= b for a, b in zip(v, v[1:]))
-        self.assertAlmostEqual(1000, ups, delta=10)  # 100 a second
-        self.assertAlmostEqual(2400, len(self.part(1)), delta=50)
-        self.assertEqual((), self.part(99))
-        self.assertEqual((), self.part('x'))
+        self.assertAlmostEqual(200, len(v), delta=2)
+        self.assertAlmostEqual(80, v[10], delta=5)    # the loud half
+        self.assertAlmostEqual(8, v[150], delta=2)    # the soft half
+        self.assertAlmostEqual(40, len(self.part(1)), delta=2)
+        self.assertEqual(b'', self.part(99))
+        self.assertEqual(b'', self.part('x'))
 
     def test_streams_are_left_alone(self):
         self.song = 'homewave://podcasts/a/b'
-        self.assertEqual((), self.part(0))
+        self.assertEqual(b'', self.part(0))
 
 
 if __name__ == '__main__':
