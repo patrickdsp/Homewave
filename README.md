@@ -1,4 +1,4 @@
-# Homewave for Plex 2.0.1
+# Homewave for Plex 2.1.0
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Website](https://patrickdsp.github.io/Homewave/)** · **[Home Assistant](https://github.com/patrickdsp/homewave-ha)**
 
@@ -41,12 +41,13 @@ button. Anyone at home can change the station from a phone or computer.
 - Lyrics for the song playing.
 
 ### Pages
-- **Home:** search, the stations you used last, go on where you left off (stations with Resume on; the × takes one
-  off the list and keeps its place), and the songs played last. **Search**, **Stations** and **Settings** have
-  pages of their own.
+- **Home:** Guest DJ, similar music, Queue, Lyrics, Details and Night for what plays; search; the stations you used
+  last; go on where you left off (stations with Resume on; the × takes one off the list and keeps its place); and the
+  songs played last. **Search**, **Stations** and **Settings** have pages of their own.
 - The bar under the menu shows what plays, on every page. Tap it for **Now Playing**: the waveform, volume,
   speakers, repeat, Guest DJ, similar music, queue, lyrics and night mode. Year, genre, label and your rating are by
-  the title; **Details** has the styles, moods, critic rating and file.
+  the title; **Details** has the styles, moods, critic rating and file. A song without a cover shows its own sound
+  as a moving wave, flat when paused.
 
 ### Ratings, search and browse
 - 0 to 5 stars, half stars included, saved in Plex. The heart gives 5 stars in one tap.
@@ -119,24 +120,24 @@ button. Anyone at home can change the station from a phone or computer.
 <table>
   <tr>
     <td><img src="docs/images/player-light.png" alt="The web player in the light look" width="300"></td>
-    <td><img src="docs/images/player-full.png" alt="The full player with Track details, speakers and Settings" width="300"></td>
+    <td><img src="docs/images/home.png" alt="Home: your stations, where you left off and what played last" width="300"></td>
     <td><img src="docs/images/stations.png" alt="Radio stations" width="300"></td>
     <td><img src="docs/images/system.png" alt="Speaker management" width="300"></td>
     <td><img src="docs/images/edit-stations.png" alt="Editing a station" width="300"></td>
     <td><img src="docs/images/mix.png" alt="Search and the mix builder" width="300"></td>
-    <td><img src="docs/images/browse.png" alt="Browsing a library" width="300"></td>
+    <td><img src="docs/images/podcasts.png" alt="A podcast and its episodes" width="300"></td>
     <td><img src="docs/images/terminal.png" alt="Terminal screen"></td>
     <td><img src="docs/images/phone.png" alt="Phone display"></td>
     <td><img src="docs/images/lock.png" alt="Lock screen controls"></td>
   </tr>
   <tr>
     <td align="center">Light look</td>
-    <td align="center">Full player</td>
+    <td align="center">Home</td>
     <td align="center">Radio stations</td>
     <td align="center">Speaker management</td>
     <td align="center">Editing a station</td>
     <td align="center">Search and mix</td>
-    <td align="center">Browsing a library</td>
+    <td align="center">Podcasts</td>
     <td align="center">Terminal screen</td>
     <td align="center">Phone display</td>
     <td align="center">Lock screen</td>
@@ -144,8 +145,9 @@ button. Anyone at home can change the station from a phone or computer.
 </table>
 
 ## Good to know
-- Homewave never contacts outside services on its own. Signing in to Plex at setup is the one time it talks
-  to plex.tv; after that it only talks to your Plex server and your speakers.
+- Homewave talks to your Plex server and your speakers. Signing in to Plex at setup is the one time it talks to
+  plex.tv. Outside services are used only for podcasts: searching for one asks Apple's podcast directory, and the
+  feeds, pictures and episodes of those you follow come from their own servers.
 - Homewave plays to one speaker, or one group of AirPlay 2 speakers in sync, at a time.
 - AirPlay 2 comes with the packages for Ubuntu 26.04 and Debian 13. It is tested with a Mac's AirPlay Receiver;
   other AirPlay 2 speakers are expected to work.
@@ -168,6 +170,23 @@ Without Plex Pass, **With similar artists** in the mix builder uses Plex's list 
 Lyrics from Plex's online service need Plex Pass; lyric files (`.lrc`) next to your songs show without it.
 
 ## Changelog
+- **2.1.0** (2026-12-20):
+  - **Pages:** Home, Search, Stations, Settings and Now Playing are separate pages, with a bar at the top that shows
+    what plays. Home has the player's controls, the stations you used last, where you left off and the songs
+    played last.
+  - **Podcasts:** find, follow and play them, with every episode's place kept. Stations and queues can mix podcasts
+    with your music.
+  - **One search box** for artists, albums, songs and podcasts at once.
+  - **Stations:** duplicate one, add and remove groups and fold each one, and use the same name in two groups.
+    Stations that play in order keep their year rules, and saved lists play in their own order.
+  - **Now Playing:** year, genre, label and rating by the title, repeat with the player's buttons, and a song that
+    can't be played is named with the reason. A song without a cover shows its sound as a moving wave.
+  - **Settings backup**, with restore and undo. Passwords and the Plex sign-in are never in it.
+  - **The terminal** shows the same pages as the web player. Its **Count as played** switch changed the resume spots
+    setting instead; that is fixed.
+  - **Steadier:** a sound output that hangs is opened again by itself.
+  - **Safer:** other websites cannot control the player, a saved AirPlay password is never shown, and
+    `homewave-setup ports` opens the firewall for the networks you pick, changing no other rules.
 - **2.0.1** (2026-12-17): A sample rate menu for line outs: Auto plays each song at its own rate, or pick one
   rate from those the output supports. Similar songs is back in place of Similar artists, with up to 300 songs.
   The station playing shows in blue again, Playback is tidier, the night bass cut saves by itself, and the
@@ -403,6 +422,11 @@ rules. Unrated tracks match no rating rule.
 | `~/Homewave/station-opts.json` | each station's libraries, order and resume |
 | `~/Homewave/spots.json` | saved spots in albums, for In order stations with Resume on |
 | `~/Homewave/recent.json` | the last 60 songs played, for the Home page |
+| `~/Homewave/sources.json` | the podcasts you follow |
+| `~/Homewave/places.json` | how far each podcast episode was played |
+| `~/Homewave/lists/` | saved lists with podcasts in them |
+| `~/Homewave/backups/` | settings backups made in the terminal, and the copy **Undo** uses |
+| `~/Homewave/secrets/` | sign-ins of other sources, if any: keep this folder private |
 | `~/Homewave/speakers.json` | the speakers, in the order of the speaker buttons |
 | `~/Homewave/token` | Plex sign-in token: keep this file private |
 | `~/Homewave/airplay2.conf` | AirPlay 2 settings, including saved speaker passwords: keep it private |
@@ -411,6 +435,7 @@ rules. Unrated tracks match no rating rule.
 | `~/Homewave/colours-user.css` | your own colours, made when you pick **User** colours in **Settings > Maintenance** |
 | `~/Homewave/tls/` | the web player's certificate, for `https` |
 | `~/Homewave/cache/library.json` | every song in your music libraries, for song search, rebuilt every six hours |
+| `~/Homewave/cache/podcasts/` | the feeds of the podcasts you follow |
 | `~/Homewave/cache/line-rates.json` | the rates each line out supports |
 | `~/Homewave/README.md` | this guide, copied here by setup and updates |
 | `~/Homewave/...` | generated track lists, years and playback positions |

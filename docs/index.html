@@ -186,7 +186,7 @@ footer{margin:120px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
       <a href="https://github.com/patrickdsp/Homewave"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.4 16.6 4.8 12l4.6-4.6L8 6l-6 6 6 6 1.4-1.4zm5.2 0 4.6-4.6-4.6-4.6L16 6l6 6-6 6-1.4-1.4z"/></svg>Source code</a>
       <a href="https://github.com/patrickdsp/Homewave/wiki"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zM6 4h5v8l-2.5-1.5L6 12V4z"/></svg>Guide</a>
     </div>
-    <p class="note">Free and open source, for Ubuntu 26.04, Debian 13 and other Debian-based systems. It never contacts outside services on its own.</p>
+    <p class="note">Free and open source, for Ubuntu 26.04, Debian 13 and other Debian-based systems. It talks only to your Plex server and speakers, and to podcast services if you use podcasts.</p>
   </div>
   <figure class="shot"><img src="images/player.png" alt="The Homewave web player in the dark look"><img class="lt" src="images/player-light.png" alt="The Homewave web player in the light look"></figure>
 </header>
@@ -217,13 +217,13 @@ footer{margin:120px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
     <button type="button" class="tile" data-n="1"><b>Your stations</b><span>Genres, styles, moods, decades and playlists</span></button>
     <button type="button" class="tile" data-n="2"><b>Station editor</b><span>Rules for years, ratings and libraries</span></button>
     <button type="button" class="tile" data-n="3"><b>Discover</b><span>Guest DJ, mixes and Sonic Adventure</span></button>
-    <button type="button" class="tile" data-n="4"><b>Search and browse</b><span>Every library, down to the songs</span></button>
+    <button type="button" class="tile" data-n="4"><b>Search and podcasts</b><span>Your music and podcasts in one search</span></button>
     <button type="button" class="tile" data-n="5"><b>Any speaker</b><span>Bluetooth, AirPlay 2, AES67 and line out</span></button>
     <button type="button" class="tile" data-n="6"><b>On a phone</b><span>The web player and the lock screen</span></button>
     <button type="button" class="tile" data-n="7"><b>Terminal and Home Assistant</b><span>Over SSH, and in your smart home</span></button>
   </div>
   <div class="show">
-    <figure><div class="pics"><img id="showi" src="images/player-full.png" alt="The full player"><img id="showj" class="hid" src="" alt=""></div><figcaption id="showc">The full player</figcaption></figure>
+    <figure><div class="pics"><img id="showi" src="images/home.png" alt="The Home page"><img id="showj" class="hid" src="" alt=""></div><figcaption id="showc">The Home page</figcaption></figure>
     <div class="txt" id="showt"><h3 id="showh">Plays by itself</h3><p class="sub" id="shows">Starts with the speaker, follows a schedule</p><ul id="showl"><li>Turn a speaker on and the music starts</li><li>Turn it off and it pauses; the same song carries on next time</li><li>A schedule changes stations, or switches off, at set times</li><li>Night mode lowers the bass at the times you set</li></ul></div>
   </div>
 </section>
@@ -273,6 +273,7 @@ footer{margin:120px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
 <section>
   <h2>Changelog</h2>
   <ul class="log">
+    <li><b>2.1.0</b>20 December 2026. Separate pages for Home, Search, Stations, Settings and Now Playing. Podcasts: find, follow and play them, and mix them into stations. One search box for everything. Duplicate stations, and add or remove station groups. Settings backup with restore and undo. The terminal shows the same pages. A sound output that hangs is opened again by itself, and other websites cannot control the player.</li>
     <li><b>2.0.1</b>17 December 2026. A sample rate menu for line outs: each song at its own rate, or one rate the output supports. Similar songs is back in place of Similar artists, with up to 300 songs. The station playing shows in blue again, Playback is tidier, the night bass cut saves by itself, and the volume shows straight away on Bluetooth speakers.</li>
     <li><b>2.0.0</b>17 December 2026. A redesigned web player: light, dark and automatic looks, colours you can edit, joined buttons and tooltips everywhere. Crossfade between albums with two players. Guest DJ, the mix builder and Sonic Adventure. Save anything that plays as a station, and sort stations into three groups you can rename and fold away. Browse each library down to the songs. System details is now Schedule, Playback, Speakers, Connections and Maintenance.</li>
     <li><b>1.4.0</b>15 December 2026. AES67 output for AES67 and RAVENNA gear, following the network's rate and clock. The server's own line out as a speaker. Check ports.</li>
@@ -311,14 +312,14 @@ footer{margin:120px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
 
   /* what it does: the panel shows the tile pointed at */
   var SHOW=[
-      {i:"images/player-full.png",c:"The full player",l:["Turn a speaker on and the music starts","Turn it off and it pauses; the same song carries on next time","A schedule changes stations, or switches off, at set times","Night mode lowers the bass at the times you set"]},
-      {i:"images/stations.png",c:"Your stations",l:["Built from your own genres, styles, moods, decades and ratings","Your Plex playlists play as stations too","Sort them into three groups you can rename and fold away","Save anything that plays, a mix or an album, as a station"]},
+      {i:"images/home.png",c:"The Home page",l:["Turn a speaker on and the music starts","Turn it off and it pauses; the same song carries on next time","A schedule changes stations, or switches off, at set times","Night mode lowers the bass at the times you set"]},
+      {i:"images/stations.png",c:"Your stations",l:["Built from your own genres, styles, moods, decades and ratings","Your Plex playlists play as stations too","Sort them into groups of your own, one for each person if you like","Save anything that plays, a mix or an album, as a station"]},
       {i:"images/edit-stations.png",c:"Editing a station",l:["Pick genres, styles and moods to include or leave out","Year and star rating rules","Choose which libraries it plays from","Shuffled, or in order with resume"]},
       {i:"images/mix.png",c:"Search and the mix builder",l:["Six Guest DJs slip songs between the station&#x27;s songs","Build a mix from artists and albums","Sonic Adventure: a path of songs from one to another","Similar albums and Similar songs from what is playing"]},
-      {i:"images/browse.png",c:"Browsing a library",l:["Search artists, albums and songs","Browse each library by genre, style and mood","Star ratings saved back to Plex","Audiobooks and DJ sets play in order and resume"]},
-      {i:"images/system.png",c:"Speakers in System details",l:["Bluetooth, with a lighter codec on a weak signal","AirPlay 2, with pairing and groups that play in sync","AES67 and RAVENNA gear at 44.1 to 192 kHz","The server&#x27;s line out, at each song&#x27;s rate or one you pick"]},
+      {i:"images/podcasts.png",c:"A podcast and its episodes",l:["One search for artists, albums, songs and podcasts","Follow podcasts without an account; every episode keeps its place","Stations can mix podcast episodes with your music","Browse each library by genre, style and mood"]},
+      {i:"images/system.png",c:"Speakers in Settings",l:["Bluetooth, with a lighter codec on a weak signal","AirPlay 2, with pairing and groups that play in sync","AES67 and RAVENNA gear at 44.1 to 192 kHz","The server&#x27;s line out, at each song&#x27;s rate or one you pick"]},
       {i:"images/phone.png",j:"images/lock.png",c:"On a phone and the lock screen",l:["Every phone and computer at home can change the station","Light, dark or automatic look","Controls on the iPhone lock screen","Crossfade and gapless albums on every speaker"]},
-      {i:"images/terminal.png",c:"The terminal screen",l:["The same screen as a terminal over SSH, with the mouse","Home Assistant finds Homewave by itself","Buttons, speaker and night mode in Home Assistant","Apple Home through HomeKit Bridge"]}
+      {i:"images/terminal.png",c:"The terminal screen",l:["The same pages in a terminal over SSH, with the mouse","Home Assistant finds Homewave by itself","Buttons, speaker and night mode in Home Assistant","Apple Home through HomeKit Bridge"]}
   ];
   var tiles=[].slice.call(document.querySelectorAll('.tile')),si=document.getElementById('showi'),sj=document.getElementById('showj'),st=document.getElementById('showt'),sh=document.getElementById('showh'),ss=document.getElementById('shows'),sc=document.getElementById('showc'),sl=document.getElementById('showl'),cur=0,swapT=null;
   function showTile(n){
