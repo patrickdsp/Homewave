@@ -41,7 +41,7 @@ button. Anyone at home can change the station from a phone or computer.
 
 ### Pages
 - **Home:** search, the stations you used last, go on where you left off (stations with Resume on; the × takes one
-  off the list and keeps its place), and the songs played last. **Library**, **Stations** and **Settings** have
+  off the list and keeps its place), and the songs played last. **Libraries**, **Stations** and **Settings** have
   pages of their own.
 - The bar under the menu shows what plays, on every page. Tap it for **Now Playing**: the waveform, volume,
   speakers, repeat, Guest DJ, similar music, queue, lyrics and night mode. Year, genre, label and your rating are by
@@ -63,7 +63,7 @@ button. Anyone at home can change the station from a phone or computer.
 
 ### Podcasts
 
-- On the **Library** page, find a podcast by name or paste the address of its feed, and follow it. No account is
+- On the **Libraries** page, find a podcast by name or paste the address of its feed, and follow it. No account is
   needed. Names are looked up in Apple's podcast directory, which gets the words you search for.
 - Every episode keeps its place. Episodes you started show on Home under Continue listening, and one heard to the
   end counts as played. The next in the list follows by itself: newest first, or from the start for a serial.
