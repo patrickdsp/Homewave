@@ -212,7 +212,7 @@ Without Plex Pass, **With similar artists** in the mix builder uses Plex's list 
 Lyrics from Plex's online service need Plex Pass; lyric files (`.lrc`) next to your songs show without it.
 
 ## Changelog
-- **2.3.0**:
+- **2.3.0** (2026-12-20):
   - **Folder stations:** play folders of music on the server, from any drive or mount, also when it is not in Plex. Add
     music folders in **Settings > Audio Sources**.
   - **Station editor:** a tidier layout, with everything a station plays in one list. Tap a genre, style or mood in it to
