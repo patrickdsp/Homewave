@@ -15,5 +15,6 @@ mp.add_hook('on_load', 5, function()
         return
     end
     mp.set_property_native('file-local-options/http-header-fields', d.headers)
+    if d.start and d.start > 0 then mp.set_property('file-local-options/start', tostring(d.start)) end
     mp.set_property('stream-open-filename', d.link)
 end)

@@ -57,6 +57,15 @@ button. Anyone at home can change the station from a phone or computer.
 - Saved spots are forgotten when an album ends, or after 60 days (set in **Settings > Playback**).
 - Ideal for audiobooks and DJ sets: one station per library, in order, with Resume on.
 
+### Podcasts
+
+- On the **Library** page, find a podcast by name or paste the address of its feed, and follow it. No account is
+  needed. Names are looked up in Apple's podcast directory, which gets the words you search for.
+- Every episode keeps its place. Episodes you started show on Home under Continue listening, and one heard to the
+  end counts as played. The next in the list follows by itself: newest first, or from the start for a serial.
+- While a podcast plays, two more buttons jump 10 seconds back or ahead.
+- Feeds are read every hour. Episodes play straight from the podcast's own server and are not downloaded.
+
 ### Speakers
 - One tap to switch between speakers, or to the browser you are using. Blue shows where it plays.
 - Bluetooth speakers stay connected, so switching back is instant.

@@ -160,6 +160,9 @@ if bookmode or artistmode or albummode or labelmode or genremode or stylemode or
     cached = None
 if listmode:
     cached = _lst
+if bookmode and '~' in bk:  # a show of another source, such as a podcast: it knows its own episodes
+    import sources
+    cached = sources.book(bk)
 MOODF = radiocfg.MOOD_FIELDS
 
 
@@ -391,6 +394,14 @@ try:
         resume = r
 except (OSError, ValueError):
     pass
+if bookmode and '~' in bk:
+    try:  # the episode picked
+        start = json.load(open(CFG + '/show-start'))
+        os.remove(CFG + '/show-start')
+        if start.get('path') not in files and start.get('book') == bk:  # heard before: it is played all the same
+            files.insert(0, start['path'])
+    except (OSError, ValueError):
+        pass
 if start and start.get('path') in files:
     resume = {'path': start['path'], 'pos': float(start.get('pos') or 0)}
 SPOTS = radiocfg.spots_load()
@@ -726,7 +737,7 @@ threading.Thread(target=listen, daemon=True).start()  # Bluetooth speaker button
 DECKS = not (bookmode or albummode) and len(files) > 1
 if not DECKS:
     threading.Thread(target=normalize, daemon=True).start()  # the decks set the level themselves
-if resume:
+if resume and not resume['path'].startswith('homewave://'):  # those start at their place by themselves
     threading.Thread(target=resume_seek, daemon=True).start()
 
 

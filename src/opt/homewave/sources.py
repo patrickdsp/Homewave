@@ -17,6 +17,11 @@ A kind of source is one file, source_KIND.py, next to this one, with:
     check(settings, secrets)      raises SignIn when a new sign-in is needed, any other error when out of reach
     track(settings, secrets, group, item)    {title, artist, album, duration, art, year}, whatever it knows
     stream(settings, secrets, group, item)   (link, {header: value})
+and, where it makes sense:
+    items(settings, secrets, group)          [(item, 'Artist - Title')] of a show or album, in playing order
+    art(settings, secrets, group, item)      (type, picture), or None
+    count(settings)                          what it holds, in words, for Settings
+    PLACES = True                            every item keeps its place (podcasts): see places() below
 
 Settings are in ~/Homewave/sources.json. Secrets are apart, in ~/Homewave/secrets/ID.json, for this user only;
 nothing here prints them or hands them to the web page."""
@@ -182,6 +187,75 @@ def stream(path):
     return link, {k: v for k, v in (headers or {}).items() if not re.search(r'[\r\n]', f'{k}{v}')}
 
 
+def art(path):
+    m, st, sec, g, i = _of(path)
+    return m.art(st, sec, g, i) if hasattr(m, 'art') else None
+
+
+def book(key):
+    """A show to play as a whole, like an audiobook: its list as the player keeps them. KEY is SOURCE~GROUP.
+    Items heard to the end are left out, unless that is all there is."""
+    sid, group = key.split('~', 1)
+    m, st, sec, g, _ = _of(address(sid, group, '-'))
+    rows = [(address(sid, g, i), t) for i, t in m.items(st, sec, g)]
+    seen = places()
+    rows = [x for x in rows if not (seen.get(x[0]) or {}).get('done')] or rows
+    return {'files': [p for p, _ in rows], 'titles': dict(rows), 'rk': {}}
+
+
+# ---------------------------------------------------------------- places: how far each item was played
+
+PLACE = radiocfg.CFG + '/places.json'
+
+
+def places():
+    """{address: {pos, dur, ts, done}} for the sources whose items keep their place."""
+    try:
+        d = json.load(open(PLACE))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _places(fn):
+    with open(PLACE + '.lock', 'w') as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)
+        d = places()
+        fn(d)
+        if len(d) > 5000:
+            d = dict(sorted(d.items(), key=lambda x: x[1].get('ts', 0))[-5000:])
+        _write(PLACE, d)
+
+
+def keeps_place(path):
+    try:
+        return bool(getattr(_of(path)[0], 'PLACES', False))
+    except LookupError:
+        return False
+
+
+def place(path, pos, dur):
+    """Note how far an item was played. Near its end it counts as heard."""
+    left = (dur or 0) - pos
+    _places(lambda d: d.__setitem__(path, {'pos': round(pos, 1), 'dur': round(dur or 0), 'ts': time.time(),
+                                           'done': bool(dur) and left < min(60, dur * .05)}))
+
+
+def mark(path, done):
+    """Mark an item as heard, or as not played."""
+    _places(lambda d: d.__setitem__(path, dict(d.get(path) or {'dur': 0}, pos=0, ts=time.time(), done=True)) if done else d.pop(path, None))
+
+
+def forget_places(prefix):
+    _places(lambda d: [d.pop(k) for k in list(d) if k.startswith(prefix)])
+
+
+def start_at(path):
+    """Where an item starts: at its place, a moment back to pick up the thread."""
+    s = places().get(path) or {}
+    return max(0, s['pos'] - 3) if not s.get('done') and s.get('pos', 0) > 15 else 0
+
+
 # ---------------------------------------------------------------- for the web page
 
 _seen = {}  # source -> (when, state)
@@ -220,10 +294,11 @@ def listing():
         m = ks.get(s.get('kind'))
         out.append({'id': sid, 'kind': s.get('kind'), 'name': s.get('name'), 'builtin': False,
                     'can': [a for a in ABILITIES if m and a in m.CAN],
+                    'count': m.count(s.get('settings') or {}) if m and hasattr(m, 'count') else '',
                     'state': _state(sid, lambda: m.check(s.get('settings') or {}, secrets(sid))) if m else 'unsupported'})
     return {'sources': out, 'kinds': [{'kind': k, 'title': m.TITLE, 'can': [a for a in ABILITIES if a in m.CAN],
                                        'fields': [{'key': a, 'label': b, 'secret': bool(c)} for a, b, c in m.FIELDS]}
-                                      for k, m in ks.items()]}
+                                      for k, m in ks.items() if m.FIELDS]}
 
 
 if __name__ == '__main__':
@@ -234,4 +309,4 @@ if __name__ == '__main__':
     except Exception as e:  # the kind of error only: its text could hold the link
         print(f"could not open {sys.argv[2]}: {e if isinstance(e, LookupError) else type(e).__name__}", file=sys.stderr, flush=True)
         sys.exit(1)
-    print(json.dumps({'link': link, 'headers': [f'{k}: {v}' for k, v in headers.items()]}))
+    print(json.dumps({'link': link, 'start': start_at(sys.argv[2]), 'headers': [f'{k}: {v}' for k, v in headers.items()]}))

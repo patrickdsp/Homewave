@@ -544,7 +544,7 @@ def shuffled_now():
         return True
     if R['current']() == '_album' and os.path.exists(CFG + '/album-shuffle'):
         return True
-    return R['current']() not in ('_album', '_playlist', *LST) and not plays_in_order(R['current']())
+    return R['current']() not in ('_album', '_playlist', SHOWS, *LST) and not plays_in_order(R['current']())
 
 
 def plays_in_order(name):
@@ -1508,6 +1508,11 @@ def state():
             path = R['q']('path')
             if path:
                 d['src'] = sources.name_of(path)
+                o = sources.parts(path)
+                if o:
+                    d['art'] = '/api/srcart?p=' + urllib.parse.quote(path, safe='')
+                    if cur == SHOWS:
+                        d['show'], d['book'], d['plabel'] = o[1], True, sources.track(path).get('artist')
                 d['rk'] = R['rk_map']().get(path)
                 if d['rk']:
                     try:
@@ -1664,6 +1669,8 @@ def album_shuffle(on):
 
 
 def do_shuffle():
+    if R['current']() == SHOWS:
+        return 'Podcasts play in order'
     if R['current']() in LST and not LSRC[LST[R['current']()]].get('shuffle', True):
         return 'No shuffle in this library'
     if shuffled_now():
@@ -1671,7 +1678,7 @@ def do_shuffle():
         cur = R['q']('path')
         fs = [l for l in open('/tmp/radio.m3u').read().split('\n') if l]
         # a shuffled station goes in order of its files; a list that has an order of its own keeps it
-        if (R['current']() not in ('_album', '_playlist', *LST) and not plays_in_order(R['current']())) or (R['current']() == '_playlist' and os.path.exists(CFG + '/list-shuffle')):
+        if (R['current']() not in ('_album', '_playlist', SHOWS, *LST) and not plays_in_order(R['current']())) or (R['current']() == '_playlist' and os.path.exists(CFG + '/list-shuffle')):
             fs.sort(key=lambda p: [int(x) if x.isdigit() else x for x in re.split(r'(\d+)', p.lower())])
         k = fs.index(cur) if cur in fs else -1
         rest = fs[k + 1:] + fs[:k] if k >= 0 else fs
@@ -2502,7 +2509,7 @@ def do_night():
     return msg
 
 def do_reshuffle():
-    if R['current']() in LST:
+    if R['current']() in LST or R['current']() == SHOWS:
         return 'Nothing to reshuffle here'
     batch([['playlist-shuffle'], ['set_property', 'playlist-pos', 0]])
     ORD2.clear()
@@ -4300,6 +4307,39 @@ body[data-view=now] .pbar{display:none}
 @media (max-width:600px){.hgo{grid-template-columns:minmax(0,1fr)}.hre{grid-template-columns:repeat(3,minmax(0,1fr))}}
 /* while searching, the results take the place of the Home page */
 #srcc:has(#q:not(:placeholder-shown))~.homec{display:none}
+/* Podcasts */
+.pfind{display:flex;gap:8px;margin-bottom:12px}
+.pfind input{flex:1;min-width:0;height:40px;border-radius:var(--r);padding:0 13px!important}
+.homec .hs:disabled{color:var(--lab)!important;cursor:default}
+#podc .hid{display:none}
+#pshows .ha{position:relative}
+.pnew{position:absolute;right:5px;top:5px;padding:1px 7px;border-radius:8px;background:var(--acc);color:#fff;font-style:normal;font-size:11px;font-weight:600}
+.pnone{grid-column:1/-1}
+#pres:not(:empty){margin-bottom:18px}
+.pr{display:flex;align-items:center;gap:11px;padding:8px;border-radius:var(--r);background:var(--ctl);margin-bottom:6px}
+.pr .ha{width:48px;height:48px}
+.pr .hs{flex:none}
+.psh{display:flex;align-items:center;gap:14px}
+.psh .ha{width:96px;height:96px}
+.psh .ht>b{white-space:normal;font-size:var(--f-l)}
+.psb{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.pab{margin:0 2px 12px;color:var(--lab);font-size:var(--f-s)}
+.ep{display:flex;align-items:flex-start;gap:11px;padding:11px;border-radius:var(--r);background:var(--ctl);margin-bottom:6px}
+.epp{width:38px;height:38px;flex:none;display:grid;place-items:center;border-radius:50%;background:var(--btn);color:var(--hi)}
+.epp svg{width:20px;height:20px;fill:currentColor}
+.ept{flex:1;min-width:0}
+.ept>b{display:block;overflow-wrap:anywhere}
+.ept>span{font-size:var(--f-s);color:var(--lab)}
+.ept p{margin:3px 0 0;font-size:var(--f-s);color:var(--mut);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.epg{display:block;height:3px;margin-top:8px;border-radius:2px;background:var(--ctlh);overflow:hidden}
+.epg i{display:block;height:100%;background:var(--acc)}
+.epm{flex:none;height:30px;padding:0 10px!important;border-radius:8px;color:var(--lab);font-size:var(--f-s)!important}
+.ep.done .ept{opacity:.6}
+.ep.cur .ept>b,.ep.cur .epp{color:var(--acc)}
+@media (hover:hover){.epp:hover,.epm:hover{background:var(--ctlh)}}
+/* talk: jump 10 seconds back or ahead */
+body.talk :is(#rew,#ff){display:grid}
+@media (max-width:600px){body.talk .nowc .tr{gap:2px}}
 /* search of everything: a heading over each kind */
 .srall :is(#artists,#albums,#songs):not(:empty)::before{display:block;grid-column:1/-1;margin:12px 2px 2px;font-size:var(--f-xs);font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--mut)}
 .srall #artists:not(:empty)::before{content:"Artists"}
@@ -4461,6 +4501,9 @@ body .ntabs>button{flex:1;height:40px!important}
 <input id="sq" type="search"><div class="bk" id="songs"></div>
 <div id="mixb" class="pick hid"><div class="mixh">Mix</div><div class="chs" id="mixl"></div><div class="mixa"><div class="stseg" id="mixs"><button type="button" data-v="0">Only these</button><button type="button" data-v="1" class="on">With similar artists</button></div><span class="sp"></span><span class="btng"><button type="button" id="mixc">Clear</button><button type="button" id="mixp" class="pri">Play mix</button></span></div></div>
 <div id="sab" class="pick hid"><div class="mixh">Sonic Adventure</div><div class="chs" id="sal"></div><div class="mixa"><span class="sp"></span><span class="btng"><button type="button" id="sac">Clear</button><button type="button" id="sago" class="pri">Play adventure</button></span></div></div></div>
+<div class="card grp1 homec" data-page="library" id="podc"><section><h2>Podcasts</h2>
+<form class="pfind" id="pfind"><input id="pq" class="lsq" type="text" placeholder="Find a podcast, or paste a feed address" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Find a podcast"><button type="submit" class="hs">Find</button></form>
+<div id="pres"></div><div class="hre" id="pshows"></div><div id="pshow" class="hid"></div></section></div>
 <div class="card grp1 homec" data-page="home">
 <section id="h-st" class="hid"><h2>Your stations</h2><div class="hst" id="hst"></div></section>
 <section id="h-go" class="hid"><h2>Continue listening</h2><div class="hgo" id="hgo"></div></section>
@@ -4515,38 +4558,66 @@ function setView(){let v=location.hash.slice(1);if(!VIEWS.includes(v))v='home';i
  document.querySelectorAll('[data-page]').forEach(e=>e.classList.toggle('off-v',!e.dataset.page.split(' ').includes(v)));
  document.querySelectorAll('.nav a[data-go]').forEach(a=>{const on=a.dataset.go===v;a.classList.toggle('on',on);if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
  const st=v==='settings';$('chips').classList.toggle('hid',!st);$('setl').classList.toggle('hid',!st);if(st){loadSums();loadSources();}
- if(v==='home')loadHome();
+ if(v==='home')loadHome();if(v==='library')loadPods();
  if(v==='now'){window.dispatchEvent(new Event('resize'));if(NTAB==='queue')qOpen();}}
 const go=v=>{location.hash=v;};
 /* the Home page */
 let HM=null,hmK='';
 async function loadHome(){try{HM=await (await fetch('/api/home')).json();}catch(e){return;}drawHome(true);}
-const artImg=k=>k?'<img src="/api/art?k='+encodeURIComponent(k)+'" alt="" loading="lazy" onerror="this.remove()">':'';
+const artOf=s=>s.art||(s.rk?'/api/art?k='+s.rk:null);
+const artImg=(k,url)=>k||url?'<img src="'+esc(url||'/api/art?k='+encodeURIComponent(k))+'" referrerpolicy="no-referrer" alt="" loading="lazy" onerror="this.remove()">':'';
 function drawHome(){const s=window.S;if(!HM||!s||!s.stations)return;
  const by=k=>s.stations.find(x=>x.k===k),cur=s.stations.find(x=>x.cur);
  const goes=HM.go.filter(x=>x.station?by(x.station)&&by(x.station)!==cur:!x.now);
  const st=[...new Set([cur,...HM.stations.map(by),...s.stations].filter(Boolean))].slice(0,8);
  const k=JSON.stringify([goes,st,HM.recent]);if(k===hmK)return;hmK=k;
  $('h-go').classList.toggle('hid',!goes.length);$('h-st').classList.toggle('hid',!st.length);$('h-re').classList.toggle('hid',!HM.recent.length);
- $('hgo').innerHTML=goes.map((x,i)=>'<div class="hcw"><button type="button" class="hc" data-i="'+i+'"><span class="ha">'+artImg(x.rk)+'</span><span class="ht"><b>'+esc(x.title)+'</b><span>'+esc(x.sub||'')+'</span><span>At '+hms(x.pos)+'</span></span></button><button type="button" class="hcx" data-i="'+i+'" aria-label="Take '+esc(x.title)+' out of this list">&times;</button></div>').join('');
+ $('hgo').innerHTML=goes.map((x,i)=>'<div class="hcw"><button type="button" class="hc" data-i="'+i+'"><span class="ha">'+artImg(x.rk,x.art)+'</span><span class="ht"><b>'+esc(x.title)+'</b><span>'+esc(x.sub||'')+'</span><span>'+(x.left?mins(x.left)+' left':'At '+hms(x.pos))+'</span></span></button><button type="button" class="hcx" data-i="'+i+'" aria-label="Take '+esc(x.title)+' out of this list">&times;</button></div>').join('');
  $('hgo').querySelectorAll('.hcx').forEach(b=>b.onclick=()=>act('homehide?k='+encodeURIComponent(goes[+b.dataset.i].id)).then(loadHome));
  $('hgo').querySelectorAll('.hc').forEach(b=>b.onclick=()=>{const x=goes[+b.dataset.i];act(x.station?'station/'+by(x.station).n:x.act);});
  $('hst').innerHTML=st.map(x=>'<button type="button" class="hs'+(x.cur?' cur':'')+'" data-n="'+x.n+'">'+esc(x.name)+'</button>').join('')+'<button type="button" class="hs all">All stations</button>';
  [...$('hst').children].forEach(b=>b.onclick=()=>b.dataset.n?act('station/'+b.dataset.n):go('stations'));
  $('hre').innerHTML=HM.recent.map((x,i)=>{const j=x.t.indexOf(' - '),a=j>0?x.t.slice(0,j):'',t=j>0?x.t.slice(j+3):x.t;return '<button type="button" class="hr" data-i="'+i+'" title="Play '+esc(x.t)+' next"><span class="ha">'+artImg(x.rk)+'</span><b>'+esc(t)+'</b><span>'+esc(a)+'</span></button>';}).join('');
  [...$('hre').children].forEach(b=>b.onclick=()=>act('song?f='+encodeURIComponent(HM.recent[+b.dataset.i].f)));}
+/* Podcasts, on the Library page */
+const mins=t=>{const m=Math.max(1,Math.round(t/60));return m<60?m+' min':Math.floor(m/60)+' h'+(m%60?' '+m%60+' min':'');};
+const podGet=async u=>{try{return await (await fetch(u)).json();}catch(e){return {error:'No answer from Homewave'};}};
+let PSH=null,PSN=40;
+async function loadPods(){const d=await podGet('/api/podcasts');if(d.error)return;
+ $('pshows').innerHTML=d.map(x=>'<button type="button" class="hr" data-id="'+esc(x.id)+'" title="'+esc(x.title)+'"><span class="ha">'+artImg(null,'/api/srcart?show='+x.id)+(x.new?'<i class="pnew">'+x.new+' new</i>':'')+'</span><b>'+esc(x.title)+'</b><span>'+esc(x.author||x.n+' episodes')+'</span></button>').join('')||($('pres').childNodes.length?'':'<div class="ngn pnone">Podcasts you follow show here. Names are looked up in Apple\u2019s podcast directory, which gets the words you search for.</div>');}
+$('pshows').onclick=e=>{const b=e.target.closest('.hr');if(b)openShow(b.dataset.id);};
+$('pfind').onsubmit=async e=>{e.preventDefault();const q=$('pq').value.trim();if(!q){$('pres').innerHTML='';loadPods();return;}closeShow();$('pres').innerHTML='<div class="ngn">Looking…</div>';
+ const d=await podGet('/api/podfind?q='+encodeURIComponent(q));if($('pq').value.trim()!==q)return;
+ $('pres').innerHTML=d.error?'<div class="ngn">'+esc(d.error)+'</div>':(d.length?d.map((x,i)=>'<div class="pr"><span class="ha">'+artImg(null,/^https:/.test(x.art)?x.art:'')+'</span><span class="ht"><b>'+esc(x.title)+'</b><span>'+esc(x.author)+(x.n?' \u00b7 '+x.n+' episodes':'')+'</span></span><button type="button" class="hs" data-i="'+i+'"'+(x.mine?' disabled':'')+'>'+(x.mine?'Following':'Follow')+'</button></div>').join(''):'<div class="ngn">No podcasts found</div>')+'<button type="button" class="hs all" data-x="1">Close results</button>';
+ $('pres').onclick=async ev=>{const b=ev.target.closest('button');if(!b)return;if(b.dataset.x){$('pres').innerHTML='';$('pq').value='';loadPods();return;}
+  const x=d[+b.dataset.i];b.disabled=true;b.textContent='Adding…';await act('podfollow?u='+encodeURIComponent(x.url)+'&art='+encodeURIComponent(x.art||''));await loadPods();
+  const ok=/^Following /.test($('msg').textContent);b.textContent=ok?'Following':'Follow';b.disabled=ok;};};
+function closeShow(){PSH=null;$('pshow').classList.add('hid');$('pshows').classList.remove('hid');}
+async function openShow(id){if(!PSH||PSH.id!==id){PSN=40;$('pres').innerHTML='';$('pshows').classList.add('hid');$('pshow').classList.remove('hid');$('pshow').innerHTML='<div class="ngn">Opening…</div>';PSH={id};}
+ const d=await podGet('/api/podcast?id='+encodeURIComponent(id));if(!PSH||PSH.id!==id)return;
+ if(d.error){$('pshow').innerHTML='<div class="ngn">'+esc(d.error)+'</div><button type="button" class="hs all" data-b="back">Back to podcasts</button>';return;}PSH=d;drawShow();}
+const podDay=t=>t?new Date(t*1000).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'}):'';
+function drawShow(){const d=PSH,cur=(window.S||{}).art||'';if(!d||!d.episodes)return;
+ $('pshow').innerHTML='<div class="psh"><span class="ha">'+artImg(null,'/api/srcart?show='+d.id)+'</span><span class="ht"><b>'+esc(d.title)+'</b><span>'+esc(d.author)+'</span><span>'+d.episodes.length+' episodes</span></span></div><div class="psb"><button type="button" class="hs" data-b="back">Back to podcasts</button><button type="button" class="hs all" data-b="stop">Stop following</button></div>'
+ +(d.about?'<p class="pab">'+esc(d.about)+'</p>':'')+d.episodes.slice(0,PSN).map((x,i)=>'<div class="ep'+(x.done?' done':'')+(cur.endsWith('='+encodeURIComponent(x.p))?' cur':'')+'"><button type="button" class="epp" data-b="play" data-i="'+i+'" aria-label="Play '+esc(x.t)+'"><svg viewBox="0 0 24 24">'+PLAY+'</svg></button><div class="ept"><b>'+esc(x.t)+'</b><span>'+[podDay(x.when),x.done?'Played':x.pos>15&&x.dur?mins(x.dur-x.pos)+' left':x.dur?mins(x.dur):''].filter(Boolean).join(' \u00b7 ')+'</span>'+(x.about?'<p>'+esc(x.about)+'</p>':'')+(x.pos>15&&x.dur?'<i class="epg"><i style="width:'+Math.min(100,x.pos/x.dur*100)+'%"></i></i>':'')+'</div><button type="button" class="epm" data-b="mark" data-i="'+i+'">'+(x.done?'Mark unplayed':'Mark played')+'</button></div>').join('')
+ +(d.episodes.length>PSN?'<button type="button" class="hs all" data-b="more">Show more</button>':'');}
+$('pshow').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.b,x=PSH&&PSH.episodes&&PSH.episodes[+b.dataset.i];
+ if(k==='back'){closeShow();loadPods();}else if(k==='more'){PSN+=60;drawShow();}
+ else if(k==='play'){await act('podplay?p='+encodeURIComponent(x.p)+(x.done?'&again=1':''));setTimeout(()=>PSH&&openShow(PSH.id),4000);}
+ else if(k==='mark'){await act('podmark?p='+encodeURIComponent(x.p)+'&v='+(x.done?0:1));openShow(PSH.id);}
+ else if(k==='stop'){if(b.dataset.sure){await act('podunfollow?id='+encodeURIComponent(PSH.id));closeShow();loadPods();}else{b.dataset.sure='1';b.textContent='Stop, and forget what was played?';}}};
 /* Settings, Audio Sources: what Homewave plays from, and what each source can do */
 const SRCST={connected:['Connected','ok'],signin:['Sign in again','bad'],unreachable:['Not answering','bad'],unsupported:['Not supported by this version','bad']};
 const SRCAB={search:'search',library:'library',playlists:'playlists',play:'play',mix:'mix with other sources'};
 async function loadSources(){let d;try{d=await (await fetch('/api/sources')).json();}catch(e){return;}
  $('sum-src').textContent=d.sources.map(x=>x.name).join(' \u00b7 ');
- $('srcl').innerHTML=d.sources.map(x=>{const st=SRCST[x.state]||[x.state,'bad'];return '<div class="srcr"><div><b>'+esc(x.name)+'</b><span class="'+st[1]+'">'+esc(st[0])+'</span>'+(x.libraries!=null?'<span>'+x.libraries+(x.libraries===1?' library':' libraries')+'</span>':'')+(x.builtin?'<span class="srcb">Built in</span>':'')+'</div><span>Can: '+x.can.map(a=>esc(SRCAB[a]||a)).join(', ')+'</span></div>';}).join('');
- $('srcn').textContent=d.kinds.length?'':'Plex is the only source in this version.';}
+ $('srcl').innerHTML=d.sources.map(x=>{const st=SRCST[x.state]||[x.state,'bad'];return '<div class="srcr"><div><b>'+esc(x.name)+'</b><span class="'+st[1]+'">'+esc(st[0])+'</span>'+(x.libraries!=null?'<span>'+x.libraries+(x.libraries===1?' library':' libraries')+'</span>':'')+(x.count?'<span>'+esc(x.count)+'</span>':'')+(x.builtin?'<span class="srcb">Built in</span>':'')+'</div><span>Can: '+x.can.map(a=>esc(SRCAB[a]||a)).join(', ')+'</span></div>';}).join('');
+ $('srcn').textContent='Find and follow podcasts on the Library page.';}
 /* the bar under the menu */
 let pbK=null,volHold=0;
 function bar(s){document.body.classList.toggle('playing',!!s.radio&&!s.paused);const r=s.rows||{},t=s.title||(s.radio?'-':'Radio is off');$('pbt').textContent=t;$('pbs').textContent=s.artist||(s.radio?'':'Tap play to start');
  $('pbpp').innerHTML=s.paused||!s.radio?PLAY:PAUSE;$('pbf').style.width=(s.pos!=null&&s.dur?Math.min(100,s.pos/s.dur*100):0)+'%';
- if(s.rk!==pbK){pbK=s.rk;const im=$('pba');if(s.rk){im.style.visibility='hidden';im.src='/api/art?k='+s.rk;}else{im.style.visibility='hidden';im.removeAttribute('src');}if(VIEW==='home')setTimeout(loadHome,1500);}
+ const ak=artOf(s);document.body.classList.toggle('talk',!!s.show);if(ak!==pbK){pbK=ak;const im=$('pba');if(ak){im.style.visibility='hidden';im.src=ak;}else{im.style.visibility='hidden';im.removeAttribute('src');}if(VIEW==='home')setTimeout(loadHome,1500);}
  const v=$('vol').textContent,n=parseInt(v,10);$('pbv').textContent=(s.listen?(want?'Here':'Browser'):(s.scur||'Speaker'))+(isNaN(n)?'':', '+n+'%');
  if(!volHold&&!isNaN(n)){$('volr').value=n;$('volr').style.setProperty('--v',n+'%');}$('volr').disabled=isNaN(n);
  const c=(s.stations||[]).find(x=>x.cur);$('nst').textContent=s.plabel||(c?c.name:'');$('srcb').textContent=s.radio&&s.src?s.src:'';
@@ -4654,7 +4725,7 @@ if(L.air){const a=L.air;x+='<div class="chip btc air" title="AirPlay speaker on 
  const inf=[['Genre','Genre:'],['Track','Track:'],['Playlist','Playlist:'],['Comment','Comment:']].filter(x=>r[x[1]]).map(x=>{const tc=['Format','Gain'].includes(x[0])?' tech':'';const pc=x[0]==='Playlist'?' pl':'';return '<span class="k'+tc+pc+'">'+x[0]+'</span><span class="v'+tc+pc+(x[0]==='Genre'?' gl':'')+'">'+esc(r[x[1]].join(' \u00b7 ')).replace(' \u00b7 Disc: ','&nbsp;&nbsp;<span class="sub">Disc</span> ')/* plt */.replace(/^(.*?) in \u0001(.*)$/,'<span class="plo">$1</span> in <span class="pln">$2</span>').replace(/^(Track \d[^<]*)$/,'<span class="plo">$1</span>')+'</span>'+(x[0]==='Genre'?(tagsDone=true,tagsH):'');}).join('')+(tagsDone?'':tagsH)+(techl?'<span class="techl">'+techl+'</span>':'');
  /* off placeholders */const inf2=s.radio?inf:'<span class="k pl">Playlist</span><span class="v pl">&nbsp;</span><span class="techl">&nbsp;</span>';if(inf2!==lastInf){lastInf=inf2;$('info').innerHTML=inf2;}
  /* art dim */$('art').parentNode.classList.toggle('dim',!!s.paused||!s.radio);
- if(s.rk!==lastRk&&(s.rk||s.radio)){lastRk=s.rk;loadWave(s.rk);const im=$('art');im.style.visibility='hidden';im.parentNode.classList.remove('has');if(s.rk)im.src='/api/art?k='+s.rk;else{im.removeAttribute('src');artTint(null);};}
+ const ak=artOf(s);if(ak!==lastRk&&(ak||s.radio)){lastRk=ak;loadWave(s.rk);const im=$('art');im.style.visibility='hidden';im.parentNode.classList.remove('has');if(ak)im.src=ak;else{im.removeAttribute('src');artTint(null);};}
  if($('lyr').classList.contains('on'))loadLyrics();syncLyrics();
  if(s.error)$('msg').textContent=s.error;
  bar(s);
@@ -4815,7 +4886,8 @@ function reveal(){const m=RV[(window.S||{}).kind];if(!m)return false;go('library
  const d=$(m[0]);d.open=true;const names=[S.aa,S.artist].filter(Boolean).map(x=>x.toLowerCase());
  const g=[...$(m[1]).querySelectorAll('details.bkg')].find(x=>names.includes(x.querySelector('summary').firstChild.textContent.toLowerCase()));
  if(g){g.open=true;setTimeout(()=>g.scrollIntoView({behavior:'smooth',block:'start'}),50);}else d.scrollIntoView({behavior:'smooth',block:'start'});return true;}
-$('artist').onclick=()=>{if((window.S||{}).kind)act('author');else act('play/artist');};$('album').onclick=()=>{if(!reveal())act('play/album');};
+const podHere=()=>{const g=(window.S||{}).show;if(!g)return false;go('library');openShow(g);return true;};
+$('artist').onclick=()=>{if(podHere())return;if((window.S||{}).kind)act('author');else act('play/artist');};$('album').onclick=()=>{if(podHere())return;if(!reveal())act('play/album');};
 $('aa').onclick=()=>{if((window.S||{}).kind)act('author');else act('play/albumartist');};$('label').onclick=()=>{if(!reveal())act('play/label');};$('year').onclick=()=>{if(!(window.S||{}).kind&&$('year').textContent)act('play/year');};
 $('nx').onclick=e=>{const r=e.target.closest('.nxr');if(r)act(r.dataset.a);};
 const MUS={};
@@ -5289,7 +5361,7 @@ $('volr').addEventListener('input',()=>{volHold=1;const v=$('volr').value;$('vol
 $('volr').addEventListener('change',()=>{act('volset/'+$('volr').value,true).finally(()=>setTimeout(()=>{volHold=0;},1200));$('volr').blur();});
 window.addEventListener('hashchange',setView);setView();
 try{const t=localStorage.getItem('hw-ntab');if(t)nowTab(t,1);}catch(e){}
-setInterval(()=>{if(VIEW==='home'&&!document.hidden)loadHome();},20000);
+setInterval(()=>{if(document.hidden)return;if(VIEW==='home')loadHome();if(VIEW==='library'&&!PSH&&!$('pres').childNodes.length)loadPods();},20000);
 refresh();setInterval(refresh,1000);
 setInterval(()=>{const dt=document.querySelector('details[data-k="spk"]');if(dt&&dt.open&&!document.hidden)loadBt();},3000);
 setInterval(()=>{const dt=document.querySelector('details[data-k="spk"]');if(dt&&dt.open&&!document.hidden&&!$('aesrow').classList.contains('hid'))loadOut();},5000);
@@ -5483,6 +5555,33 @@ class H(BaseHTTPRequestHandler):
             except ValueError:
                 d = {'firewall': 'unknown', 'rows': [], 'error': out}
             self.out(json.dumps(d), 'application/json')
+        elif self.path.startswith(('/api/podcasts', '/api/podcast?', '/api/podfind?')):
+            q = urllib.parse.parse_qs(self.path.split('?', 1)[1] if '?' in self.path else '')
+            try:
+                d = pod().find(q.get('q', [''])[0]) if 'podfind' in self.path else \
+                    pod().show(q.get('id', [''])[0]) if 'podcast?' in self.path else pod().mine()
+            except ValueError as e:
+                d = {'error': str(e) if type(e) is ValueError else 'This could not be read'}
+            except Exception as e:
+                print('podcasts:', type(e).__name__, flush=True)
+                d = {'error': 'No answer. Check the connection or the address'}
+            self.out(json.dumps(d), 'application/json')
+        elif self.path.startswith('/api/srcart?'):
+            q = urllib.parse.parse_qs(self.path.split('?', 1)[1])
+            try:
+                a = sources.art(q['p'][0]) if 'p' in q else sources.art(sources.address('podcasts', q['show'][0], '-'))
+            except Exception:
+                a = None
+            if not a:
+                self.send_error(404)
+                return
+            self.send_response(200)
+            self.send_header('Content-Type', a[0])
+            self.send_header('X-Content-Type-Options', 'nosniff')
+            self.send_header('Content-Length', str(len(a[1])))
+            self.send_header('Cache-Control', 'max-age=86400')
+            self.end_headers()
+            self.wfile.write(a[1])
         elif self.path == '/api/home':
             self.out(json.dumps(home()), 'application/json')
         elif self.path == '/api/sources':
@@ -5727,6 +5826,8 @@ class H(BaseHTTPRequestHandler):
                 msg = sched_change(add=(t, qs.get('s', [''])[0])) if a.startswith('schedadd?') else sched_change(drop=t)
             elif a.startswith('spk/'):
                 msg = do_spk(urllib.parse.unquote(a.split('/', 1)[1]))
+            elif re.match(r'pod(play|follow|unfollow|mark)\?', a):
+                msg = pod_act(a.split('?', 1)[0], urllib.parse.parse_qs(a.split('?', 1)[1]))
             elif a.startswith('homehide?'):
                 msg = home_hide(urllib.parse.parse_qs(a.split('?', 1)[1]).get('k', [''])[0])
             elif a.startswith('groupname?'):
@@ -5867,6 +5968,75 @@ def recent_watch():
         done = path
 
 
+SHOWS = '_podcasts'  # the station a podcast plays as
+PHOLD = {}  # episode -> until when its place is left alone (it was just set to play from the start)
+
+
+def pod():
+    return sources.kinds()['podcasts']
+
+
+def places_watch():
+    """Keep the place of what plays, for sources whose items have one (podcasts)."""
+    last = None
+    while True:
+        time.sleep(5)
+        try:
+            path = R['q']('path')
+            if not path or not sources.parts(path) or not sources.keeps_place(path) or PHOLD.get(path, 0) > time.time():
+                continue
+            pos, dur = R['q']('time-pos'), R['q']('duration')
+            if pos is not None and (path, round(pos)) != last:
+                sources.place(path, pos, dur)
+                last = (path, round(pos))
+        except OSError:
+            pass  # the radio is off
+        except Exception as e:
+            print('places:', type(e).__name__, flush=True)
+
+
+def pod_play(path, again=False):
+    """Play an episode from where it was left, then the show's others down its list."""
+    g = sources.parts(path)
+    if not g or not sources.keeps_place(path) or not sources.track(path):
+        return 'This episode is not there any more'
+    if again:
+        PHOLD[path] = time.time() + 60
+        sources.mark(path, False)
+    st = st_load()
+    if SHOWS not in st:
+        st_write(dict(st, **{SHOWS: ['book']}))
+    key = f'{g[0]}~{g[1]}'
+    for name, data in (('book', key), ('show-start', json.dumps({'book': key, 'path': path}))):
+        with open(f'{CFG}/{name}.tmp', 'w') as f:
+            f.write(data)
+        os.replace(f'{CFG}/{name}.tmp', f'{CFG}/{name}')
+    R['switch'](SHOWS)
+    PHOLD.pop(path, None)
+    return R['label'](path)
+
+
+def pod_act(a, q):
+    """What the Podcasts page asks for."""
+    v = lambda k: q.get(k, [''])[0]
+    try:
+        if a == 'podplay':
+            return pod_play(v('p'), v('again') == '1')
+        if a == 'podfollow':
+            return 'Following ' + pod().follow(v('u'), v('art'))
+        if a == 'podunfollow':
+            t = pod().unfollow(v('id'))
+            return 'No longer following ' + t if t else 'Not followed'
+        if a == 'podmark' and sources.keeps_place(v('p')):
+            sources.mark(v('p'), v('v') == '1')
+            return 'Marked as played' if v('v') == '1' else 'Marked as not played'
+    except ValueError as e:
+        return str(e)
+    except Exception as e:
+        return f'That did not work ({type(e).__name__})'
+    return 'Unknown'
+
+
 HIDDEN = CFG + '/home-hidden.json'
 
 
@@ -5913,6 +6083,19 @@ def home():
                                'id': 'book:' + b['k'], 'act': f"listen/{kind}/{b['k']}", 'now': b['cur'], 'ts': r.get('ts') or 0})
         except Exception:
             pass
+    path = None
+    try:
+        path = R['q']('path')
+    except OSError:
+        pass
+    for p, x in sorted(sources.places().items(), key=lambda x: -x[1].get('ts', 0))[:40]:
+        if x.get('done') or x.get('pos', 0) < 30:
+            continue
+        i = sources.track(p)
+        if i:
+            go.append({'title': i.get('title') or '', 'sub': i.get('artist') or '', 'pos': x['pos'], 'left': max(0, x.get('dur', 0) - x['pos']) or None,
+                       'rk': None, 'art': '/api/srcart?p=' + urllib.parse.quote(p, safe=''), 'id': p, 'act': 'podplay?p=' + urllib.parse.quote(p, safe=''),
+                       'now': p == path, 'ts': x.get('ts') or 0})
     hid = hidden_load()
     go = sorted((x for x in go if x['ts'] > hid.get(x['id'], 0)), key=lambda x: -x['ts'])
     rec = recent_load()
@@ -5922,6 +6105,8 @@ def home():
 
 threading.Thread(target=count_tags, daemon=True).start()
 threading.Thread(target=recent_watch, daemon=True).start()
+threading.Thread(target=places_watch, daemon=True).start()
+threading.Thread(target=lambda: pod().refresh_watch(), daemon=True).start()
 threading.Thread(target=plays_watch, daemon=True).start()
 threading.Thread(target=dj_watch, daemon=True).start()
 threading.Thread(target=lib_index_watch, daemon=True).start()
