@@ -104,7 +104,8 @@ def chosen(fn, msg):
         sys.exit(msg)
 
 spec = stations[name]
-SHOWS = [x[7:] for x in spec if x.startswith('source:')]  # shows of other sources that play between the songs
+RADIOS = [x[13:] for x in spec if x.startswith('source:radio~')]  # internet radio that plays a while between the songs
+SHOWS = [x[7:] for x in spec if x.startswith('source:') and not x.startswith('source:radio~')]  # shows of other sources, the same
 spec = [x for x in spec if not x.startswith('source:')]
 genremode = spec == ['genre']
 if genremode:
@@ -176,18 +177,29 @@ if LIVE:
         sys.exit("this radio station is not there any more")
     ordered, cached = True, {'files': [_a], 'titles': {_a: sources.track(_a)['title']}, 'rk': {}}
 FOLDERS = [x[7:] for x in spec if x.startswith('folder:')]  # music in folders on this server: see folders.py
+FSONGS = None  # the songs of those folders, in a station that plays music from Plex as well
 if FOLDERS:
     import folders
-    spec = ['folder:']
+    spec = [x for x in spec if not x.startswith('folder:')]
     try:
-        cached, _n = folders.songs(FOLDERS)
+        _f, _n = folders.songs(FOLDERS)
     except LookupError as e:
-        sys.exit(str(e))
+        if not spec:
+            sys.exit(str(e))
+        _f, _n = {'files': [], 'titles': {}, 'rk': {}}, len(FOLDERS)
     if _n:
         print("folders not found (skipped): %d" % _n, flush=True)
-    if not cached['files']:
-        sys.exit("no music in these folders")
-if SHOWS and not spec:
+    if spec:
+        FSONGS = _f
+        if cached:  # the folders are read at every start: only what Plex gave is taken from before
+            _was = set(cached.get('fold') or [])
+            cached['files'] = [f for f in cached['files'] if f not in _was]
+    else:
+        spec, cached = ['folder:'], _f
+        if not cached['files']:
+            sys.exit("no music in these folders")
+ONLYFOLD = bool(FOLDERS) and FSONGS is None
+if (SHOWS or RADIOS) and not spec:
     cached = {'files': [], 'titles': {}, 'rk': {}}  # only shows
 EPS = {}
 if SHOWS:
@@ -195,6 +207,12 @@ if SHOWS:
     EPS, _gone = sources.items_of(SHOWS)
     if _gone:
         print("not followed any more (skipped): %d podcast%s" % (len(_gone), '' if len(_gone) == 1 else 's'), flush=True)
+AIR = {}  # address: name of the internet radio stations
+if RADIOS:
+    import sources
+    AIR = {a: t['title'] for a, t in ((a, sources.track(a)) for a in map(sources.live_address, RADIOS)) if t}
+    if len(AIR) < len(RADIOS):
+        print("radio stations not there any more (skipped): %d" % (len(RADIOS) - len(AIR)), flush=True)
 if bookmode and '~' in bk:  # a show of another source, such as a podcast: it knows its own episodes
     import sources
     cached = sources.book(bk)
@@ -342,9 +360,9 @@ else:
     missing = [g for g in spec if g not in seen and not g.startswith(('-',) + LIMITS)]
     if missing:
         print("genres not in Plex (skipped): " + ", ".join(missing), flush=True)
-    if not found:
+    if not found and not (FSONGS and FSONGS['files']):
         sys.exit("no tracks for this station")
-    root = join(found)
+    root = join(found) if found else ET.Element('MediaContainer')
 if root is None:
     files = list(cached['files'])
 else:
@@ -390,17 +408,26 @@ if ordered and root is not None:
         files.sort(key=lambda f: rank.get(f, len(rank)))
 if LIBPATHS:
     files = [f for f in files if f.startswith(LIBPATHS + ('homewave://',))]  # other sources: see sources.py
-if OPT['order'] == 'album' and root is None and spec and not FOLDERS and not spec[0].startswith('ordered:'):
+if OPT['order'] == 'album' and root is None and spec and not ONLYFOLD and not spec[0].startswith('ordered:'):
     files.sort()  # album by album: the folders keep each album's tracks together and in order
+FNEW = []  # songs that only the folders have
+if FSONGS:
+    _have = set(files)
+    FNEW = [f for f in FSONGS['files'] if f not in _have]
+    files += FNEW
 if EPS:
-    EPS = dict(list(EPS.items())[:max(1, len(files) // OPT['every'])]) if files else EPS
+    EPS = dict(list(EPS.items())[:max(1, len(files) // (OPT['every'] * (2 if AIR else 1)))]) if files else EPS
+if AIR and not files and not EPS:
+    sys.exit("no music for the radio to play between")
 print("station", radiocfg.st_name(name), "-", len(files) + len(EPS), "tracks", flush=True)
 if (stylemode or moodmode) and not files:
     sys.exit("no tracks for " + tagname)
 if not ordered:
     random.shuffle(files)
-if EPS:
-    files = sources.mix(files, EPS, OPT['every'], ordered and not FOLDERS)
+if AIR:
+    files = sources.mix(files, sources.breaks(EPS, AIR), OPT['every'], ordered and not ONLYFOLD) if files else sources.mix(list(EPS), sources.breaks([], AIR), OPT['every'])
+elif EPS:
+    files = sources.mix(files, EPS, OPT['every'], ordered and not ONLYFOLD)
 
 fresh = False
 start = None  # an album picked from the song playing: carry on with that song, at its place in the album
@@ -461,7 +488,7 @@ if resume:
         files.remove(resume['path'])
         files.insert(0, resume['path'])
     print("resuming", resume['path'], "at", int(resume['pos']), "s", flush=True)
-CACHEFILES = [f for f in files if f not in EPS]  # the full list goes to the cache; tracks skipped for saved spots only for now
+CACHEFILES = [f for f in files if f not in EPS and f not in AIR]  # the full list goes to the cache; tracks skipped for saved spots only for now
 SPOTSEEK = {}  # track -> position: albums with a saved spot start there when the station reaches them
 if radiocfg.spot_wanted(name):
     _rd = os.path.dirname(resume['path']) if resume else None
@@ -490,12 +517,16 @@ else:
             if p.get('file'):
                 titles[p.get('file')] = (a + ' - ' if a else '') + (t.get('title') or '')
                 rk_cache[p.get('file')] = t.get('ratingKey')
+    if FSONGS:
+        titles, rk_cache = {**FSONGS['titles'], **titles}, {**FSONGS['rk'], **rk_cache}
+    json.dump({'files': CACHEFILES, 'titles': titles, 'rk': rk_cache, **({'fold': FNEW} if FNEW else {})}, open(cache + '.tmp', 'w'))
+    os.replace(cache + '.tmp', cache)
+if FSONGS:
+    titles, rk_cache = {**FSONGS['titles'], **titles}, {**FSONGS['rk'], **rk_cache}
+if ONLYFOLD:
     json.dump({'files': CACHEFILES, 'titles': titles, 'rk': rk_cache}, open(cache + '.tmp', 'w'))
     os.replace(cache + '.tmp', cache)
-if FOLDERS:
-    json.dump({'files': CACHEFILES, 'titles': titles, 'rk': rk_cache}, open(cache + '.tmp', 'w'))
-    os.replace(cache + '.tmp', cache)
-titles = dict(titles, **EPS)
+titles = dict(titles, **EPS, **AIR)
 if _am:
     for x in files:
         if x not in titles and x in _am['titles']:
@@ -607,8 +638,9 @@ def listen():
 PREAMP = 0.0
 
 def gain_for(path):
-    if LIVE and path.startswith('homewave://radio/'):
-        return sources.kinds()['radio'].gain(LIVE)
+    if path.startswith('homewave://radio/'):
+        import sources
+        return sources.kinds()['radio'].gain(sources.parts(path)[1])
     k = rk_cache.get(path)
     if not k:
         try:
@@ -828,7 +860,7 @@ if SPOTSEEK:
 SCRIPT = '--script=/opt/homewave/homewave.lua'  # opens the songs of sources other than Plex
 def _talk(p):
     import sources
-    return sources.keeps_place(p)
+    return sources.keeps_place(p) or p in AIR
 
 
 if DECKS:
@@ -836,5 +868,5 @@ if DECKS:
     import deck
     sys.exit(deck.run(SOCK, ['--no-video', SCRIPT, '--really-quiet', '--audio-device=' + SINK, '--audio-samplerate=%d' % RATE0], '/tmp/radio.m3u', files,
                       first, gain_cached, radiocfg.crossfade, skip=lambda p: p in SPOTSEEK, solo=lambda p: p.startswith('homewave://') and _talk(p),
-                      log=lambda m: print(m, flush=True), apart=bool(FOLDERS) and not ordered))
+                      log=lambda m: print(m, flush=True), apart=bool(FOLDERS) and not ordered, timed=lambda p: p in AIR, most=OPT['mins'] * 60))
 subprocess.run(['mpv', '--no-video', SCRIPT, '--really-quiet', '--audio-device=' + SINK, '--audio-samplerate=%d' % RATE0, '--input-ipc-server=' + SOCK, '--playlist=/tmp/radio.m3u', '--ytdl=no', '--loop-playlist=' + ('force' if LIVE else 'inf'), '--playlist-start=' + str(first), '--volume-gain=' + str(round(gain_cached(files[first]), 2))])

@@ -70,10 +70,11 @@ button. Anyone at home can change the station from a phone or computer.
 - First add your music folders in **Settings > Audio Sources > Music folders**: pick a drive or mount of the server, then
   the folder. Add as many as you like, on any drive. In a terminal, `homewave-setup folders` does the same and takes any
   path.
-- Then choose **Folders** under **Music** when you make or edit a station. **Choose folders** opens a browser where you
+- Then turn on **Folders** under **Music** when you make or edit a station. With **Plex** on as well, songs from both are
+  mixed: the genres, years, ratings and libraries you pick go for the songs from Plex. **Choose folders** opens a browser where you
   tick one folder or more. What is in their subfolders plays too. Files you add later play the next time the station
   starts.
-- Shuffle, In order (by folder and file name, 2 before 10), Resume, crossfade, podcasts between the songs, the schedule
+- Shuffle, In order (by folder and file name, 2 before 10), Resume, crossfade, podcasts or internet radio between the songs, the schedule
   and Home Assistant work as for other stations.
 - Titles, artists and covers come from the files. Without tags the file name is used, such as `03 - Artist - Song.mp3`,
   and a picture called cover, folder, front or album in the same folder.
@@ -94,7 +95,7 @@ button. Anyone at home can change the station from a phone or computer.
   end counts as played. The next in the list follows by itself: newest first, or from the start for a serial.
 - While a podcast plays, two more buttons jump 10 seconds back or ahead.
 - **Mixed stations:** in the station editor, pick podcasts to play between the songs: one episode after every 3, 5,
-  10 or 20. A station can also be podcasts only. Episodes heard to the end are left out.
+  10 or 20. For podcasts only, turn **Plex** and **Folders** off. Episodes heard to the end are left out.
 - **Mixed lists:** **Play next** and **Add to queue** put an episode between the songs that play. Saved as a station,
   such a queue keeps its order; Homewave keeps it itself, as Plex cannot hold podcasts.
 - Feeds are read every hour. Episodes play straight from the podcast's own server and are not downloaded.
@@ -113,8 +114,10 @@ button. Anyone at home can change the station from a phone or computer.
 - Previous and next go to your other internet radio stations. Stop, and play again: you hear what is on air then.
 - A station that drops is opened again by itself. Loud stations are turned down to the level of your music; this is
   measured once, so the first time can be louder.
-- Live radio has no songs to skip, rate, repeat or queue, so it cannot be mixed into other stations, and Guest DJ,
-  similar music, Queue and Lyrics are off while it plays.
+- **Between the songs:** in the station editor, pick internet radio stations you added to play between the songs, after
+  every 3, 5, 10 or 20, for 5, 15, 30 or 60 minutes at a time. **Next** goes back to the music sooner, and a station that
+  does not answer is passed over.
+- Live radio has nothing to wind through, rate or repeat, so Guest DJ, similar music and Lyrics are off while it plays.
 
 ### Speakers
 - One tap to switch between speakers, or to the browser you are using. Blue shows where it plays.
@@ -215,6 +218,9 @@ Lyrics from Plex's online service need Plex Pass; lyric files (`.lrc`) next to y
 - **2.3.2** (2026-12-20):
   - **Terminal:** text pasted into the terminal screen by accident is ignored, so a command meant for the shell can't press
     its keys. The search box still takes pasted text.
+  - **Mixed stations:** one station can now play music from Plex, folders, podcasts and internet radio together. In the
+    station editor, turn on **Plex**, **Folders** or both, and pick internet radio stations to play between the songs for
+    5, 15, 30 or 60 minutes at a time.
   - **Details** links to the website of the internet radio station or podcast that plays, when it has one.
 - **2.3.1** (2026-12-20):
   - **Station editor:** **Include** and **Exclude** are back next to the search box, so a genre, style or mood can be left
@@ -470,6 +476,7 @@ systemctl --user restart homewave-gui
 | `rating:=4`, `rating:!=4`, `rating:>2`, `rating:<5` | rating is, is not, is greater than, is less than, in stars (half stars allowed) |
 | `playlist:<Plex playlist id>` | use a Plex playlist |
 | `source:podcasts~<podcast id>` | play this podcast's episodes between the songs |
+| `source:radio~<station id>` | play this internet radio station for a while between the songs |
 | `folder:<folder id>` | play this folder and its subfolders; made in the station editor |
 | `live:<station id>` | play this internet radio station; made with **Add** on the Search page |
 

@@ -64,7 +64,9 @@ class Deck:
 
 
 class Decks:
-    def __init__(self, sock, mpv_args, playlist, files, first, gain, xf, skip, log, solo=lambda p: False, apart=False):
+    def __init__(self, sock, mpv_args, playlist, files, first, gain, xf, skip, log, solo=lambda p: False, apart=False, timed=lambda p: False, most=0):
+        self.timed, self.most = timed, most  # internet radio between the songs has no end: it plays this many seconds
+        self.heard = [None, 0.0, 0.0, 0.0]  # which one, seconds on air, seconds without sound, when last looked
         self.apart = apart  # songs of one folder are not one album: they crossfade too
         self.solo = solo  # never crossfaded, in or out: talk
         self.sock, self.args, self.playlist, self.files = sock, mpv_args, playlist, files
@@ -93,9 +95,12 @@ class Decks:
             except OSError:
                 pass
         g0 = self.gain(self.files[self.first])
+        ahead = (self.first + 1) % n
+        if self.timed(self.files[ahead]):
+            ahead = self.first  # a live stream is opened when it is its turn, not before
         for i, deck in enumerate(self.d):
             extra = ['--playlist-start=%d' % self.first, '--volume-gain=%.2f' % g0] if i == 0 else \
-                    ['--pause', '--playlist-start=%d' % ((self.first + 1) % n), '--volume-gain=%.2f' % SILENT]
+                    ['--pause', '--playlist-start=%d' % ahead, '--volume-gain=%.2f' % SILENT]
             deck.proc = subprocess.Popen(['mpv'] + self.args + ['--input-ipc-server=' + deck.sock,
                                          '--playlist=' + self.playlist, '--loop-playlist=inf'] + extra,
                                          preexec_fn=_die_with_parent)
@@ -125,6 +130,8 @@ class Decks:
         if self.dirty or I.get('playlist-count') != n or I.get('playlist/%d/filename' % idx) != target:
             self.copy_playlist(L, I)
             self.dirty = False
+        if target and self.timed(target):
+            return
         I.set('pause', True)
         self.set_gain(I, SILENT)
         I.set('keep-open', 'no')
@@ -151,7 +158,7 @@ class Decks:
 
     def step_fade(self):
         F = self.fade
-        rem = F['out'].get('time-remaining')
+        rem = F['len'] - time.time() + F['t0'] if F.get('timed') else F['out'].get('time-remaining')
         el = time.time() - F['t0']
         f = 1.0 if rem is None or F['out'].get('eof-reached') else 1 - rem / F['len']
         if el > F['len'] + 1:
@@ -174,6 +181,30 @@ class Decks:
         self.prep_wanted = True
         self.emit_path(F['in'].get('path'))
 
+    # ------------------------------------------------------------------ internet radio between the songs
+    def on_air(self, L, key, xf):
+        """Back to the music when the radio station had its time, or when no sound comes in. True when it just went."""
+        now = time.time()
+        if self.heard[0] != key:
+            self.heard = [key, 0.0, 0.0, now]
+            return False
+        dt, self.heard[3] = now - self.heard[3], now
+        if L.get('pause'):
+            return False
+        mute = L.get('time-pos') is None or L.get('paused-for-cache')
+        self.heard[2] = self.heard[2] + dt if mute else 0.0
+        self.heard[1] += dt
+        if self.heard[1] < self.most and self.heard[2] < 20:
+            return False
+        self.log('radio: back to the music' if self.heard[1] >= self.most else 'radio: no sound, on to the music')
+        self.heard = [None, 0.0, 0.0, now]
+        if xf > 0 and not mute and self.nxt and not self.skip(self.nxt[1]) and self.start_fade(key[1], xf):
+            self.fade['timed'] = True
+        else:
+            L.call(['playlist-next'])
+            self.prep_wanted = True
+        return True
+
     # ------------------------------------------------------------------ main loop
     def loop(self):
         tick = 0
@@ -190,6 +221,11 @@ class Decks:
                         self.step_fade()
                         continue
                     L = self.d[self.live]
+                    if self.most and tick % 8 == 0:
+                        at = L.get('path')
+                        if at and self.timed(at):
+                            if self.on_air(L, (L.get('playlist-pos'), at), xf):
+                                continue
                     if xf <= 0:
                         self.nxt, self.seen = None, None  # crossfade off: the other deck sleeps, paused, loading nothing
                         continue
@@ -381,5 +417,5 @@ def unstick(get, send, reset, log, every=2.0, stuck=6.0, again=15.0, stop=lambda
         since = time.time()
 
 
-def run(sock, mpv_args, playlist, files, first, gain, xf, skip=lambda p: False, log=print, solo=lambda p: False, apart=False):
-    return Decks(sock, mpv_args, playlist, files, first, gain, xf, skip, log, solo, apart).run()
+def run(sock, mpv_args, playlist, files, first, gain, xf, skip=lambda p: False, log=print, solo=lambda p: False, apart=False, timed=lambda p: False, most=0):
+    return Decks(sock, mpv_args, playlist, files, first, gain, xf, skip, log, solo, apart, timed, most).run()

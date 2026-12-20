@@ -247,7 +247,7 @@ def put_all(new, exact=False):
 
 def prune():
     """Forget the stations that no station of Homewave plays any more."""
-    used = sources.live_used(True)
+    used = sources.live_used(True) | sources.live_mixed()
     def drop(d):
         st = ((d.get(SID) or {}).get('settings') or {}).get('stations') or {}
         for g in [g for g in st if g not in used]:

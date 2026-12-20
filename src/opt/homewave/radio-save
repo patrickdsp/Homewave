@@ -51,7 +51,7 @@ try:
     path, pos = q('path'), q('time-pos')
 except OSError:
     raise SystemExit
-if path and pos is not None:
+if path and pos is not None and not path.startswith('homewave://radio/'):  # live: it has no place to come back to
     try:  # the station actually playing (while switching, the station file already names the next one)
         station = open(CFG + '/.playing').read().strip()
     except OSError:

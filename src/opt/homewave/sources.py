@@ -208,6 +208,18 @@ def book(key):
 
 ENTRY = 'source:'  # in a station: source:SOURCE~GROUP, a show whose items play between the songs
 EVERY = (3, 5, 10, 20)  # songs between two of them
+RADIO = ENTRY + 'radio~'  # in a station: source:radio~ID, an internet radio station that plays a while between the songs
+MINUTES = (5, 15, 30, 60)  # how long
+
+
+def breaks(eps, radios):
+    """What comes between the songs: an episode and a radio station in turn. Radio has no end, so it keeps coming back."""
+    eps, radios = iter(eps), itertools.cycle(radios)
+    while True:
+        e, r = next(eps, None), next(radios, None)
+        if not e and not r:
+            return
+        yield from (x for x in (e, r) if x)
 LISTS = radiocfg.CFG + '/lists'  # saved lists with songs of several sources, which Plex could not keep
 
 
@@ -226,7 +238,7 @@ def items_of(shows):
 def mix(songs, items, every, albums=False):
     """One item after every so many songs; with ALBUMS only where an album ends."""
     if not songs:
-        return list(items)
+        return list(items)  # these must have an end
     out, rest, n = [], iter(items), 0
     for i, f in enumerate(songs):
         if n >= every and not (albums and os.path.dirname(f) == os.path.dirname(songs[i - 1])):
@@ -327,6 +339,15 @@ def live_used(tried=False):
     except (OSError, ValueError):
         return set()
     return {live_id(v) for k, v in st.items() if tried or k != TRY} - {None}
+
+
+def live_mixed():
+    """The live streams that play between the songs of a station."""
+    try:
+        st = json.load(open(radiocfg.CFG + '/stations.json'))
+    except (OSError, ValueError):
+        return set()
+    return {x[len(RADIO):] for v in st.values() if isinstance(v, list) for x in v if str(x).startswith(RADIO)}
 
 
 def on_air(text):

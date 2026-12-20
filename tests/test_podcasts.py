@@ -185,6 +185,10 @@ s = ['/a/1', '/a/2', '/a/3', '/b/1', '/b/2', '/b/3', '/b/4']
 assert m(s, ['x', 'y', 'z'], 3) == ['/a/1', '/a/2', '/a/3', 'x', '/b/1', '/b/2', '/b/3', 'y', '/b/4'], m(s, ['x', 'y', 'z'], 3)
 assert m(s, ['x', 'y'], 2, True) == ['/a/1', '/a/2', '/a/3', 'x', '/b/1', '/b/2', '/b/3', '/b/4', 'y'], m(s, ['x', 'y'], 2, True)
 assert m(s[:2], ['x', 'y'], 10) == ['/a/1', '/a/2', 'x'] and m([], ['x', 'y'], 3) == ['x', 'y'] and m(s, [], 3) == s
+import itertools
+assert list(sources.breaks(['x', 'y'], [])) == ['x', 'y']
+assert list(itertools.islice(sources.breaks(['x'], ['r', 'q']), 5)) == ['x', 'r', 'q', 'r', 'q']
+assert m(s, sources.breaks([], ['r']), 3) == ['/a/1', '/a/2', '/a/3', 'r', '/b/1', '/b/2', '/b/3', 'r', '/b/4']
 assert sources.list_path('hw-0123456789ab') and not sources.list_path('hw-../../config') and not sources.list_path('77')
 """)
 

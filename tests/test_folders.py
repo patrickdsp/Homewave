@@ -103,7 +103,7 @@ class Folders(unittest.TestCase):
         for bad in ('../outside', self.top, '/etc', '0' * 12, rows['OTR'] + '/..'):
             self.assertIn('not there any more', save(['folder:' + bad])['status'])
         self.assertNotIn('old shows', self.box.read('stations.json'))
-        r = save(['folder:' + rows['OTR'], 'Jazz', 'years:1970-1979'])
+        r = save(['folder:' + rows['OTR']])
         self.assertEqual(r['tracks'], 1, r)
         self.assertEqual(self.box.read('stations.json')['old shows'], ['folder:' + rows['OTR']])
         d = json.loads(web.get('/api/station?name=old%20shows'))

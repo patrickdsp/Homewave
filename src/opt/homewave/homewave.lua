@@ -48,6 +48,7 @@ mp.register_event('playback-restart', function()
 end)
 mp.register_event('end-file', function(e)
     if not live(now) then return end
+    if mp.get_property_number('playlist-count', 1) > 1 then return tried(0) end  -- between songs: on to the next song
     if e.reason ~= 'eof' and e.reason ~= 'error' then return tried(0) end
     tried(since > 0 and mp.get_time() - since > 30 and 1 or tries + 1)
     since = 0
@@ -70,7 +71,7 @@ end)
 local LIST = '/tmp/radio-skipped'
 
 mp.register_event('end-file', function(e)
-    if e.reason ~= 'error' or not now or live(now) then return end
+    if e.reason ~= 'error' or not now or live(now) and mp.get_property_number('playlist-count', 1) < 2 then return end
     local f = io.open(LIST, 'r')
     local big = f and f:seek('end') > 60000
     if f then f:close() end

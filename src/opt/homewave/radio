@@ -98,14 +98,13 @@ def live():
         return None
 
 def on_live():
-    """Is a live stream on air? Not while a song that was picked plays in between."""
-    if not live():
-        return False
+    """Is a live stream on air: an internet radio station, or one that plays between the songs of another station?
+    Not while a song that was picked plays in between."""
     try:
         path = q('path')
     except OSError:
-        return True
-    return not path or sources.live(path)
+        path = None
+    return sources.live(path) if path else bool(live())
 
 def live_near(d):
     """The internet radio station after (1) or before (-1) the one picked, or None when there is no other."""
@@ -121,7 +120,7 @@ def live_near(d):
 
 def skip(d):
     """To the next song, or back; with internet radio, to the next station."""
-    if not on_live():
+    if not (live() and on_live()):
         send(["playlist-next"] if d > 0 else ["playlist-prev"])
         return None
     k = live_near(d)

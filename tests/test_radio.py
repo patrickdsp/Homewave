@@ -256,6 +256,58 @@ class Playing(Base):
         self.assertEqual('Station: KEXP 90.3', self.web.post('next')['status'])
         self.assertEqual('kexp 90.3', open(self.box.cfg + '/station').read().strip())
 
+    def test_between_the_songs_of_a_station(self):
+        top = os.path.realpath(self.box.dir) + '/Own'
+        os.makedirs(top)
+        for i in range(1, 7):
+            subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', f'sine=440:duration={4 if i < 4 else 60}', '-metadata', f'title=Own {i}', f'{top}/{i}.mp3'], check=True)
+        self.box.write('config.json', dict(self.box.read('config.json'), music_folders=[top]))
+        self.web.post('liveadd?id=' + IDS[0])
+        rid = json.loads(self.web.get('/api/station?name='))['radios'][0]['id']
+        fold = 'folder:' + json.loads(self.web.get('/api/folders'))['rows'][0][0]
+        save = lambda spec, **o: self.web.post('stsave', {'name': 'mixed', 'old': 'mixed' if 'mixed' in self.box.read('stations.json') else '', 'spec': spec, 'opts': o})
+        self.assertIn('Add music', save(['source:' + rid])['status'])
+        self.assertIn('not there', save([fold, 'source:radio~0123456789'])['status'])
+        j = save([fold, 'source:' + rid], every=3, mins=5, order='album')
+        self.assertEqual(6, j.get('tracks'), j)
+        self.assertEqual({'every': 3, 'mins': 5}, {k: self.box.read('station-opts.json')['mixed'][k] for k in ('every', 'mins')})
+        self.assertEqual(6, len(self.box.read('cache/mixed.json')['files']))
+        # everything in Plex as well: each song once, and a folder that goes away takes only its own songs along
+        j = save(['*', fold, 'source:' + rid], every=3, mins=5)
+        self.assertEqual((7, True, 'tags'), (j.get('tracks'), *(json.loads(self.web.get('/api/station?name=mixed'))[k] for k in ('editable', 'kind'))), j)
+        self.assertEqual(['*', fold, 'source:' + rid], self.box.read('stations.json')['mixed'])
+        os.rename(top, top + '-away')
+        j = save(['*', fold, 'source:' + rid], every=3)
+        self.assertEqual(1, j.get('tracks'), j)
+        self.assertIn('folders not found', j['warn'])
+        os.rename(top + '-away', top)
+        # deleting the radio station itself leaves the mixed one whole
+        self.web.post('stdel', {'name': 'fip jazz'})
+        self.assertEqual(1, len(self.box.read('sources.json')['radio']['settings']['stations']))
+        self.assertEqual([rid], [x['id'] for x in json.loads(self.web.get('/api/station?name=mixed'))['radios']])
+        save([fold, 'source:' + rid], every=3, mins=5, order='album')
+        p = self.box.app + '/radio.py'
+        s = open(p).read()
+        self.assertIn("most=OPT['mins'] * 60", s)
+        open(p, 'w').write(s.replace("most=OPT['mins'] * 60", 'most=6'))
+        n = len(self.net.opened)
+        p = self.play('mixed')
+        self.until(lambda s: s['title'] == 'Own 3' and s['pos'])
+        self.assertEqual(n, len(self.net.opened))  # not opened before its turn
+        s = self.until(lambda s: (s.get('live') or {}).get('on') and s['title'] == 'Long Song', 40)
+        t0 = time.time()
+        self.assertEqual((True, ['FIP Jazz']), (s['live']['mix'], s['rows']['Album:']))
+        self.assertIn('live', self.web.post('fwd10')['status'])
+        s = self.until(lambda s: s['title'] == 'Own 4' and not s.get('live'), 25)
+        self.assertGreater(time.time() - t0, 3)
+        # no answer: the music goes on
+        self.net.up = False
+        for _ in range(3):
+            self.web.post('next')
+            time.sleep(1)
+        self.until(lambda s: s['title'].startswith('Own') and s['pos'] and not s.get('live'), 40)
+        self.assertIsNone(p.poll())
+
     def test_in_the_terminal(self):
         self.web.post('liveadd?id=' + IDS[0])
         self.play('fip jazz')
