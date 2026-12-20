@@ -19,7 +19,7 @@ button. Anyone at home can change the station from a phone or computer.
 
 ### Stations
 - Built from the genres, styles and decades in your libraries.
-- Create, edit and delete stations; your changes stay when stations are updated.
+- Create, edit, duplicate and delete stations; your changes stay when stations are updated.
 - Filter by genre, style and mood, and by year and rating rules like Plex's smart playlists.
 - Plex playlists as stations, and any station as a Plex smart playlist.
 - Three station groups you can rename and fold away; move any station to any group.

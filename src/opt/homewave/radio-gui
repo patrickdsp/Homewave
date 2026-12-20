@@ -544,7 +544,16 @@ def shuffled_now():
         return True
     if R['current']() == '_album' and os.path.exists(CFG + '/album-shuffle'):
         return True
-    return R['current']() not in ('_album', '_playlist', *LST)
+    return R['current']() not in ('_album', '_playlist', *LST) and not plays_in_order(R['current']())
+
+
+def plays_in_order(name):
+    """A station set to In order, or made from a list saved in its own order."""
+    try:
+        spec = st_load().get(name) or ['']
+    except (OSError, ValueError):
+        spec = ['']
+    return radiocfg.st_opts(name)['order'] == 'album' or str(spec[0]).startswith('ordered:')
 
 def play_entries(entries, label):
     files = [p for x in entries for p in x['files']]
@@ -1645,7 +1654,8 @@ def do_shuffle():
         pid = R['q']('pid')
         cur = R['q']('path')
         fs = [l for l in open('/tmp/radio.m3u').read().split('\n') if l]
-        if R['current']() not in ('_album', '_playlist', *LST) or (R['current']() == '_playlist' and os.path.exists(CFG + '/list-shuffle')):
+        # a shuffled station goes in order of its files; a list that has an order of its own keeps it
+        if (R['current']() not in ('_album', '_playlist', *LST) and not plays_in_order(R['current']())) or (R['current']() == '_playlist' and os.path.exists(CFG + '/list-shuffle')):
             fs.sort(key=lambda p: [int(x) if x.isdigit() else x for x in re.split(r'(\d+)', p.lower())])
         k = fs.index(cur) if cur in fs else -1
         rest = fs[k + 1:] + fs[:k] if k >= 0 else fs
@@ -1779,11 +1789,25 @@ def opts_set(name, o, old=None):
 
 
 def st_opts_save(b):
-    """Options only, for stations whose songs are not edited here (All Music, playlists)."""
+    """Options only, for stations whose songs are not edited here (playlists); with a new name, renamed too."""
     name = (b.get('name') or '').strip()
     d = st_load()
     if name not in d or not st_has_opts(name, d[name]):
         return {'status': 'This station has no options'}
+    new = st_clean_name(b.get('rename') or name)
+    if new != name:
+        why = 'This station cannot be renamed' if not st_deletable(d[name], name) else st_name_error(new) \
+            or ('A station with that name already exists' if new in d else '')
+        if why:
+            return {'status': why}
+        st_write({(new if k == name else k): v for k, v in d.items()})
+        opts_set(new, radiocfg.st_opts_all().get(name), name)
+        st_renamed(name, new)
+        c = radiocfg.load()
+        if name in (c.get('plex_playlists') or {}):  # the Plex playlist a saved list plays from goes along
+            c['plex_playlists'][new] = c['plex_playlists'].pop(name)
+            radiocfg.save(c)
+        name, d = new, st_load()
     opts_set(name, opts_clean(b.get('opts'), d[name]))
     n, warn = st_rebuild(name)
     if n is None:
@@ -1904,14 +1928,68 @@ def sched_rename(old, new):
     return 1
 
 
+def st_clean_name(name):
+    return ' '.join(str(name or '').lower().split())
+
+
+def st_name_error(name):
+    """Why a station cannot have this name, or ''."""
+    if not name:
+        return 'Give the station a name'
+    return 'That name cannot be used' if name.startswith('_') or name == 'off' or len(name) > 40 else ''
+
+
+def st_renamed(old, new):
+    """The schedule, the groups and the radio follow a station to its new name."""
+    sched_rename(old, new)
+    try:
+        if open(CFG + '/station').read().strip() == old:
+            open(CFG + '/station', 'w').write(new + '\n')
+    except OSError:
+        pass
+
+
+def st_copy(b):
+    """Duplicate a station: the same songs, options and group under a new name. Its place in the music, its
+    times in the schedule and the smart playlists made from it in Plex stay with the original."""
+    old = (b.get('name') or '').strip()
+    d = st_load()
+    if old not in d or not st_has_opts(old, d[old]):
+        return {'status': 'This station cannot be duplicated'}
+    # names that differ only in signs share their files (track list, saved place), so those count as taken too
+    taken, n = {radiocfg.st_slug(k) for k in d}, 1
+    while True:
+        end = ' (copy)' if n == 1 else f' (copy {n})'
+        name = old[:40 - len(end)].rstrip() + end
+        if radiocfg.st_slug(name) not in taken:
+            break
+        n += 1
+    d[name] = list(d[old])
+    st_write(d)
+    opts_set(name, radiocfg.st_opts_all().get(old))
+    c = radiocfg.load()
+    c['st_groups'] = dict(c.get('st_groups') or {}, **{name: R['group'](old)})
+    radiocfg.save(c)
+    radiocfg.fresh()
+    try:
+        os.remove(f'{CFG}/resume-{radiocfg.st_slug(name)}.json')  # left by an earlier station of this name
+    except OSError:
+        pass
+    src, dst = (f'{CFG}/cache/{radiocfg.st_slug(k)}.json' for k in (old, name))
+    try:
+        shutil.copy2(src, dst + '.tmp')  # the same songs: no need to ask Plex again
+        os.replace(dst + '.tmp', dst)
+    except OSError:
+        threading.Thread(target=st_rebuild, args=(name,), daemon=True).start()
+    return {'status': f"Duplicated {R['pretty'](old)}", 'name': name}
+
+
 def st_save(b):
     old = (b.get('old') or '').strip() or None
-    name = ' '.join(str(b.get('name') or '').lower().split())
+    name = st_clean_name(b.get('name'))
     spec = [str(x) for x in (b.get('spec') or []) if str(x).strip()]
-    if not name:
-        return {'status': 'Give the station a name'}
-    if name.startswith('_') or name == 'off' or len(name) > 40:
-        return {'status': 'That name cannot be used'}
+    if st_name_error(name):
+        return {'status': st_name_error(name)}
     pos = [x for x in spec if not x.startswith(('-',) + radiocfg.LIMITS)]
     neg = [x for x in spec if x.startswith('-')]
     yrs = [x for x in spec if x.startswith(('years:', 'year:'))][:4]
@@ -1943,12 +2021,7 @@ def st_save(b):
     st_write(d)
     opts_set(name, opts_clean(b.get('opts'), spec), old)
     if old and old != name:
-        sched_rename(old, name)
-        try:
-            if open(CFG + '/station').read().strip() == old:
-                open(CFG + '/station', 'w').write(name + '\n')
-        except OSError:
-            pass
+        st_renamed(old, name)
     n, warn = st_rebuild(name)
     try:
         pw = hw_after_save(old, name)
@@ -1970,7 +2043,13 @@ def st_delete(b):
     st_write(d)
     opts_set(name, None)
     msg = f"Deleted {R['pretty'](name)}"
-    if name in hw_map():
+    ids = hw_map().get(name, [])
+    heir = next((k for k, v in d.items() if any(x in (f'playlist:{i}', f'ordered:{i}') for x in v for i in ids)), None)
+    if heir:  # a duplicate still plays from this Plex playlist: it goes when that station is deleted
+        c = radiocfg.load()
+        c['plex_playlists'][heir] = c['plex_playlists'].pop(name)
+        radiocfg.save(c)
+    elif ids:
         try:
             hw_remove(name)
             msg += ' and its Plex playlist'
@@ -3409,7 +3488,7 @@ html{--tc:var(--bg);--tc2:var(--bg);transition:--tc 2s ease,--tc2 2s ease}
 .srab:hover{background:rgba(var(--ink),.09)}
 #stinfo{margin:14px 2px 0;color:var(--mut);min-height:18px}
 #stinfo.err{color:var(--red)}
-.sbtn{display:flex;gap:8px;margin-top:14px}
+.sbtn{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .sbtn .sp{flex:1}
 .sbtn button{height:36px;padding:0 16px;border-radius:10px;border:1px solid transparent;background:rgba(var(--ink),.045);color:var(--key);font:600 13px -apple-system,system-ui,sans-serif;cursor:pointer}
 .sbtn button:hover{background:rgba(var(--ink),.09)}
@@ -4251,7 +4330,7 @@ body :is(.djw .dji,#_d#_d#_d){gap:8px!important}
  <div id="stpw"><div class="stl">Group</div><div class="stopt"><div class="stseg" id="stgrp"><button type="button" data-v="0">Playlists</button><button type="button" data-v="1">Decades</button><button type="button" data-v="2">Stations</button></div><span id="stpfx">Always in the first group</span></div></div>
  <div id="stpx"><div class="stl">Plex</div><div class="stpr"><button type="button" id="stpl">Add to Plex playlists</button><span id="stpn"></span></div></div>
  <div id="stinfo"></div>
- <div class="sbtn"><button type="button" id="stdl" class="dang">Delete</button><span class="sp"></span><span class="btng"><button type="button" id="stcn">Cancel</button><button type="button" id="stsv" class="pri">Save</button></span></div>
+ <div class="sbtn"><button type="button" id="stdl" class="dang">Delete</button><button type="button" id="stdp">Duplicate</button><span class="sp"></span><span class="btng"><button type="button" id="stcn">Cancel</button><button type="button" id="stsv" class="pri">Save</button></span></div>
 </div></div>
 <script>
 const $=id=>document.getElementById(id);
@@ -4579,12 +4658,14 @@ async function openEd(name,kind,grp){let spec=[];
  if(name){if(!d.editable&&!d.options)return;spec=d.spec||[];inPlex=!!d.plex;}
  if(spec.length===1&&spec[0]==='*')spec=[];
  ED={old:name,full:!name||!!d.editable,spec:spec.filter(x=>!x.startsWith('years:')&&!x.startsWith('year:')&&!x.startsWith('rating:')),opts:Object.assign({libs:'all',resume:false,order:'shuffle'},d.opts||{}),libs:d.libs||[]};
- $('stgen').style.display=ED.full?'':'none';$('stn').style.display=ED.full?'':'none';$('stnt').style.display=ED.full?'none':'';$('stnt').textContent=d.pretty||name||'';$('stlw').style.display=(d.kind==='playlist'||ED.libs.length<2)?'none':'';drawOpts();
+ ED.ren=!ED.full&&!!d.deletable;const nm=ED.full||ED.ren;
+ $('stgen').style.display=ED.full?'':'none';$('stn').style.display=nm?'':'none';$('stnt').style.display=nm?'none':'';$('stnt').textContent=d.pretty||name||'';$('stlw').style.display=(d.kind==='playlist'||ED.libs.length<2)?'none':'';drawOpts();
  ED.yr=spec.map(x=>{let m=/^years:(\d{1,4})-(\d{4})$/.exec(x);if(m)return {op:'..',a:m[1],b:m[2]};m=/^year:(=|!=|>|<)(\d{4})$/.exec(x);return m?{op:m[1],a:m[2],b:''}:null;}).filter(Boolean);drawYr();ED.rat=spec.map(x=>/^rating:(=|!=|>|<)(\d(?:\.5)?)$/.exec(x)).filter(Boolean).map(m=>({op:m[1],v:+m[2]}));drawRat();$('stn').value=name||'';$('stedh').textContent=name?(/^\d{4}s$/.test(name)||(spec.length&&spec.every(x=>x.startsWith('years:')||x.startsWith('year:')||x.startsWith('rating:')||x.startsWith('-')))?'Edit decade':'Edit station'):(kind==='decade'?'New decade':'New station');edAuto();
- $('stdl').style.display=name&&d.deletable?'':'none';$('stpx').style.display=name&&ED.full?'':'none';if(!ED.full)$('stedh').textContent='Station options';plexBtn(inPlex);$('stdl').classList.remove('sure');$('stdl').textContent='Delete';
+ $('stdl').style.display=name&&d.deletable?'':'none';$('stdp').style.display=name&&d.options?'':'none';$('stpx').style.display=name&&ED.full?'':'none';if(!ED.full)$('stedh').textContent='Station options';plexBtn(inPlex);$('stdl').classList.remove('sure');$('stdl').textContent='Delete';
  EDM='i';[...$('stmode').children].forEach(x=>x.classList.toggle('on',x.dataset.m==='i'));$('stq').value='';$('stinfo').textContent='';$('stinfo').className='';edBusy(false);drawEd();drawRes();
  ED.grp=name?(d.grp!=null?d.grp:2):(grp!=null?grp:kind==='decade'?1:2);$('stgrp').style.display=d.fixed?'none':'';$('stpfx').style.display=d.fixed?'':'none';drawGrp();
- $('sted').classList.remove('hid');document.body.style.overflow='hidden';if(!name)$('stn').focus();}
+ $('sted').classList.remove('hid');document.body.style.overflow='hidden';ED.snap=edSnap();if(!name)$('stn').focus();}
+const edSnap=()=>JSON.stringify([$('stn').value,ED.spec,ED.yr,ED.rat,ED.opts]);
 /* rating rules, like Plex's: Track rating is / is not / is greater than / is less than, in stars */
 const ROPS=[['=','is'],['!=','is not'],['>','is greater than'],['<','is less than']];
 function drawRat(){const R=ED.rat||[];
@@ -4596,7 +4677,7 @@ $('srl').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
  if(b.dataset.rx!=null){ED.rat.splice(+b.dataset.rx,1);drawRat();return;}
  const r=ED.rat[+b.dataset.i],n=+b.dataset.n;r.v=r.v===n?n-0.5:n;if(r.v<0.5)r.v=0.5;drawRat();});
 function closeEd(){$('sted').classList.add('hid');document.body.style.overflow='';ED=null;}
-function edBusy(b){['stsv','stdl','stcn','stpl'].forEach(i=>$(i).disabled=b);}
+function edBusy(b){['stsv','stdl','stdp','stcn','stpl'].forEach(i=>$(i).disabled=b);}
 function plexBtn(on){$('stpl').dataset.on=on?'1':'';$('stpl').textContent=on?'Remove from Plex playlists':'Add to Plex playlists';$('stpn').textContent=on?'Smart playlist, kept in step when you save':'Makes a smart playlist in Plex, named with (Hw)';}
 $('stpl').onclick=async()=>{if(!ED||!ED.old)return;const on=$('stpl').dataset.on==='1';edBusy(true);$('stinfo').className='';$('stinfo').textContent=on?'Removing...':'Making the Plex playlist...';
  let j;try{j=await edPost(on?'hwdel':'hwadd',{name:ED.old});}catch(e){j={status:'Failed'};}edBusy(false);
@@ -4643,7 +4724,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&ED&&!$('stsv').disa
 const edErr=t=>{$('stinfo').textContent=t;$('stinfo').className='err';};
 async function edPost(a,b){const r=await fetch('/api/'+a,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});return r.json();}
 $('stsv').onclick=async()=>{if(!ED.full){edBusy(true);$('stinfo').className='';$('stinfo').textContent='Saving and building the station...';
-  let j;try{j=await edPost('stopts',{name:ED.old,opts:ED.opts});}catch(e){j={status:'Failed'};}edBusy(false);lastSt='';refresh();
+  let j;try{j=await edPost('stopts',{name:ED.old,rename:ED.ren?$('stn').value:'',opts:ED.opts});}catch(e){j={status:'Failed'};}edBusy(false);lastSt='';refresh();
   if(j.tracks!=null){$('msg').textContent=j.status+(j.warn?' ('+j.warn+')':'');clearTimeout(msgT);msgT=setTimeout(()=>{$('msg').textContent='';},6000);closeEd();}else edErr(j.status||'Failed');return;}
  let spec=ED.spec.slice();
  for(const r of (ED.yr||[])){if(!/^\d{4}$/.test(r.a)&&!(r.op==='..'&&/^\d{1,4}$/.test(r.a))||(r.op==='..'&&(!/^\d{4}$/.test(r.b)||+r.a>+r.b)))return edErr('Each year rule needs 4-digit years, the first not after the second.');spec.push(r.op==='..'?'years:'+r.a+'-'+r.b:'year:'+r.op+r.a);}
@@ -4653,9 +4734,12 @@ $('stsv').onclick=async()=>{if(!ED.full){edBusy(true);$('stinfo').className='';$
  let j;try{j=await edPost('stsave',{old:ED.old,name:$('stn').value,spec,opts:ED.opts});}catch(e){j={status:'Failed'};}
  if(!ED.old&&j.name)await act('groupset?n='+encodeURIComponent(j.name)+'&g='+ED.grp,true);
  edBusy(false);lastSt='';refresh();if(window.SCH_RELOAD)SCH_RELOAD();
- if(j.tracks===0){ED.old=j.name;$('stdl').style.display='';$('stedh').textContent='Edit station';edErr('Saved, but no tracks match. Check the years or the exclusions.');}
+ if(j.tracks===0){ED.old=j.name;ED.snap=edSnap();$('stdl').style.display=$('stdp').style.display='';$('stedh').textContent='Edit station';edErr('Saved, but no tracks match. Check the years or the exclusions.');}
  else if(j.tracks!=null){$('msg').textContent=j.status+(j.warn?' ('+j.warn+')':'');clearTimeout(msgT);msgT=setTimeout(()=>{$('msg').textContent='';},6000);closeEd();}
- else{if(j.name)ED.old=j.name;edErr(j.status||'Failed');}};
+ else{if(j.name){ED.old=j.name;ED.snap=edSnap();}edErr(j.status||'Failed');}};
+$('stdp').onclick=async()=>{if(edSnap()!==ED.snap)return edErr('Save or cancel your changes first, then duplicate the station.');
+ edBusy(true);let j;try{j=await edPost('stcopy',{name:ED.old});}catch(e){j={status:'Failed'};}edBusy(false);if(!j.name)return edErr(j.status||'Failed');
+ lastSt='';refresh();await openEd(j.name);$('stinfo').textContent=j.status+'. This is the copy: rename or change it, then Save.';$('stn').focus();$('stn').select();};
 $('stdl').onclick=async()=>{const b=$('stdl');if(!b.classList.contains('sure')){b.classList.add('sure');b.textContent='Tap again to delete';return;}
  edBusy(true);let j;try{j=await edPost('stdel',{name:ED.old});}catch(e){j={status:'Failed'};}edBusy(false);
  $('msg').textContent=j.status||'';clearTimeout(msgT);msgT=setTimeout(()=>{$('msg').textContent='';},5000);lastSt='';refresh();if(window.SCH_RELOAD)SCH_RELOAD();closeEd();};
@@ -4962,7 +5046,7 @@ const TIPS=[
 ['.chs .ch button','Take this out'],['#mixs button[data-v="0"]','Only songs by the artists and albums picked'],['#mixs button[data-v="1"]','Add songs by similar artists too'],
 ['#mixc','Clear the mix'],['#mixp','Play the mix'],['#sac','Clear the Sonic Adventure'],['#sago','Play a path of similar songs from the start song to the end song'],
 ['#stn','Name of the station'],['#stq','Find genres, styles and moods to add'],['#sya','Only songs from these years'],['#sra','Only songs with this rating'],
-['#stpl','Make a Plex smart playlist from this station'],['#stdl','Delete this station'],['#stcn','Close without saving'],['#stsv','Save the station'],
+['#stpl','Make a Plex smart playlist from this station'],['#stdl','Delete this station'],['#stdp','Make a copy of this station'],['#stcn','Close without saving'],['#stsv','Save the station'],
 ['.lrate','Auto plays each song at its own rate. Pick one rate if your amplifier or DAC clicks or mutes when the rate changes. Rates show once this output has been idle'],['.djw','Guest DJ: picks songs to play between the station\'s songs'],['.gh span','Click to rename this group'],['.gh .ghc','Show or hide the stations'],['#stgrp button','Show the station in this group'],['.mx','Add to or take out of the mix'],['.sapk','Add to or take out of the Sonic Adventure'],['.stb.stnew','Make a new station in this group'],['button[data-m=i]','Add what you pick next to the station'],['button[data-m=e]','Leave what you pick next out of the station'],['#stord button[data-v=shuffle]','Play the station shuffled'],['#stord button[data-v=album]','Play album by album, track by track']];
 function tips(){TIPS.forEach(([q,t])=>document.querySelectorAll(q).forEach(e=>{if(!e.dataset.own&&e.title!==t)e.title=t;}));}
 let tipT=null;new MutationObserver(()=>{clearTimeout(tipT);tipT=setTimeout(tips,150);}).observe(document.body,{childList:true,subtree:true});
@@ -5254,7 +5338,7 @@ class H(BaseHTTPRequestHandler):
                         r = {'status': f'Pairing failed ({type(e).__name__})'}
                 self.out(json.dumps(r), 'application/json')
                 return
-            if a in ('stsave', 'stdel', 'hwadd', 'hwdel', 'stopts'):
+            if a in ('stsave', 'stdel', 'stcopy', 'hwadd', 'hwdel', 'stopts'):
                 n = int(self.headers.get('Content-Length') or 0)
                 b = json.loads(self.rfile.read(n) or b'{}') if n else {}
                 if a == 'hwadd':
@@ -5266,6 +5350,8 @@ class H(BaseHTTPRequestHandler):
                         r = {'status': f'Could not remove the Plex playlist ({type(e).__name__})'}
                 elif a == 'stopts':
                     r = st_opts_save(b)
+                elif a == 'stcopy':
+                    r = st_copy(b)
                 else:
                     r = st_save(b) if a == 'stsave' else st_delete(b)
                 self.out(json.dumps(r), 'application/json')

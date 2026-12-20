@@ -4,13 +4,13 @@ The program uses fixed places (/opt/homewave, /tmp/radio...). The copy points th
 and stand-ins replace systemctl, pactl, bluetoothctl and the like, so a test never touches a Homewave that is
 running on the same computer.
 """
-import json, os, re, shutil, subprocess, sys, tempfile, threading, urllib.parse
+import json, os, re, shutil, socket, ssl, subprocess, sys, tempfile, threading, time, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from xml.sax.saxutils import quoteattr
 
 SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src/opt/homewave')
 STUBS = ('systemctl', 'pactl', 'bluetoothctl', 'avahi-publish', 'avahi-browse', 'mpv', 'sudo', 'pw-dump',
-         'btmgmt', 'dpkg-query', 'journalctl')
+         'btmgmt', 'hciconfig', 'hcitool', 'parec', 'dpkg-query', 'journalctl')
 
 
 def track(key, artist, album, n, year, genre='Jazz'):
@@ -22,7 +22,7 @@ class Plex:
     """Just enough of Plex for building stations: one music library, its genres, and playlists."""
 
     def __init__(self, tracks, playlists=None):
-        self.tracks, self.playlists = tracks, playlists or {}
+        self.tracks, self.playlists, self.deleted = tracks, playlists or {}, []
         plex = self
 
         class H(BaseHTTPRequestHandler):
@@ -34,6 +34,11 @@ class Plex:
                 self.send_response(200 if body is not None else 404)
                 self.end_headers()
                 self.wfile.write((body or '').encode())
+
+            def do_DELETE(self):
+                plex.deleted.append(urllib.parse.urlsplit(self.path).path)
+                self.send_response(200)
+                self.end_headers()
 
         self.srv = ThreadingHTTPServer(('127.0.0.1', 0), H)
         self.url = 'http://127.0.0.1:%d' % self.srv.server_port
@@ -126,3 +131,45 @@ class Sandbox:
 
     def close(self):
         shutil.rmtree(self.dir, ignore_errors=True)
+
+
+class WebPlayer:
+    """The web player of a Sandbox, running on a free port of this computer only."""
+
+    def __init__(self, box):
+        self.box = box
+        with socket.socket() as s:
+            s.bind(('127.0.0.1', 0))
+            port = s.getsockname()[1]
+        box.write('config.json', dict(box.read('config.json'), web={'host': '127.0.0.1', 'port': port}))
+        os.makedirs(box.cfg + '/tls')
+        subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=test',
+                        '-keyout', box.cfg + '/tls/key.pem', '-out', box.cfg + '/tls/cert.pem'], check=True, capture_output=True)
+        self.out = open(box.dir + '/log', 'w')
+        self.proc = subprocess.Popen([sys.executable, '-u', box.app + '/radio-gui'], env=box.env, stdout=self.out,
+                                     stderr=subprocess.STDOUT)
+        self.url = f'https://127.0.0.1:{port}'
+        for _ in range(100):
+            try:
+                self.get('/api/colours')
+                return
+            except OSError:
+                time.sleep(0.1)
+        self.close()
+        raise AssertionError('the web player did not start: ' + self.log())
+
+    def log(self):
+        return open(self.box.dir + '/log').read()
+
+    def get(self, path, body=None):
+        data = None if body is None else json.dumps(body).encode()
+        return urllib.request.urlopen(urllib.request.Request(self.url + path, data=data), timeout=30,
+                                      context=ssl._create_unverified_context()).read().decode()
+
+    def post(self, action, body=None):
+        return json.loads(self.get('/api/' + action, body or {}))
+
+    def close(self):
+        self.proc.kill()
+        self.proc.wait()
+        self.out.close()
