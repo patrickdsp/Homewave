@@ -3211,7 +3211,6 @@ button:focus-visible{outline:2px solid var(--lab);outline-offset:2px}
 .rb.main svg{width:28px;height:28px}
 .rb.sm{width:34px;height:34px}
 .rb.sm svg{width:18px;height:18px}
-.rb:disabled{opacity:.3;cursor:default}
 .vol{flex-wrap:wrap;align-items:center;justify-content:space-between}
 .vmid{display:flex;align-items:center}
 .vb{width:48px;height:44px;border-radius:12px;background:var(--card2);border:1px solid var(--line);color:var(--key);font-size:22px;font-weight:600}
@@ -3660,16 +3659,13 @@ body .btng>#stdp[style*="none"]+#stcn:not(#_z#_z#_z#_z#_z#_z){box-shadow:none!im
 .sbtn .pri{color:var(--teal);border-color:var(--teal)}
 .sbtn .dang{color:var(--red)}
 .sbtn .dang.sure{border-color:var(--red)}
-.sbtn button:disabled{opacity:.5;cursor:default}
 .mixa>button{height:34px;padding:0 14px;border-radius:10px;border:1px solid transparent;background:rgba(var(--ink),.045);color:var(--key);font:600 13px -apple-system,system-ui,sans-serif;cursor:pointer}
 .mixa>button:hover{background:rgba(var(--ink),.09)}
 .mixa>button.pri{color:var(--teal);border-color:var(--teal)}
-.mixa>button:disabled{opacity:.5;cursor:default}
 .mixa .stseg button{height:30px}
 .stpr{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 #stpl{height:36px;padding:0 14px;border-radius:10px;border:1px solid transparent;background:rgba(var(--ink),.045);color:var(--key);font:600 13px -apple-system,system-ui,sans-serif;cursor:pointer}
 #stpl:hover{background:rgba(var(--ink),.09)}
-#stpl:disabled{opacity:.5;cursor:default}
 #stpn{color:var(--mut);font-size:12px}
 .sch{margin-top:4px}
 .sch h2{margin:14px 2px 8px}
@@ -3735,10 +3731,8 @@ body .btng>#stdp[style*="none"]+#stcn:not(#_z#_z#_z#_z#_z#_z){box-shadow:none!im
 .tlr .stseg button{height:30px;padding:0 10px;margin:0;border:0;background:none;box-shadow:none;color:var(--off)}
 .tlr .stseg button.on{background:rgba(var(--ink),.09);color:var(--key)}
 .tlr .stseg{margin-right:4px}
-.tlr .stseg button:disabled{opacity:.35;cursor:default}
 .tlr.hid,.tlr .hid{display:none}
 .tlr .hau{font-size:13px;user-select:all}
-.tlg button:disabled,#btsc:disabled{opacity:.5;cursor:default}
 #jobo{margin-top:8px;border-radius:10px;background:rgba(var(--shade),.25);padding:8px 10px}
 #jobo.hid{display:none}
 #porto{margin-top:8px;border-radius:10px;background:rgba(var(--shade),.25);padding:8px 10px;font-size:13px}
@@ -3982,7 +3976,6 @@ body .btng>button{color:var(--hi)!important}
 }
 body :is(.stseg,.seg) button.on,body .btng>button.pri{background:var(--accbg)!important;color:var(--acc)!important}
 body :is(.btng,.sbtn) .dang{color:var(--red)!important}
-body :is(.stseg,.btng) button:disabled{opacity:.45;cursor:default}
 /* a single action button looks like a track with one button */
 body :is(.sbtn>button,.scha>button,#ngp .ngg button,#ngb,.btr button:not(.schx):not(.hdl),#qsb,#stpl,.srab,.tlg button){height:var(--h)!important;padding:0 14px!important;border-radius:var(--r)!important;border:0!important;box-shadow:none!important;background:var(--ctl)!important;color:var(--hi)!important}
 body :is(#ngp .ngg button,.btr button:not(.schx):not(.hdl)){height:var(--h-in)!important;background:var(--trk2)!important}
@@ -4473,7 +4466,6 @@ body[data-view=now] .pbar{display:none}
 #podc{scroll-margin-top:84px}
 .pfind{display:flex;gap:8px;margin-bottom:12px}
 .pfind input{flex:1;min-width:0;margin:0;height:40px;border-radius:var(--r);padding:0 13px!important}
-.homec .hs:disabled{color:var(--lab)!important;cursor:default}
 #podc .hid{display:none}
 #pshows .ha{position:relative}
 .pnew{position:absolute;right:5px;top:5px;padding:1px 7px;border-radius:8px;background:var(--acc);color:#fff;font-style:normal;font-size:11px;font-weight:600}
@@ -4568,6 +4560,9 @@ body .ntabs>button{flex:1;height:40px!important}
 .srcr .srcb{margin:0 0 0 auto}
 .srcr .ok{color:var(--ok)}
 .srcr .bad{color:var(--yel)}
+/* a button that cannot be used now: grey, and neither the mouse nor a finger does anything */
+body button:disabled:not(#_d#_d#_d#_d#_d#_d#_d#_d){color:var(--off)!important;opacity:1;cursor:default;pointer-events:none}
+body button:disabled:not(#_d#_d#_d#_d#_d#_d#_d#_d) svg{fill:var(--off)!important}
 </style><link rel="stylesheet" id="colcss" href="/colours.css"></head><body>
 <script>/* the look (Light, Dark, Auto), kept per device; Auto follows the device */
 (function(){let v="auto";try{v=localStorage.getItem("hw-look")||"auto";}catch(e){}const m=window.matchMedia("(prefers-color-scheme: light)");
