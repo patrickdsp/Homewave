@@ -35,18 +35,24 @@ button. Anyone at home can change the station from a phone or computer.
   the whole album.
 - Lyrics for the song playing.
 
+### Pages
+- **Home:** search, go on where you left off (stations with Resume on), the stations you used last, and the songs
+  played last. **Library**, **Stations** and **Settings** have pages of their own.
+- The bar at the bottom shows what plays on every page. Tap it for **Now Playing**: the waveform, volume, speakers,
+  queue, lyrics, and under **More** the rating, repeat, night mode, Guest DJ, similar music and track details.
+
 ### Ratings, search and browse
 - 0 to 5 stars, half stars included, saved in Plex. The heart gives 5 stars in one tap.
 - Plays count in Plex: a song that has played to 5% gets its play count and last played. Change the % or turn it
-  off in **System details > Connections**.
-- One search across all your libraries, by artist, album or song, grouped by library.
+  off in **Settings > Connections**.
+- One search across all your libraries: everything at once, or only artists, albums or songs, grouped by library.
 - Browse genres, styles, moods, and each library by artist, album and song.
 
 ### Libraries and resume
 - Each station picks its libraries: All, or only the ones you choose.
 - Play shuffled, or in order: album by album, track by track.
 - Resume carries on where you left off, in every album you started.
-- Saved spots are forgotten when an album ends, or after 60 days (set in **System details > Playback**).
+- Saved spots are forgotten when an album ends, or after 60 days (set in **Settings > Playback**).
 - Ideal for audiobooks and DJ sets: one station per library, in order, with Resume on.
 
 ### Speakers
@@ -82,13 +88,13 @@ button. Anyone at home can change the station from a phone or computer.
 - Homewave as a media player in Home Assistant, with the [Homewave integration](https://github.com/patrickdsp/homewave-ha):
   what plays, the controls, volume, stations, the speaker or group, night mode, and the Favourite, Similar
   albums and Similar songs buttons.
-- Home Assistant finds Homewave on the network by itself. Turn that off in **System details > Connections**.
+- Home Assistant finds Homewave on the network by itself. Turn that off in **Settings > Connections**.
 - Through Home Assistant's HomeKit Bridge it can show in Apple Home too.
 
 <table>
   <tr>
     <td><img src="docs/images/player-light.png" alt="The web player in the light look" width="300"></td>
-    <td><img src="docs/images/player-full.png" alt="The full player with Track details, speakers and System details" width="300"></td>
+    <td><img src="docs/images/player-full.png" alt="The full player with Track details, speakers and Settings" width="300"></td>
     <td><img src="docs/images/stations.png" alt="Radio stations" width="300"></td>
     <td><img src="docs/images/system.png" alt="Speaker management" width="300"></td>
     <td><img src="docs/images/edit-stations.png" alt="Editing a station" width="300"></td>
@@ -120,7 +126,7 @@ button. Anyone at home can change the station from a phone or computer.
   other AirPlay 2 speakers are expected to work.
 - AirPlay speakers on another network (VLAN) need mDNS forwarded by your router.
 - AirPlay 2 and AES67 both use the PTP ports, so one of them runs at a time. AirPlay is the default; switch in
-  **System details > Speakers**. AES67 is tested on a RAVENNA network; other AES67 gear is expected to work.
+  **Settings > Speakers**. AES67 is tested on a RAVENNA network; other AES67 gear is expected to work.
 
 ## Plex Pass
 Homewave works with a free Plex account. Plex Pass adds Plex's sonic analysis, which a few features use.
@@ -222,7 +228,7 @@ already in use.
 If UFW is enabled, setup shows the networks this server is on and asks which ones to let in. Press Enter for your
 local network, or type others, such as a VLAN with speakers or a VPN, separated by commas. It then adds only the
 rules that are missing and says which; your other rules are never changed or removed. `homewave-setup ports` does
-it again at any time, and **System details > Maintenance > Check ports** shows which ports those networks can
+it again at any time, and **Settings > Maintenance > Check ports** shows which ports those networks can
 reach. By hand, with `<local-network>` replaced by your own network:
 
 ```bash
@@ -245,7 +251,7 @@ The packages for Ubuntu 26.04 and Debian 13 include AirPlay 2 support, ready to 
 [OwnTone](https://github.com/owntone/owntone-server), with Homewave's changes. AirPlay 2 speakers on your network
 appear by themselves; nothing else needs installing.
 
-Open **System details > Speakers** on the web player. AirPlay 2 speakers are listed as "AirPlay 2". Add one: the
+Open **Settings > Speakers** on the web player. AirPlay 2 speakers are listed as "AirPlay 2". Add one: the
 radio sends it a few seconds of a tone too quiet to hear, to test it. If it asks to be paired, a field for its
 password or PIN appears next to it. Enter it and press **Pair**, and accept on the speaker if it asks. This is
 needed once per speaker, and only for speakers that ask. To change a saved password or PIN later, press
@@ -262,16 +268,16 @@ systemctl --user status homewave-airplay2 homewave-airplay2-engine
 ```
 
 ### AES67
-For AES67 and RAVENNA gear (Dante gear with AES67 turned on too). In **System details > Speakers**, set
+For AES67 and RAVENNA gear (Dante gear with AES67 turned on too). In **Settings > Speakers**, set
 **Network speakers play through** to **AES67**. AirPlay is switched off completely, and **AES67** is added to the speakers. Switching
 back to AirPlay unloads AES67 the same way.
 
 - **The stream:** 2 channels (Left and Right), 24-bit, multicast, announced on the network (SAP) as
   "Homewave on" and the server's name. Subscribe to it on your receiver or in your network manager.
 - **Rate:** **Auto** follows the rest of the network. When another stream changes rate, Homewave follows at once,
-  so it never holds the network back. A fixed rate from 44.1 to 192 kHz can be picked in **System details > Speakers** instead. At
+  so it never holds the network back. A fixed rate from 44.1 to 192 kHz can be picked in **Settings > Speakers** instead. At
   176.4 and 192 kHz, songs above 48 kHz are converted down to 48 kHz first (a PipeWire limit).
-- **Clock:** follows your network's PTP master (domain 0) and never becomes the master. **System details > Speakers** shows whether
+- **Clock:** follows your network's PTP master (domain 0) and never becomes the master. **Settings > Speakers** shows whether
   it is following. The packages for Ubuntu 26.04 and Debian 13 include a ptp4l that also follows masters that
   announce the lowest rank (class 255), as some RAVENNA gear does; the `_all` package uses the system's ptp4l,
   which ignores those masters.
@@ -370,12 +376,13 @@ rules. Unrated tracks match no rating rule.
 | `~/Homewave/stations.json` | station definitions |
 | `~/Homewave/station-opts.json` | each station's libraries, order and resume |
 | `~/Homewave/spots.json` | saved spots in albums, for In order stations with Resume on |
+| `~/Homewave/recent.json` | the last 60 songs played, for the Home page |
 | `~/Homewave/speakers.json` | the speakers, in the order of the speaker buttons |
 | `~/Homewave/token` | Plex sign-in token: keep this file private |
 | `~/Homewave/airplay2.conf` | AirPlay 2 settings, including saved speaker passwords: keep it private |
 | `~/Homewave/aes67.conf` | the AES67 stream, written by Homewave while AES67 is on |
 | `/etc/linuxptp/homewave-ptp4l.conf` | the AES67 clock (PTP), follower only |
-| `~/Homewave/colours-user.css` | your own colours, made when you pick **User** colours in **System details > Maintenance** |
+| `~/Homewave/colours-user.css` | your own colours, made when you pick **User** colours in **Settings > Maintenance** |
 | `~/Homewave/tls/` | the web player's certificate, for `https` |
 | `~/Homewave/cache/library.json` | every song in your music libraries, for song search, rebuilt every six hours |
 | `~/Homewave/cache/line-rates.json` | the rates each line out supports |
@@ -384,9 +391,9 @@ rules. Unrated tracks match no rating rule.
 
 `config.json` is safe to edit by hand. Schedule and night mode changes are picked up automatically. Other changes
 need a restart of the web player (`systemctl --user restart homewave-gui`). Counting plays in Plex is set in
-**System details > Connections**.
+**Settings > Connections**.
 
-To use your own colours, pick **User** under Colours in **System details > Maintenance**. Homewave copies its
+To use your own colours, pick **User** under Colours in **Settings > Maintenance**. Homewave copies its
 colour file to `~/Homewave/colours-user.css`; edit that copy and reload the page. **Default** goes back to the
 built-in colours, and your file is kept.
 

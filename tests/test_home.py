@@ -1,0 +1,52 @@
+"""The Home page: where to go on from, stations used last, songs played last."""
+import json, os, re, unittest
+
+from harness import SRC, Plex, Sandbox, WebPlayer, track
+
+
+class Home(unittest.TestCase):
+    def setUp(self):
+        self.tracks = [track(i, 'Ann', 'One', i, 1990) for i in range(1, 5)]
+        self.plex = Plex(self.tracks)
+        self.addCleanup(self.plex.close)
+        self.box = Sandbox(self.plex.url, stations={'tales': ['genre:Jazz'], 'jazz': ['genre:Jazz']},
+                           opts={'tales': {'resume': True, 'order': 'album'}})
+        self.addCleanup(self.box.close)
+        os.makedirs(self.box.cfg + '/cache', exist_ok=True)
+        self.files = [t['file'] for t in self.tracks]
+        self.box.write('cache/library.json', {'files': self.files, 'titles': {f: f'Ann - song{i}' for i, f in enumerate(self.files, 1)},
+                                              'rk': {f: str(i) for i, f in enumerate(self.files, 1)}})
+
+    def home(self):
+        web = WebPlayer(self.box)
+        self.addCleanup(web.close)
+        return json.loads(web.get('/api/home'))
+
+    def test_empty(self):
+        self.assertEqual(self.home(), {'go': [], 'stations': [], 'recent': []})
+
+    def test_places_stations_and_songs(self):
+        self.box.write('resume-tales.json', {'station': 'tales', 'path': self.files[1], 'pos': 61.5, 'ts': 5})
+        self.box.write('resume-jazz.json', {'station': 'jazz', 'path': self.files[0], 'pos': 9, 'ts': 9})  # does not resume
+        self.box.write('recent.json', [{'path': self.files[2], 'title': 'Ann - song3', 'rk': '3', 'station': 'jazz', 'ts': 3},
+                                       {'path': '/gone.flac', 'title': 'Gone', 'rk': None, 'station': 'tales', 'ts': 2}])
+        h = self.home()
+        self.assertEqual([(x['station'], x['sub'], x['pos'], x['rk']) for x in h['go']], [('tales', 'Ann - song2', 61.5, '2')])
+        self.assertEqual(h['stations'], ['jazz', 'tales'])
+        self.assertEqual([x['t'] for x in h['recent']], ['Ann - song3'])
+
+    def test_damaged_files_do_not_break_the_page(self):
+        self.box.write('resume-tales.json', ['x'])
+        open(self.box.cfg + '/recent.json', 'w').write('{broken')
+        self.assertEqual(self.home(), {'go': [], 'stations': [], 'recent': []})
+
+    def test_page_parts(self):
+        """Every page of the menu exists, and the settings buttons are not taken for pages."""
+        s = open(os.path.join(SRC, 'radio-gui'), encoding='utf-8').read()
+        pages = {p for v in re.findall(r'data-page="([^"]*)"', s) for p in v.split()}
+        self.assertEqual(pages, {'home', 'library', 'stations', 'settings', 'now'})
+        self.assertNotIn("querySelectorAll('[data-v]')", s)
+
+
+if __name__ == '__main__':
+    unittest.main()

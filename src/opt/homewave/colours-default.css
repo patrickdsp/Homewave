@@ -3,7 +3,7 @@
    This file sets every colour on the Homewave web page, for the dark look and the light look.
 
    To make your own colours:
-     1. In the web page, open System details > Maintenance and pick User under Colours.
+     1. In the web page, open Settings > Maintenance and pick User under Colours.
         Homewave copies this file to Homewave/colours-user.css in your home folder (only the first time).
      2. Edit that copy. Change any value below; keep the names (the words starting with --).
      3. Reload the page (Cmd+Shift+R or Ctrl+Shift+R) to see the change.
@@ -19,7 +19,7 @@
 :root{
   /* page and cards */
   --bg:    #0e1014;   /* the page behind everything; the album art colours fade into it */
-  --card:  #16191f;   /* the large cards (now playing, system details, search, stations) */
+  --card:  #16191f;   /* the large cards (now playing, settings, search, stations) */
   --card2: #1d2129;   /* boxes on a card: the editor, mix and adventure boxes, messages */
   --line:  #272c36;   /* thin lines and outlines */
 
@@ -40,7 +40,7 @@
   --ctl:   rgba(255,255,255,.055);  /* buttons and rows */
   --ctlh:  rgba(255,255,255,.10);   /* a button or row under the pointer */
   --btn:   rgba(255,255,255,.075);  /* buttons sitting on a row (Add, Save, Off/On) */
-  --sub:   rgba(255,255,255,.028);  /* the sections in System details */
+  --sub:   rgba(255,255,255,.028);  /* the sections in Settings */
   --well:  rgba(0,0,0,.2);          /* list panels (playlist, lyrics, genres, styles, moods, libraries): deeper than the buttons */
   --inp:   rgba(0,0,0,.28);         /* fields you type into */
   --keyhi: rgba(255,255,255,.06);  /* the light top edge that makes buttons look raised */

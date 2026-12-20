@@ -701,7 +701,7 @@ def main():
     print(f"\n{B}Done.{X}")
     print(f"  Player:    https://{h}:{C['web']['port']}")
     print(f"  Settings:  {radiocfg.PATH}")
-    print('  Schedule, night mode, Plex playlists, speakers and tools: System details on the player page.')
+    print('  Schedule, night mode, Plex playlists, speakers and tools: Settings on the player page.')
     if not only:
         ports_note()
 
