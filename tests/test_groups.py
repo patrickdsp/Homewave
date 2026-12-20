@@ -71,6 +71,14 @@ class Groups(unittest.TestCase):
         self.assertNotIn(key, st)
         self.assertEqual(self.state()[1]['funk (ann)'], 'Stations')
 
+    def test_names_are_written_right(self):
+        self.act('groupadd', n="Ann's DJ stuff")
+        self.web.post('stsave', {'name': "ann's mix", 'spec': ['Soul'], 'opts': {}, 'grp': 2})
+        self.web.post('stsave', {'name': 'funk', 'spec': ['Soul'], 'opts': {}, 'grp': 3})
+        names = [x['name'] for x in json.loads(self.web.get('/api/state'))['stations']]
+        self.assertIn("Ann's Mix", names)
+        self.assertIn("Funk (Ann's DJ stuff)", names)  # a group's name as it was typed
+
     def test_rename_to_a_name_of_another_group(self):
         self.assertEqual(self.web.post('stsave', {'old': 'jazz', 'name': 'funk', 'spec': ['Jazz'], 'opts': {}})['name'], 'funk@@same2')
         self.assertIn('cannot be used', self.web.post('stsave', {'old': 'funk', 'name': 'a@@same3', 'spec': ['Jazz'], 'opts': {}})['status'])

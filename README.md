@@ -64,8 +64,9 @@ button. Anyone at home can change the station from a phone or computer.
 
 ### Podcasts
 
-- On the **Search** page, find a podcast by name or paste the address of its feed, and follow it. No account is
-  needed. Names are looked up in Apple's podcast directory, which gets the words you search for.
+- The search box on **Home** and **Search** finds music and podcasts. Type a name and press Enter to look for new
+  podcasts, or paste the address of a feed, and follow them. No account is needed. Names are looked up in Apple's
+  podcast directory, which gets the words you search for, but only when you press Enter or tap **Find**.
 - Every episode keeps its place. Episodes you started show on Home under Continue listening, and one heard to the
   end counts as played. The next in the list follows by itself: newest first, or from the start for a serial.
 - While a podcast plays, two more buttons jump 10 seconds back or ahead.

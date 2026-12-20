@@ -1,18 +1,21 @@
 #!/bin/bash
 python3 - <<'PY'
-import json, os
+import json, os, sys
+sys.path.insert(0, '/opt/homewave')
+sys.dont_write_bytecode = True
+import radiocfg
 d = os.path.expanduser('~/Homewave')
 st = json.load(open(d + '/stations.json'))
 try:
     cur = open(d + '/station').read().strip()
 except OSError:
     cur = ''
-w = max(len(k) for k in st)
+w = max(len(radiocfg.st_label(k, st)) for k in st)
 print("\n  \033[1mRADIO STATIONS\033[0m\n")
 for k in sorted(st):
     cs = k == cur
     mark = '>' if cs else ' '
-    name = f"{k.replace('@@same', ' ').title().replace('Mpb', 'MPB'):<{w}}"
+    name = f"{radiocfg.st_label(k, st, radiocfg.title):<{w}}"
     on, off = ('\033[1m\033[32m', '\033[0m') if cs else ('', '')
     print(f" {on}{mark} {name}{off}   \033[2m{', '.join(st[k])}\033[0m")
 print()

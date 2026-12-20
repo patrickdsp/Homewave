@@ -257,12 +257,19 @@ def st_key(name, stations):
     return k
 
 
-def st_label(k, stations):
-    """A station's name for lists without groups: with its group, when another has the same name."""
+def title(s):
+    """Every word with a capital, as on a record: ann's 80s mix is Ann's 80s Mix."""
+    s = re.sub(r"(?<=\w)(['\u2019](?:S|T|D|M|Ll|Re|Ve))\b", lambda m: m.group(1).lower(), s.title())
+    return s.replace('Mpb', 'MPB').replace('Idm', 'IDM').replace('0S', '0s').replace('Dj ', 'DJ ')
+
+
+def st_label(k, stations, show=str):
+    """A station's name for lists without groups: with its group, when another has the same name. The group
+    is written as it was typed, whatever show makes of the name."""
     name = st_name(k)
     if sum(st_name(x) == name for x in stations) < 2:
-        return name
-    return f'{name} ({dict(st_groups())[st_group(k)]})'
+        return show(name)
+    return f'{show(name)} ({dict(st_groups())[st_group(k)]})'
 
 
 def st_slug(name):

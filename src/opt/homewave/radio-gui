@@ -1483,7 +1483,7 @@ def state():
     except Exception as e:  # never in the way of the page
         print('skipped:', type(e).__name__, flush=True)
     _ns = R['names']()
-    full = {s: R['pretty'](radiocfg.st_label(s, _ns)) for s in _ns}
+    full = {s: radiocfg.st_label(s, _ns, R['pretty']) for s in _ns}
     d['stations'] = [{'n': i + 1, 'k': s, 'name': full[s], 's': R['pretty'](s), 'cur': s == cur, 'g': R['group'](s), 'e': st_editable(_sp.get(s), s), 'o': st_has_opts(s, _sp.get(s))} for i, s in enumerate(R['names']())]
     try:
         lines = R['render']()
@@ -2415,7 +2415,7 @@ def list_save(name):
         mid = _plex('/identity').get('machineIdentifier')
         u = lambda ks: urllib.parse.quote(f"server://{mid}/com.plexapp.plugins.library/library/metadata/{','.join(ks)}", safe='')
         # long lists go to Plex in parts, so the address never gets too long
-        r = _plex_send('/playlists?type=audio&smart=0&title=' + urllib.parse.quote(R['pretty'](radiocfg.st_label(name, [*d, name])) + HW)
+        r = _plex_send('/playlists?type=audio&smart=0&title=' + urllib.parse.quote(radiocfg.st_label(name, [*d, name], R['pretty']) + HW)
                        + '&uri=' + u(keys[:200]), 'POST')
         p = r.find('Playlist') if r is not None else None
         pid = p.get('ratingKey') if p is not None else None
@@ -4448,8 +4448,8 @@ body[data-view=now] .pbar{display:none}
 .ht>*,.hr>b,.hr>span:last-child{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ht span,.hr>span:last-child{font-size:var(--f-s);color:var(--lab)}
 .hst{display:flex;flex-wrap:wrap;gap:8px}
-.hst .hs,#pfind .hs{height:40px;background:var(--ctl)}
-@media (hover:hover){.hst .hs:hover,#pfind .hs:hover{background:var(--ctlh)}}
+.hst .hs{height:40px;background:var(--ctl)}
+@media (hover:hover){.hst .hs:hover{background:var(--ctlh)}}
 .hs{height:var(--h);padding:0 14px;border-radius:var(--r);background:var(--btn);color:var(--hi)!important;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hs.cur{color:var(--acc)!important}
 .hs.all{color:var(--lab)!important}
@@ -4471,13 +4471,13 @@ body[data-view=now] .pbar{display:none}
 .srcp{margin-left:auto;height:var(--h);padding:0 14px!important;border-radius:var(--r)!important;background:var(--btn);color:var(--hi)!important}
 @media (hover:hover){.srcp:hover{background:var(--ctlh)}}
 #podc{scroll-margin-top:84px}
-.pfind{display:flex;gap:8px;margin-bottom:12px}
-.pfind input{flex:1;min-width:0;margin:0;height:40px;border-radius:var(--r);padding:0 13px!important}
 #podc .hid{display:none}
 #pshows .ha{position:relative}
 .pnew{position:absolute;right:5px;top:5px;padding:1px 7px;border-radius:8px;background:var(--acc);color:#fff;font-style:normal;font-size:11px;font-weight:600}
 .pnone{grid-column:1/-1}
-#pres:not(:empty){margin-bottom:18px}
+#pods:not(:empty){margin-top:12px}
+@media (max-width:380px){body .srch .seg>button{padding:0 2px!important;font-size:13px!important}}
+#pods .ngn{margin:6px 2px}
 .pr{display:flex;align-items:center;gap:11px;padding:8px;border-radius:var(--r);background:var(--ctl);margin-bottom:6px}
 .pr .ha{width:48px;height:48px}
 .pr .hs{flex:none}
@@ -4504,7 +4504,8 @@ body[data-view=now] .pbar{display:none}
 body.talk :is(#rew,#ff){display:grid}
 @media (max-width:600px){body.talk .nowc .tr{gap:2px}}
 /* search of everything: a heading over each kind */
-.srall :is(#artists,#albums,#songs):not(:empty)::before{display:block;grid-column:1/-1;margin:12px 2px 2px;font-size:var(--f-xs);font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--mut)}
+.srall :is(#pods,#artists,#albums,#songs):not(:empty)::before{display:block;grid-column:1/-1;margin:12px 2px 2px;font-size:var(--f-xs);font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--mut)}
+.srall #pods:not(:empty)::before{content:"Podcasts";margin-bottom:8px}
 .srall #artists:not(:empty)::before{content:"Artists"}
 .srall #albums:not(:empty)::before{content:"Albums"}
 .srall #songs:not(:empty)::before{content:"Songs"}
@@ -4662,7 +4663,7 @@ body button:disabled:not(#_d#_d#_d#_d#_d#_d#_d#_d) svg{fill:var(--off)!important
 </div>
 </div>
 <audio id="au" preload="none"></audio>
-<div class="card grp1 srcc" id="srcc" data-page="home library"><div class="srch"><input id="q" type="search" placeholder="Search songs, albums and artists" autocomplete="off"><div class="seg"><button data-m="all" class="on">All</button><button data-m="aq">Artist</button><button data-m="lq">Album</button><button data-m="sq">Song</button></div></div>
+<div class="card grp1 srcc" id="srcc" data-page="home library"><div class="srch"><input id="q" type="search" placeholder="Search music and podcasts" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"><div class="seg"><button data-m="all" class="on">All</button><button data-m="aq">Artist</button><button data-m="lq">Album</button><button data-m="sq">Song</button><button data-m="pod">Podcast</button></div></div>
 <div class="brw">
 <div class="tabs"><button data-d="ged">Genres</button><button data-d="syd">Styles</button><button data-d="mod">Moods</button></div>
 <div class="tabs" id="libtabs"></div></div>
@@ -4670,14 +4671,14 @@ body button:disabled:not(#_d#_d#_d#_d#_d#_d#_d#_d) svg{fill:var(--off)!important
 <details id="syd" class="tp"><summary>Styles</summary><div style="padding:0 10px 10px"><div class="bk" id="styles"></div></div></details>
 <details id="mod" class="tp"><summary>Moods</summary><div style="padding:0 10px 10px"><div class="bk" id="moods"></div></div></details>
 <div id="libs"></div>
+<div id="pods"></div>
 <input id="aq" type="search"><div class="bk" id="artists"></div>
 <input id="lq" type="search"><div class="bk" id="albums"></div>
 <input id="sq" type="search"><div class="bk" id="songs"></div>
 <div id="mixb" class="pick hid"><div class="mixh">Mix</div><div class="chs" id="mixl"></div><div class="mixa"><div class="stseg" id="mixs"><button type="button" data-v="0">Only these</button><button type="button" data-v="1" class="on">With similar artists</button></div><span class="sp"></span><span class="btng"><button type="button" id="mixc">Clear</button><button type="button" id="mixp" class="pri">Play mix</button></span></div></div>
 <div id="sab" class="pick hid"><div class="mixh">Sonic Adventure</div><div class="chs" id="sal"></div><div class="mixa"><span class="sp"></span><span class="btng"><button type="button" id="sac">Clear</button><button type="button" id="sago" class="pri">Play adventure</button></span></div></div></div>
 <div class="card grp1 homec" data-page="library" id="podc"><section><h2>Podcasts</h2>
-<form class="pfind" id="pfind"><input id="pq" class="lsq" type="search" placeholder="Find a podcast, or paste a feed address" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Find a podcast"><button type="submit" class="hs">Find</button></form>
-<div id="pres"></div><div class="hre" id="pshows"></div><div id="pshow" class="hid"></div></section></div>
+<div class="hre" id="pshows"></div><div id="pshow" class="hid"></div></section></div>
 <div class="card grp1 homec" data-page="home">
 <section id="h-st" class="hid"><h2>Your stations</h2><div class="hst" id="hst"></div></section>
 <section id="h-go" class="hid"><h2>Continue listening</h2><div class="hgo" id="hgo"></div></section>
@@ -4755,23 +4756,40 @@ function drawHome(){const s=window.S;if(!HM||!s||!s.stations)return;
 function hrEnds(){const r=$('hre'),b=$('hrb').children;b[0].disabled=r.scrollLeft<4;b[1].disabled=r.scrollLeft+r.clientWidth>r.scrollWidth-4;$('hrb').style.visibility=r.scrollWidth>r.clientWidth+4?'':'hidden';}
 $('hre').addEventListener('scroll',hrEnds,{passive:true});window.addEventListener('resize',hrEnds);
 $('hrb').onclick=e=>{const b=e.target.closest('button');if(b)$('hre').scrollBy({left:b.dataset.d*$('hre').clientWidth*.85,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});};
-/* Podcasts, on the Library page */
+/* Podcasts, on the Search page */
 const mins=t=>{const m=Math.max(1,Math.round(t/60));return m<60?m+' min':Math.floor(m/60)+' h'+(m%60?' '+m%60+' min':'');};
 const podGet=async u=>{try{return await (await fetch(u)).json();}catch(e){return {error:'No answer from Homewave'};}};
 let PSH=null,PSN=40;
-async function loadPods(){const d=await podGet('/api/podcasts');if(d.error)return;
- $('pshows').innerHTML=d.map(x=>'<button type="button" class="hr" data-id="'+esc(x.id)+'" title="'+esc(x.title)+'"><span class="ha">'+artImg(null,'/api/srcart?show='+x.id)+(x.new?'<i class="pnew">'+x.new+' new</i>':'')+'</span><b>'+esc(x.title)+'</b><span>'+esc(x.author||x.n+' episodes')+'</span></button>').join('')||($('pres').childNodes.length?'':'<div class="ngn pnone">Podcasts you follow show here. Names are looked up in Apple\u2019s podcast directory, which gets the words you search for.</div>');}
+async function loadPods(){const d=await podGet('/api/podcasts');if(d.error)return;MINE=d;
+ $('pshows').innerHTML=d.map(x=>'<button type="button" class="hr" data-id="'+esc(x.id)+'" title="'+esc(x.title)+'"><span class="ha">'+artImg(null,'/api/srcart?show='+x.id)+(x.new?'<i class="pnew">'+x.new+' new</i>':'')+'</span><b>'+esc(x.title)+'</b><span>'+esc(x.author||x.n+' episodes')+'</span></button>').join('')||'<div class="ngn pnone">Podcasts you follow show here. Find them with the search box above: type a name and press Enter, or paste a feed address. Names are looked up in Apple\u2019s podcast directory, which gets the words you search for.</div>';}
 $('pshows').onclick=e=>{const b=e.target.closest('.hr');if(b)openShow(b.dataset.id);};
-$('pfind').onsubmit=async e=>{e.preventDefault();const q=$('pq').value.trim();if(!q)return;closeShow();$('pshows').classList.add('hid');$('pres').innerHTML='<div class="ngn">Looking…</div>';
- const d=await podGet('/api/podfind?q='+encodeURIComponent(q));if($('pq').value.trim()!==q)return;
- $('pres').innerHTML=d.error?'<div class="ngn">'+esc(d.error)+'</div>':(d.length?d.map((x,i)=>'<div class="pr"><span class="ha">'+artImg(null,/^https:/.test(x.art)?x.art:'')+'</span><span class="ht"><b>'+esc(x.title)+'</b><span>'+esc(x.author)+(x.n?' \u00b7 '+x.n+' episodes':'')+'</span></span><button type="button" class="hs" data-i="'+i+'"'+(x.mine?' disabled':'')+'>'+(x.mine?'Following':'Follow')+'</button></div>').join(''):'<div class="ngn">No podcasts found</div>');
- $('pres').onclick=async ev=>{const b=ev.target.closest('button');if(!b)return;
-  const x=d[+b.dataset.i];b.disabled=true;b.textContent='Adding…';await act('podfollow?u='+encodeURIComponent(x.url)+'&art='+encodeURIComponent(x.art||''));await loadPods();
-  const ok=/^Following /.test($('msg').textContent);b.textContent=ok?'Following':'Follow';b.disabled=ok;};};
-/* an empty box: back to the podcasts followed */
-$('pq').addEventListener('input',()=>{if($('pq').value||!$('pres').childNodes.length)return;$('pres').innerHTML='';if(!PSH)$('pshows').classList.remove('hid');loadPods();});
+/* podcasts in the search box: the ones followed show while typing; new ones are looked up with Enter or the button,
+   so only then do the words go to Apple's directory */
+let MINE=null,PF=null;
+const podOn=()=>SM==='all'||SM==='pod';
+function drawFound(){const q=$('q').value.trim(),lq=q.toLowerCase(),url=/^https?:\/\//i.test(q);if(PF&&PF.q!==q)PF=null;
+ if(!podOn()||q.length<2){$('pods').innerHTML='';return;}
+ const m=url?[]:(MINE||[]).filter(x=>(x.title+' '+x.author).toLowerCase().includes(lq)),names=m.map(x=>x.title);
+ const row=(x,art,b)=>'<div class="pr"><span class="ha">'+art+'</span><span class="ht"><b>'+esc(x.title)+'</b><span>'+esc(x.author||'')+(x.n?' \u00b7 '+x.n+' episodes':'')+'</span></span>'+b+'</div>';
+ let h=m.map(x=>row(x,artImg(null,'/api/srcart?show='+x.id),'<button type="button" class="hs" data-id="'+esc(x.id)+'">Open</button>')).join('');
+ if(!PF)h+='<button type="button" class="hs all" data-look="1">'+(url?'Open this podcast address':'Find \u201c'+esc(q)+'\u201d in podcasts')+'</button>';
+ else if(!PF.d)h+='<div class="ngn">Looking for podcasts…</div>';
+ else if(PF.d.error)h+='<div class="ngn">'+esc(PF.d.error)+'</div>';
+ else{const f=PF.d.map((x,i)=>[x,i]).filter(([x])=>!(x.mine&&names.includes(x.title))),few=SM==='all'?f.slice(0,4):f;
+  h+=few.map(([x,i])=>row(x,artImg(null,/^https:/.test(x.art)?x.art:''),'<button type="button" class="hs" data-i="'+i+'"'+(x.mine||x.busy?' disabled':'')+'>'+(x.busy?'Adding…':x.mine?'Following':'Follow')+'</button>')).join('')||(m.length?'':'<div class="ngn">No podcasts found</div>');
+  if(f.length>few.length)h+='<button type="button" class="hs all" data-all="1">Show all '+f.length+' podcasts</button>';}
+ $('pods').innerHTML=h;}
+async function lookPods(){const q=$('q').value.trim();if(!podOn()||q.length<2||PF&&PF.q===q&&(!PF.d||!PF.d.error))return;const me=PF={q,d:null};drawFound();
+ const d=await podGet('/api/podfind?q='+encodeURIComponent(q));if(PF!==me)return;me.d=d;drawFound();}
+$('pods').onclick=async e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.look){lookPods();return;}if(b.dataset.all){setSM('pod');return;}
+ if(b.dataset.id){const id=b.dataset.id;go('library');openShow(id);setTimeout(()=>$('podc').scrollIntoView({block:'start'}),150);return;}
+ const x=PF.d[+b.dataset.i];x.busy=true;drawFound();await act('podfollow?u='+encodeURIComponent(x.url)+'&art='+encodeURIComponent(x.art||''));
+ x.busy=false;x.mine=/^Following /.test($('msg').textContent);await loadPods();drawFound();};
+$('q').addEventListener('keydown',e=>{if(e.key==='Enter'&&podOn()&&$('q').value.trim().length>1){lookPods();$('q').blur();}});
+$('q').addEventListener('focus',()=>{if(!MINE)loadPods().then(drawFound);});
 function closeShow(){PSH=null;$('pshow').classList.add('hid');$('pshows').classList.remove('hid');}
-async function openShow(id){if(!PSH||PSH.id!==id){PSN=40;$('pres').innerHTML='';$('pq').value='';$('pshows').classList.add('hid');$('pshow').classList.remove('hid');$('pshow').innerHTML='<div class="ngn">Opening…</div>';PSH={id};}
+async function openShow(id){if(!PSH||PSH.id!==id){PSN=40;$('q').value='';runQ();$('pshows').classList.add('hid');$('pshow').classList.remove('hid');$('pshow').innerHTML='<div class="ngn">Opening…</div>';PSH={id};}
  const d=await podGet('/api/podcast?id='+encodeURIComponent(id));if(!PSH||PSH.id!==id)return;
  if(d.error){$('pshow').innerHTML='<div class="ngn">'+esc(d.error)+'</div><button type="button" class="hs all" data-b="back">Back to podcasts</button>';return;}PSH=d;drawShow();}
 const podDay=t=>t?new Date(t*1000).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'}):'';
@@ -4792,7 +4810,7 @@ async function loadSources(){let d;try{d=await (await fetch('/api/sources')).jso
  $('sum-src').textContent=d.sources.map(x=>x.name).join(' \u00b7 ');
  $('srcl').innerHTML=d.sources.map(x=>{const st=SRCST[x.state]||[x.state,'bad'];return '<div class="srcr"><div><b>'+esc(x.name)+'</b><span class="'+st[1]+'">'+esc(st[0])+'</span>'+(x.libraries!=null?'<span>'+x.libraries+(x.libraries===1?' library':' libraries')+'</span>':'')+(x.count?'<span>'+esc(x.count)+'</span>':'')+(x.builtin?'<span class="srcb">Built in</span>':'')+(x.kind==='podcasts'?'<button type="button" class="srcp">'+(x.state==='ready'?'Find podcasts':'Open podcasts')+'</button>':'')+'</div><span>Can: '+x.can.map(a=>esc(SRCAB[a]||a)).join(', ')+'</span></div>';}).join('');
  $('srcn').textContent='';}
-$('srcl').addEventListener('click',e=>{if(!e.target.closest('.srcp'))return;go('library');setTimeout(()=>{$('podc').scrollIntoView({block:'start'});if(!$('pshows').querySelector('.hr'))$('pq').focus({preventScroll:true});},150);});
+$('srcl').addEventListener('click',e=>{if(!e.target.closest('.srcp'))return;go('library');setTimeout(()=>{$('podc').scrollIntoView({block:'start'});if(!$('pshows').querySelector('.hr')){setSM('pod');$('q').focus();}},150);});
 /* the bar under the menu */
 let pbK=null,volHold=0;
 function bar(s){document.body.classList.toggle('playing',!!s.radio&&!s.paused);const r=s.rows||{},t=s.title||(s.radio?'-':'Radio is off');$('pbt').textContent=t;$('pbs').textContent=s.artist||(s.radio?'':'Tap play to start');
@@ -4974,7 +4992,7 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('keyup',e=>{const k=e.key.toLowerCase();
  if(kh[k]){endHold(kh[k],k==='d'||k==='arrowright');delete kh[k];}});
 let AR=null,AL=null;
-let SM='all';  /* what the search looks for: all, or aq artists, lq albums, sq songs */
+let SM='all';  /* what the search looks for: all, or aq artists, lq albums, sq songs, pod podcasts */
 function srt(list,q,key){const top=SM==='all'?6:40;return list.filter(x=>key(x).toLowerCase().includes(q)).sort((a,b)=>(key(b).toLowerCase().startsWith(q))-(key(a).toLowerCase().startsWith(q))).slice(0,top);}
 async function loadArtists(){if(AR)return;try{const r=await fetch('/api/artists');AR=await r.json();drawArtists();}catch(e){}}
 async function loadAlbums(){if(AL)return;try{const r=await fetch('/api/albums');AL=await r.json();drawAlbums();}catch(e){}}
@@ -5107,10 +5125,10 @@ function wireTabs(row){const bs=[...row.querySelectorAll('button')];
  bs.forEach(b=>{const d=$(b.dataset.d);d.addEventListener('toggle',()=>b.classList.toggle('on',d.open));
   b.addEventListener('click',()=>{const o=!d.open;document.querySelectorAll('.brw .tabs button').forEach(x=>{const xd=x.dataset.d&&$(x.dataset.d);if(x!==b&&xd)xd.open=false;});d.open=o;});});}
 document.querySelectorAll('.tabs').forEach(wireTabs);
-function wrapQ(id){const i=$(id),w=document.createElement('span');w.className='qw'+(['q','pq','stq'].includes(id)?' qf':'');i.parentNode.insertBefore(w,i);w.appendChild(i);
+function wrapQ(id){const i=$(id),w=document.createElement('span');w.className='qw'+(['q','stq'].includes(id)?' qf':'');i.parentNode.insertBefore(w,i);w.appendChild(i);
  const x=document.createElement('button');x.type='button';x.className='qx';x.setAttribute('aria-label','Clear search');x.innerHTML='&times;';w.appendChild(x);
  x.addEventListener('click',()=>{i.value='';i.dispatchEvent(new Event('input'));i.focus();});}
-['q','pq','stq'].forEach(wrapQ);
+['q','stq'].forEach(wrapQ);
 const ICB='M17.71 7.71 12 2h-1v7.59L6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 11 14.41V22h1l5.71-5.71-4.3-4.29 4.3-4.29zM13 5.83l1.88 1.88L13 9.59V5.83zm1.88 10.46L13 18.17v-3.76l1.88 1.88z',ICW='M1 9l2 2c4.97-4.97 13.03-4.97 18 0l2-2C16.93 2.93 7.08 2.93 1 9zm8 8 3 3 3-3c-1.65-1.66-4.34-1.66-6 0zm-4-4 2 2c2.76-2.76 7.24-2.76 10 0l2-2C15.14 9.14 8.87 9.14 5 13z';
 const ICL='M17 2H7c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-5 2c1.1 0 2 .9 2 2s-.9 2-2 2-2-.9-2-2 .9-2 2-2zm0 16c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z';
 const ICE='M13 22h8v-7h-3v-4h-5V9h3V2H8v7h3v2H6v4H3v7h8v-7H8v-2h8v2h-3z';  /* AES67: a network */
@@ -5489,7 +5507,7 @@ const TIPS=[
 ['.lbox.lis .bkb','Play from where you left off'],['.lbox.mus .bkb.alb','Show the songs on this album'],
 ['#artists .bkb','Play everything by this artist, shuffled'],['#albums .bkb','Play this album in track order'],
 ['#songs .bkb','Play this song next'],['.bko','Start from the beginning'],['.pb','Play everything by this artist'],
-['#q','Type at least 2 letters'],['.seg button[data-m=aq]','Search artists'],['.seg button[data-m=lq]','Search albums'],['.seg button[data-m=sq]','Search songs'],['.tgl[data-kind=style]','Play everything in this style'],['.tgl[data-kind=mood]','Play songs with this mood'],['#styles .tagc button','Play everything in this style'],['#moods .tagc button','Play songs with this mood'],
+['#q','Type at least 2 letters'],['.seg button[data-m=aq]','Search artists'],['.seg button[data-m=lq]','Search albums'],['.seg button[data-m=sq]','Search songs'],['.seg button[data-m=pod]','Search podcasts'],['.tgl[data-kind=style]','Play everything in this style'],['.tgl[data-kind=mood]','Play songs with this mood'],['#styles .tagc button','Play everything in this style'],['#moods .tagc button','Play songs with this mood'],
 ['.qx','Clear the search'],['.brw .tabs button','Show or hide this list'],['#libtabs button','Show or hide the albums in this library'],['#lis','Play the radio in this browser instead of the speaker'],['#lis.on','Send the sound back to the speaker'],['#simw button[onclick*=albumradio]','Play this album, then albums that sound like it'],['#simw button[onclick*=trackradio]','A radio of songs that sound like this one'],['#ntabs button[data-p=queue]','Show or hide the songs before and after this one'],['#ntabs button[data-p=lyrics]','Show or hide the lyrics'],['#ntabs button[data-p=more]','Rating, repeat, night mode, Guest DJ, similar music and track details'],['#nback','Back'],['#pbm','Play / pause'],['#volr','Speaker volume'],['.hc','Go on from where you left off'],['.hcx','Take this out of the list. Your place is kept, and it is back once you play it again'],['#ngt','Night mode on / off: gently cuts the bass'],['.hs','Play this station'],['.hs.all','Show every station'],['.seg button[data-m=all]','Search songs, albums and artists'],
 
 ['#qsn','Name for the new station'],['#qsb','Keep this playlist as a station (a Plex playlist marked (Hw))'],
@@ -5527,12 +5545,13 @@ tips();
 function pc(x){return Math.min(100,Math.round(x.el/x.tot*100));}
 function hms(t){t=Math.floor(t||0);const h=Math.floor(t/3600),m=Math.floor(t%3600/60),c=t%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(c).padStart(2,'0');}
 function prog(x){if(!x.ch)return x.n+(x.n===1?' track':' tracks');return (x.n>1?x.ch+'/'+x.n+' · ':'')+(x.tot?pc(x)+'%':'');}
-function runQ(){$('srcc').classList.toggle('srall',SM==='all');['aq','lq','sq'].forEach(id=>{const e=$(id);const v=SM==='all'||id===SM?$('q').value:'';if(e.value!==v){e.value=v;e.dispatchEvent(new Event('input'));}});}
+function runQ(){$('srcc').classList.toggle('srall',SM==='all');['aq','lq','sq'].forEach(id=>{const e=$(id);const v=SM==='all'||id===SM?$('q').value:'';if(e.value!==v){e.value=v;e.dispatchEvent(new Event('input'));}});drawFound();}
 $('q').addEventListener('input',runQ);
-const smFocus=()=>(SM==='all'?['aq','lq']:[SM]).forEach(id=>$(id).dispatchEvent(new Event('focus')));
+const smFocus=()=>(SM==='all'?['aq','lq']:SM==='pod'?[]:[SM]).forEach(id=>$(id).dispatchEvent(new Event('focus')));
 $('q').addEventListener('focus',smFocus);
-document.querySelectorAll('.srch .seg button').forEach(b=>b.onclick=()=>{SM=b.dataset.m;document.querySelectorAll('.srch .seg button').forEach(x=>x.classList.toggle('on',x===b));
- $('q').placeholder=SM==='all'?'Search songs, albums and artists':'Search '+b.textContent.toLowerCase();smFocus();runQ();$('q').focus();});
+function setSM(m){SM=m;let t='';document.querySelectorAll('.srch .seg button').forEach(x=>{const on=x.dataset.m===m;x.classList.toggle('on',on);if(on)t=x.textContent.toLowerCase();});
+ $('q').placeholder=m==='all'?'Search music and podcasts':m==='pod'?'Podcast name or feed address':'Search '+t;smFocus();runQ();}
+document.querySelectorAll('.srch .seg button').forEach(b=>b.onclick=()=>{setSM(b.dataset.m);$('q').focus();});
 document.addEventListener('click',e=>{if(e.target.closest('#artists button,#albums button,#songs button')&&!e.target.closest('.mx')){$('q').value='';setTimeout(runQ,0);}},true);
 function libHead(box,t){const h=document.createElement('div');h.className='bka';h.textContent=t;box.appendChild(h);return h;}
 function libBtn(t,sub){const e=document.createElement('button');e.className='bkb';e.innerHTML='<div class="t"><b>'+esc(t)+'</b>'+(sub?'<span>'+esc(sub)+'</span>':'')+'</div>';return e;}

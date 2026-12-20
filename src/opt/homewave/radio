@@ -21,12 +21,12 @@ SOCK = '/tmp/radio-mpv.sock'
 CFG = os.path.expanduser('~/Homewave')
 
 def pretty(s):
-    return radiocfg.st_name(s).lstrip('_').title().replace('Mpb', 'MPB').replace('Idm', 'IDM').replace('0S', '0s').replace('Dj ', 'DJ ')
+    return radiocfg.title(radiocfg.st_name(s).lstrip('_'))
 
 def full(k):
     """A station's name where its group is not shown: the group is added when the name is used twice."""
     try:
-        return pretty(radiocfg.st_label(k, names()))
+        return radiocfg.st_label(k, names(), pretty)
     except (OSError, ValueError):
         return pretty(k)
 
