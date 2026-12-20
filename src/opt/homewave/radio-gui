@@ -4525,7 +4525,8 @@ body[data-view=now] .pbar{display:none}
 .homec section.hid,#p-queue.hid,#p-more.hid{display:none}
 .homec :is(.hc,.hs,.hr){min-width:0;text-align:left;color:var(--fg)}
 .homec b{color:var(--hi);font-weight:600;font-size:var(--f-m)}
-.hgo{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+.hgo{padding-bottom:3px}
+.hrow .hcw{flex:0 0 min(290px,86%);scroll-snap-align:start}
 .hc{display:flex;align-items:center;gap:11px;padding:9px;border-radius:var(--r);background:var(--ctl)}
 .hcw{position:relative;display:grid;min-width:0}
 .hcw .hc{padding-right:34px}
@@ -4549,11 +4550,11 @@ body[data-view=now] .pbar{display:none}
 .hrow .hr{flex:0 0 calc((100% - 60px)/5.5);scroll-snap-align:start}
 .hrh{display:flex;align-items:center;justify-content:space-between;min-height:var(--h);margin-bottom:8px}
 .hrh h2{margin:0!important}
-#hrb svg{width:20px;height:20px;fill:currentColor;display:block}
-@media (any-hover:none){#hrb{display:none!important}}
+.hrb svg{width:20px;height:20px;fill:currentColor;display:block}
+@media (any-hover:none){.hrb{display:none!important}}
 @media (max-width:600px){.hrow .hr{flex-basis:calc((100% - 36px)/3.4)}}
 @media (hover:hover){.hc:hover,.hs:hover{background:var(--ctlh)}.hr:hover b{color:var(--acc)}}
-@media (max-width:600px){.hgo{grid-template-columns:minmax(0,1fr)}.hre{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:600px){.hre{grid-template-columns:repeat(3,minmax(0,1fr))}}
 /* while searching, the results take the place of the Home page */
 #srcc:has(#q:not(:placeholder-shown))~.homec{display:none}
 /* Podcasts */
@@ -4778,8 +4779,8 @@ body button:disabled:not(#_d#_d#_d#_d#_d#_d#_d#_d) svg{fill:var(--off)!important
 <div class="hre" id="pshows"></div><div id="pshow" class="hid"></div></section></div>
 <div class="card grp1 homec" data-page="home">
 <section id="h-st" class="hid"><h2>Your stations</h2><div class="hst" id="hst"></div></section>
-<section id="h-go" class="hid"><h2>Continue listening</h2><div class="hgo" id="hgo"></div></section>
-<section id="h-re" class="hid"><div class="hrh"><h2>Recently played</h2><span class="btng" id="hrb"><button type="button" data-d="-1" aria-label="Scroll back"><svg viewBox="0 0 24 24"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z"/></svg></button><button type="button" data-d="1" aria-label="Scroll on"><svg viewBox="0 0 24 24"><path d="M8.6 16.6 10 18l6-6-6-6-1.4 1.4 4.6 4.6z"/></svg></button></span></div><div class="hre hrow" id="hre"></div></section></div>
+<section id="h-go" class="hid"><div class="hrh"><h2>Continue listening</h2><span class="btng hrb"><button type="button" data-d="-1" aria-label="Scroll back"><svg viewBox="0 0 24 24"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z"/></svg></button><button type="button" data-d="1" aria-label="Scroll on"><svg viewBox="0 0 24 24"><path d="M8.6 16.6 10 18l6-6-6-6-1.4 1.4 4.6 4.6z"/></svg></button></span></div><div class="hgo hrow" id="hgo"></div></section>
+<section id="h-re" class="hid"><div class="hrh"><h2>Recently played</h2><span class="btng hrb"><button type="button" data-d="-1" aria-label="Scroll back"><svg viewBox="0 0 24 24"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z"/></svg></button><button type="button" data-d="1" aria-label="Scroll on"><svg viewBox="0 0 24 24"><path d="M8.6 16.6 10 18l6-6-6-6-1.4 1.4 4.6 4.6z"/></svg></button></span></div><div class="hre hrow" id="hre"></div></section></div>
 <div class="card grp1" data-page="stations"><div id="stations"></div>
 <div class="gadd"><button type="button" id="gnew" class="hs">+ New group</button></div></div>
 <div id="lb"><img id="lbi" alt=""></div>
@@ -4847,17 +4848,18 @@ function drawHome(){const s=window.S;if(!HM||!s||!s.stations)return;
  const st=[...new Set([cur,...HM.stations.map(by),...s.stations].filter(Boolean))].slice(0,8);
  const k=JSON.stringify([goes,st,HM.recent]);if(k===hmK)return;hmK=k;
  $('h-go').classList.toggle('hid',!goes.length);$('h-st').classList.toggle('hid',!st.length);$('h-re').classList.toggle('hid',!HM.recent.length);
- $('hgo').innerHTML=goes.map((x,i)=>'<div class="hcw"><button type="button" class="hc" data-i="'+i+'"><span class="ha">'+artImg(x.rk,x.art)+'</span><span class="ht"><b>'+esc(x.title)+'</b><span>'+esc(x.sub||'')+'</span><span>'+(x.left?mins(x.left)+' left':'At '+hms(x.pos))+'</span></span></button><button type="button" class="hcx" data-i="'+i+'" aria-label="Take '+esc(x.title)+' out of this list">&times;</button></div>').join('');
- $('hgo').querySelectorAll('.hcx').forEach(b=>b.onclick=()=>act('homehide?k='+encodeURIComponent(goes[+b.dataset.i].id)).then(loadHome));
+ const gat=$('hgo').scrollLeft;$('hgo').innerHTML=goes.map((x,i)=>'<div class="hcw"><button type="button" class="hc" data-i="'+i+'"><span class="ha">'+artImg(x.rk,x.art)+'</span><span class="ht"><b>'+esc(x.title)+'</b><span>'+esc(x.sub||'')+'</span><span>'+(x.left?mins(x.left)+' left':'At '+hms(x.pos))+'</span></span></button><button type="button" class="hcx" data-i="'+i+'" aria-label="Take '+esc(x.title)+' out of this list">&times;</button></div>').join('');
+ $('hgo').scrollLeft=gat;$('hgo').querySelectorAll('.hcx').forEach(b=>b.onclick=()=>act('homehide?k='+encodeURIComponent(goes[+b.dataset.i].id)).then(loadHome));
  $('hgo').querySelectorAll('.hc').forEach(b=>b.onclick=()=>{const x=goes[+b.dataset.i];act(x.station?'station/'+by(x.station).n:x.act);});
  $('hst').innerHTML=st.map(x=>'<button type="button" class="hs'+(x.cur?' cur':'')+'" data-n="'+x.n+'">'+esc(x.name)+'</button>').join('')+'<button type="button" class="hs all">All stations</button>';
  [...$('hst').children].forEach(b=>b.onclick=()=>b.dataset.n?act('station/'+b.dataset.n):go('stations'));
  const at=$('hre').scrollLeft;$('hre').innerHTML=HM.recent.map((x,i)=>{const j=x.t.indexOf(' - '),a=j>0?x.t.slice(0,j):'',t=j>0?x.t.slice(j+3):x.t;return '<button type="button" class="hr" data-i="'+i+'" title="Play '+esc(x.t)+' next"><span class="ha">'+artImg(x.rk)+'</span><b>'+esc(t)+'</b><span>'+esc(a)+'</span></button>';}).join('');
  [...$('hre').children].forEach(b=>b.onclick=()=>act('song?f='+encodeURIComponent(HM.recent[+b.dataset.i].f)));$('hre').scrollLeft=at;hrEnds();}
-/* Recently played is one row: swipe it, or use the arrows with a mouse */
-function hrEnds(){const r=$('hre'),b=$('hrb').children;b[0].disabled=r.scrollLeft<4;b[1].disabled=r.scrollLeft+r.clientWidth>r.scrollWidth-4;$('hrb').style.visibility=r.scrollWidth>r.clientWidth+4?'':'hidden';}
-$('hre').addEventListener('scroll',hrEnds,{passive:true});window.addEventListener('resize',hrEnds);
-$('hrb').onclick=e=>{const b=e.target.closest('button');if(b)$('hre').scrollBy({left:b.dataset.d*$('hre').clientWidth*.85,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});};
+/* Continue listening and Recently played are one row each: swipe it, or use the arrows with a mouse */
+function hrEnds(){['hgo','hre'].forEach(k=>{const r=$(k),h=r.parentNode.querySelector('.hrb'),b=h.children;b[0].disabled=r.scrollLeft<4;b[1].disabled=r.scrollLeft+r.clientWidth>r.scrollWidth-4;h.style.visibility=r.scrollWidth>r.clientWidth+4?'':'hidden';});}
+window.addEventListener('resize',hrEnds);
+['hgo','hre'].forEach(k=>{const r=$(k);r.addEventListener('scroll',hrEnds,{passive:true});
+ r.parentNode.querySelector('.hrb').onclick=e=>{const b=e.target.closest('button');if(b)r.scrollBy({left:b.dataset.d*r.clientWidth*.85,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});};});
 /* Podcasts, on the Search page */
 const mins=t=>{const m=Math.max(1,Math.round(t/60));return m<60?m+' min':Math.floor(m/60)+' h'+(m%60?' '+m%60+' min':'');};
 const podGet=async u=>{try{return await (await fetch(u)).json();}catch(e){return {error:'No answer from Homewave'};}};
