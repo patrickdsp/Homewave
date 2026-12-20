@@ -235,7 +235,7 @@ class Folders(unittest.TestCase):
         self.assertIn('Long', out)
         self.assertIn('[Shuffle]', out)
         self.assertNotIn('Similar songs', out)  # Plex does not know this song
-        self.assertNotIn('Favourite', out.split('Your stations')[0])
+        self.assertNotIn('Favourite', out.split('Recent stations')[0])
         web.post('next')
         until(lambda s: s.get('title') == 'Next' and s.get('artist') == 'Dee')
 

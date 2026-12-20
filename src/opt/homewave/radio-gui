@@ -4766,7 +4766,7 @@ body.live :is(#seek,.times,#rate,#fav),body.live #pbk{display:none!important}
 body.lwait #livb svg{display:none}
 #liva{margin-left:auto}
 @media (max-width:360px){body .srch .seg>button{font-size:11px!important}}
-#hctl:not(#_h#_h#_h#_h#_h#_h#_h#_h) .ntabs>:disabled{color:var(--off)!important}
+#nowc:not(#_h#_h#_h#_h#_h#_h#_h#_h) .ntabs>:disabled{color:var(--off)!important}
 .djw:has(select:disabled){pointer-events:none}
 .djw:has(select:disabled) :is(*,#_h#_h#_h#_h#_h#_h#_h#_h){color:var(--off)!important;fill:var(--off)!important;opacity:1}
 body.lwait #livb b{background:var(--ctl);color:var(--lab)}
@@ -4839,19 +4839,19 @@ body .ntabs>button{flex:1;height:40px!important}
 .hi{display:none!important}
 /* Home: the play bar and the player's controls are one block. What shows something is a row of icons; what changes the
    music (Guest DJ, similar albums and songs) are buttons, as on Now Playing */
-body[data-view=home] .pbar{margin-bottom:0}
-body[data-view=home] .pbar.join{border-radius:16px 16px 0 0;border-bottom-color:transparent;box-shadow:none}
-#hctl:not(#_h#_h#_h#_h#_h#_h#_h#_h){display:flex;flex-direction:column;margin:0 0 14px;padding:6px 10px 10px;background:var(--card2);border:1px solid var(--line);border-top:0;border-radius:0 0 16px 16px}
-#hctl:not(#_h#_h#_h#_h#_h#_h#_h#_h)>:is(#p-queue,#lyr,#p-more){order:2}
-#hctl:not(#_h#_h#_h#_h#_h#_h#_h#_h) .ntabs{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));height:auto;margin:8px 0 0}
-#hctl:not(#_h#_h#_h#_h#_h#_h#_h#_h) .hi{display:block!important}
-#hctl:not(#_h#_h#_h#_h#_h#_h#_h#_h) .ntabs>button{display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:5px!important;height:54px!important;min-width:0;padding:0 2px!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;color:var(--hi)!important}
-#hctl:not(#_h#_h#_h#_h#_h#_h#_h#_h) .ntabs>button+button{box-shadow:inset 1px 0 0 rgba(var(--ink),.10)!important}
-#hctl:not(#_h#_h#_h#_h#_h#_h#_h#_h) .ntabs>button span{font-size:12px;font-weight:500;line-height:1.2}
-#hctl:not(#_h#_h#_h#_h#_h#_h#_h#_h) .ntabs svg{width:22px!important;height:22px!important;fill:currentColor!important}
-#hctl:not(#_h#_h#_h#_h#_h#_h#_h#_h) .ntabs>.on{color:var(--acc)!important}
+/* Home has the whole player at the top; the bar comes in when that is scrolled away, and takes no room of its own */
+body[data-view=home] .pbar{box-sizing:border-box;height:62px;margin-bottom:-62px;visibility:hidden;opacity:0;transition:opacity .15s,visibility .15s}
+body[data-view=home] .pbar.show{visibility:visible;opacity:1}
+body[data-view=home] .nhead{display:none}
+#nowc:not(#_h#_h#_h#_h#_h#_h#_h#_h) .ntabs{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));height:auto;margin:8px 0 0}
+#nowc:not(#_h#_h#_h#_h#_h#_h#_h#_h) .hi{display:block!important}
+#nowc:not(#_h#_h#_h#_h#_h#_h#_h#_h) .ntabs>button{display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:5px!important;height:54px!important;min-width:0;padding:0 2px!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;color:var(--hi)!important}
+#nowc:not(#_h#_h#_h#_h#_h#_h#_h#_h) .ntabs>button+button{box-shadow:inset 1px 0 0 rgba(var(--ink),.10)!important}
+#nowc:not(#_h#_h#_h#_h#_h#_h#_h#_h) .ntabs>button span{font-size:12px;font-weight:500;line-height:1.2}
+#nowc:not(#_h#_h#_h#_h#_h#_h#_h#_h) .ntabs svg{width:22px!important;height:22px!important;fill:currentColor!important}
+#nowc:not(#_h#_h#_h#_h#_h#_h#_h#_h) .ntabs>.on{color:var(--acc)!important}
 @media (max-width:360px){.nowc .simw>button{padding:0 4px;gap:5px;font-size:13px!important}}
-@media (hover:hover){#hctl:not(#_h#_h#_h#_h#_h#_h#_h#_h) .ntabs>:not(:disabled):hover{background:var(--ctlh)!important}}
+@media (hover:hover){#nowc:not(#_h#_h#_h#_h#_h#_h#_h#_h) .ntabs>:not(:disabled):hover{background:var(--ctlh)!important}}
 /* buttons that belong together are one pad: the player bar, Maintenance, Browser with the speakers (on a phone with Radio) */
 body .pbar .pbg{flex:none;margin-left:6px}
 body .pbar .pbg:not(#_h#_h#_h#_h#_h#_h#_h#_h#_h)>button{width:42px;min-width:42px;height:40px;padding:0!important}
@@ -4915,8 +4915,7 @@ body button:disabled:not(#_d#_d#_d#_d#_d#_d#_d#_d) svg{fill:var(--off)!important
  window.hwLook=x=>{v=x;try{localStorage.setItem("hw-look",x);}catch(e){}set(1);};window.hwLookGet=()=>v;})();</script>
 <nav class="nav" aria-label="Pages"><a class="brand" href="#home" aria-label="Homewave, to Home"><svg viewBox="0 0 32 32" aria-hidden="true"><defs><clipPath id="lgc"><circle cx="16" cy="16" r="12.4"/></clipPath></defs><circle class="lr" cx="16" cy="16" r="14"/><g clip-path="url(#lgc)"><path class="lw" d="M-20 10.6C-17.81 10.6 -16.19 21 -14 21C-11.81 21 -10.19 10.6 -8 10.6C-5.81 10.6 -4.19 21 -2 21C0.19 21 1.81 10.6 4 10.6C6.19 10.6 7.81 21 10 21C12.19 21 13.81 10.6 16 10.6C18.19 10.6 19.81 21 22 21C24.19 21 25.81 10.6 28 10.6C30.19 10.6 31.81 21 34 21C36.19 21 37.81 10.6 40 10.6C42.19 10.6 43.81 21 46 21C48.19 21 49.81 10.6 52 10.6"/></g></svg><span>Home<i>wave</i></span></a><a href="#home" data-go="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg><span>Home</span></a><a href="#library" data-go="library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z"/></svg><span>Search</span></a><a href="#stations" data-go="stations"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.24 6.15C2.51 6.43 2 7.17 2 8v12c0 1.1.89 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.11-.89-2-2-2H8.3l8.26-3.34L15.88 1 3.24 6.15zM7 20c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm13-8h-2v-2h-2v2H4V8h16v4z"/></svg><span>Stations</span></a><a href="#settings" data-go="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94s-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7 7 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.47.47 0 0 0-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.48.48 0 0 0-.59.22L2.74 8.87a.47.47 0 0 0 .12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54a6.7 6.7 0 0 0 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.47.47 0 0 0-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg><span>Settings</span></a></nav>
 <div class="pbar" id="pbar"><a class="pbi" href="#now" title="Show Now Playing"><span class="pba"><i class="wvm" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M-20 15c3 6 5 6 7 0s4-6 6 0 4 6 7 0 4-6 6 0 4 6 7 0 4-6 6 0 4 6 7 0 4-6 6 0 4 6 7 0 4-6 6 0"/></svg></i><img id="pba" alt=""></span><span class="pbt"><b id="pbt">-</b><span id="pbs"></span></span><em id="pbl">Live</em></a><span class="btng pbg"><button type="button" id="pbp" aria-label="Previous track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button><button type="button" id="pbm" aria-label="Play or pause"><svg viewBox="0 0 24 24" id="pbpp"></svg></button><button type="button" id="pbn" aria-label="Next track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button></span><a class="pbv" href="#now" title="Speaker and volume"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg><span id="pbv"></span></a><div id="pbk" title="Click or drag to move through the song"><i id="pbf"></i></div></div>
-<div class="card nowc" data-page="home" id="hctl"></div>
-<div class="card nowc" data-page="now" id="nowc">
+<div class="card nowc" data-page="home now" id="nowc">
  <div class="nhead" title="Close the player"><button type="button" id="nback" aria-label="Close the player"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg></button><span id="nst"></span></div>
  <div class="head"><div class="art"><i class="wvm" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M-20 15c3 6 5 6 7 0s4-6 6 0 4 6 7 0 4-6 6 0 4 6 7 0 4-6 6 0 4 6 7 0 4-6 6 0 4 6 7 0 4-6 6 0"/></svg></i><img id="art" alt="" onload="this.style.visibility='visible';this.parentNode.classList.add('has')" onerror="this.style.visibility='hidden';this.parentNode.classList.remove('has')"></div>
  <div class="meta"><div id="title">-</div><div id="artist"></div><div id="album"></div><div class="mline"><span id="year"></span><span id="genre" class="gl"></span><span id="label"></span></div><div class="rline"><div class="rate" id="rate"></div><button id="fav" onclick="act('fav')" aria-label="Favourite"><svg viewBox="0 0 24 24"><path d="M12 20.6C7.6 17 2.9 13.3 2.9 8.9 2.9 6.2 5 4.3 7.4 4.3 9.3 4.3 11 5.3 12 7.1 13 5.3 14.7 4.3 16.6 4.3 19 4.3 21.1 6.2 21.1 8.9 21.1 13.3 16.4 17 12 20.6Z"/></svg></button></div><span id="srcb" class="srcb"></span></div></div>
@@ -5016,7 +5015,7 @@ body button:disabled:not(#_d#_d#_d#_d#_d#_d#_d#_d) svg{fill:var(--off)!important
 <div class="card grp1 homec" data-page="library" id="podc"><section><h2>Podcasts</h2>
 <div class="hre" id="pshows"></div><div id="pshow" class="hid"></div></section></div>
 <div class="card grp1 homec" data-page="home">
-<section id="h-st" class="hid"><h2>Your stations</h2><div class="hst" id="hst"></div></section>
+<section id="h-st" class="hid"><h2>Recent stations</h2><div class="hst" id="hst"></div></section>
 <section id="h-go" class="hid"><div class="hrh"><h2>Continue listening</h2><span class="btng hrb"><button type="button" data-d="-1" aria-label="Scroll back"><svg viewBox="0 0 24 24"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z"/></svg></button><button type="button" data-d="1" aria-label="Scroll on"><svg viewBox="0 0 24 24"><path d="M8.6 16.6 10 18l6-6-6-6-1.4 1.4 4.6 4.6z"/></svg></button></span></div><div class="hgo hrow" id="hgo"></div></section>
 <section id="h-re" class="hid"><div class="hrh"><h2>Recently played</h2><span class="btng hrb"><button type="button" data-d="-1" aria-label="Scroll back"><svg viewBox="0 0 24 24"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z"/></svg></button><button type="button" data-d="1" aria-label="Scroll on"><svg viewBox="0 0 24 24"><path d="M8.6 16.6 10 18l6-6-6-6-1.4 1.4 4.6 4.6z"/></svg></button></span></div><div class="hre hrow" id="hre"></div></section></div>
 <div class="card grp1" data-page="stations"><div id="stations"></div>
@@ -5074,10 +5073,8 @@ let NTAB='',tagAll=false;
 function nowTab(p,keep){NTAB=p===NTAB&&!keep?'':p;$('p-queue').classList.toggle('hid',NTAB!=='queue');$('p-more').classList.toggle('hid',NTAB!=='more');$('lyr').classList.toggle('on',NTAB==='lyrics');
  $('ntabs').querySelectorAll('[data-p]').forEach(b=>{b.classList.toggle('on',b.dataset.p===NTAB);b.setAttribute('aria-expanded',b.dataset.p===NTAB);});
  if(NTAB==='queue')qOpen();else qClose();if(NTAB==='lyrics'){lyK=null;loadLyrics();}if(VIEW!=='home')try{localStorage.setItem('hw-ntab',NTAB);}catch(e){}}
-/* Guest DJ, similar music, Queue, Lyrics, Details and Night are on Home and on Now Playing: one set, moved to the page
-   that shows. Home starts with them folded, Now Playing as it was left */
-function ctlTo(v){if(v!=='home'&&v!=='now')return;const to=$(v==='home'?'hctl':'nowc');if($('simw').parentNode!==to)to.append(...['simw','ntabs','p-queue','lyr','p-more'].map($));
- let t='';if(v==='now')try{t=localStorage.getItem('hw-ntab')||'';}catch(e){}nowTab(t,true);}
+/* Home and Now Playing have the same player. Home starts with Queue, Lyrics and Details folded, Now Playing as it was left */
+function ctlTo(v){if(v!=='home'&&v!=='now')return;let t='';if(v==='now')try{t=localStorage.getItem('hw-ntab')||'';}catch(e){}nowTab(t,true);}
 /* the pages: the part after # in the address, so the browser's Back button works */
 const VIEWS=['home','library','stations','settings','now'];let VIEW='',VPREV='home';
 function setView(){let v=location.hash.slice(1);if(!VIEWS.includes(v))v='home';if(v===VIEW)return;if(VIEW&&VIEW!=='now')VPREV=VIEW;VIEW=v;document.body.dataset.view=v;window.scrollTo(0,0);
@@ -5085,11 +5082,12 @@ function setView(){let v=location.hash.slice(1);if(!VIEWS.includes(v))v='home';i
  document.querySelectorAll('.nav a[data-go]').forEach(a=>{const on=a.dataset.go===v;a.classList.toggle('on',on);if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
  const st=v==='settings';$('chips').classList.toggle('hid',!st);$('setl').classList.toggle('hid',!st);if(st){loadSums();loadSources();loadBk();}
  if(v==='home')loadHome();if(v==='library'){loadPods();loadRads();}
- ctlTo(v);pbJoin();if(v==='now')window.dispatchEvent(new Event('resize'));}
+ ctlTo(v);pbShow();if(v==='now'||v==='home')window.dispatchEvent(new Event('resize'));}
 const go=v=>{location.hash=v;};
-/* on Home the play bar is joined to the controls under it until it is scrolled over the page */
-function pbJoin(){$('pbar').classList.toggle('join',VIEW==='home'&&$('hctl').getBoundingClientRect().top>=$('pbar').getBoundingClientRect().bottom-2);}
-window.addEventListener('scroll',pbJoin,{passive:true});window.addEventListener('resize',pbJoin);
+/* on Home the play bar shows once the player's own buttons are out of view; a tap goes back up to them */
+function pbShow(){$('pbar').classList.toggle('show',VIEW==='home'&&$('nowc').querySelector('.tr').getBoundingClientRect().bottom<60);}
+window.addEventListener('scroll',pbShow,{passive:true});window.addEventListener('resize',pbShow);
+$('pbar').addEventListener('click',e=>{if(VIEW==='home'&&e.target.closest('a')){e.preventDefault();window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});}});
 /* the Home page */
 let HM=null,hmK='';
 async function loadHome(){try{HM=await (await fetch('/api/home')).json();}catch(e){return;}drawHome(true);}
@@ -5099,7 +5097,7 @@ const artImg=(k,url)=>WVM+(k||url?'<img src="'+esc(url||'/api/art?k='+encodeURIC
 function drawHome(){const s=window.S;if(!HM||!s||!s.stations)return;
  const by=k=>s.stations.find(x=>x.k===k),cur=s.stations.find(x=>x.cur);
  const goes=HM.go.filter(x=>x.station?by(x.station)&&by(x.station)!==cur:!x.now);
- const st=[...new Set([cur,...HM.stations.map(by),...s.stations].filter(Boolean))].slice(0,8);
+ const st=[...new Set([cur,...HM.stations.map(by),...s.stations].filter(Boolean))].slice(0,4);
  const k=JSON.stringify([goes,st,HM.recent]);if(k===hmK)return;hmK=k;
  $('h-go').classList.toggle('hid',!goes.length);$('h-st').classList.toggle('hid',!st.length);$('h-re').classList.toggle('hid',!HM.recent.length);
  const gat=$('hgo').scrollLeft;$('hgo').innerHTML=goes.map((x,i)=>'<div class="hcw"><button type="button" class="hc" data-i="'+i+'"><span class="ha">'+artImg(x.rk,x.art)+'</span><span class="ht"><b>'+esc(x.title)+'</b><span>'+esc(x.sub||'')+'</span><span>'+(x.left?mins(x.left)+' left':'At '+hms(x.pos))+'</span></span></button><button type="button" class="hcx" data-i="'+i+'" aria-label="Take '+esc(x.title)+' out of this list">&times;</button></div>').join('');

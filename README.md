@@ -227,6 +227,9 @@ Lyrics from Plex's online service need Plex Pass; lyric files (`.lrc`) next to y
   - **Schedule:** type over a time to change it; its station stays. `homewave-setup schedule` can do so too.
   - **Folders** are called **Local Folders** everywhere, and audio sources are listed in alphabetical order.
     **Internet Radio** there has a button that opens its search.
+  - **Home** has the whole player at the top, with the large cover and all controls, on phones and computers. Below it are
+    the last 4 stations as **Recent stations** (it was called Your stations), Continue listening and Recently played. When you scroll down, the
+    small player comes in at the top.
   - **Follow internet radio:** stations you follow have an area of their own on the **Search** page, as podcasts do, also
     in the terminal. They can be mixed into other stations without being stations themselves.
   - **Details** links to the website of the internet radio station or podcast that plays, when it has one.

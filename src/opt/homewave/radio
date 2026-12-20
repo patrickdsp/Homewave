@@ -1178,9 +1178,9 @@ def draw_home(s):
         s.text('Loading\u2026' if 'home' not in NET else 'Web page server not reachable', 'dim')
         return
     ns, cur = names(), current()
-    cells = [(ns.index(k) + 1, full(k), ('station', k), k == cur) for k in d.get('stations') or [] if k in ns]
+    cells = [(ns.index(k) + 1, full(k), ('station', k), k == cur) for k in list(dict.fromkeys([cur, *(d.get('stations') or []), *ns])) if k in ns][:4]
     if cells:
-        s.head('Your stations')
+        s.head('Recent stations')
         s.grid(cells)
         s.gap()
     if any(x.get('station') != cur and not x.get('now') for x in d.get('go') or []):
