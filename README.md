@@ -181,6 +181,7 @@ Lyrics from Plex's online service need Plex Pass; lyric files (`.lrc`) next to y
     Stations that play in order keep their year rules, and saved lists play in their own order.
   - **Now Playing:** year, genre, label and rating by the title, repeat with the player's buttons, and a song that
     can't be played is named with the reason. A song without a cover shows its sound as a moving wave.
+  - **The logo:** the wave is now shaped like a W, and moves while music plays.
   - **Settings backup**, with restore and undo. Passwords and the Plex sign-in are never in it.
   - **The terminal** shows the same pages as the web player. Its **Count as played** switch changed the resume spots
     setting instead; that is fixed.
