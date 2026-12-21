@@ -1,4 +1,4 @@
-# Homewave 2.3.3
+# Homewave 2.4.0
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Website](https://patrickdsp.github.io/Homewave/)** · **[Home Assistant](https://github.com/patrickdsp/homewave-ha)**
 
@@ -162,7 +162,7 @@ Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/p
 
 ## Changelog
 
-**2.3.3** (2026-12-21)
+**2.4.0** (2026-12-21)
 - A new layout, closer to other music apps: the menu at the bottom of a phone and at the side on a computer, and what plays in a bar at the bottom of every page. Tap it for the whole player.
 - **Home** is for browsing: your last stations (up to 12) with a picture, what you were listening to, and everything played lately, podcasts and internet radio too.
 - Internet radio no longer shows under **Continue listening**.
@@ -175,13 +175,15 @@ Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/p
 - Settings is regrouped: night mode sits with the schedule, playlist stations with Audio Sources, and the look and colours
   have a section of their own, Appearance.
 - The terminal has the same layout, with the player on a page of its own (W).
-- The internet radio stations and podcasts you follow show at the bottom of the **Stations** page.
-- The menu keeps your page highlighted while the player is open.
 - Internet radio works as podcasts do: follow a station and it shows in its own area, not in a station group too.
 - Internet radio in a station plays until you press **Next**, without a time limit.
 - Live radio has no waveform, and the red **Live** marker is only on the player.
 - **Scan for speakers** works again.
 - A downloaded settings backup is named `homewave-settings-<date>.json` in every browser.
+
+**2.3.3** (2026-12-20)
+- The internet radio stations and podcasts you follow show at the bottom of the **Stations** page.
+- The menu keeps your page highlighted while the player is open.
 
 **2.3.2** (2026-12-20)
 - **Home** has the whole player at the top, with your last 4 stations below it.

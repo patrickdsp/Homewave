@@ -7247,7 +7247,7 @@ def live_play(uuid):
 
 def live_sync():
     """Every internet radio station that is followed can be picked for the schedule and in Home Assistant, so each has a
-    station that plays it; the pages show them in their own area, not in a station group. Stations added before 2.3.3,
+    station that plays it; the pages show them in their own area, not in a station group. Stations added before 2.4.0,
     when that was apart from following, are followed from now on."""
     r, st = lrad(), st_load()
     have = {sources.live_id(v): k for k, v in st.items() if k != sources.TRY and sources.live_id(v)}
