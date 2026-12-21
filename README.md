@@ -178,6 +178,14 @@ Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/p
 
 ## Changelog
 
+**2.4.2** (2026-12-21)
+
+*Changed*
+- Computer and tablet: the player bar has large artwork, the song's waveform and a menu with lyrics, queue and more
+- Computer: shuffle, repeat, DJ, your rating and the volume are in the player bar
+- Computer: the menu at the side opens your libraries, genres, styles, moods, internet radio and podcasts
+- Phone: the player bar has larger artwork and a round play button
+
 **2.4.1** (2026-12-21)
 
 *Added*
