@@ -262,7 +262,7 @@ class Playing(Base):
         s = self.until(lambda s: on(s) and s['title'] == 'Long Song')
         self.assertEqual(('Bea', None, None), (s['artist'], s['pos'], s['dur']))
         self.assertEqual(['FIP Jazz'], s['rows']['Album:'])
-        self.assertEqual(['KEXP 90.3'], s['rows']['Next up:'])
+        self.assertFalse({'Previous:', 'Next up:'} & {k for k, v in s['rows'].items() if v and v != ['-']})  # not in a list, though Next works
         self.net.title = 'Cid - Other Song'
         self.until(lambda s: s['title'] == 'Other Song')
         for a in ('fwd10', 'seekto/5', 'shuffle', 'repeat'):  # nothing to wind through, shuffle or repeat

@@ -22,7 +22,7 @@ class Plex:
     """Just enough of Plex for building stations: one music library, its genres, and playlists."""
 
     def __init__(self, tracks, playlists=None):
-        self.tracks, self.playlists, self.deleted = tracks, playlists or {}, []
+        self.tracks, self.playlists, self.deleted, self.extra = tracks, playlists or {}, [], {}  # extra: path -> answer
         plex = self
 
         class H(BaseHTTPRequestHandler):
@@ -60,6 +60,8 @@ class Plex:
     def answer(self, path):
         u = urllib.parse.urlsplit(path)
         qs = urllib.parse.parse_qs(u.query)
+        if u.path in self.extra:
+            return self.extra[u.path]
         m = re.fullmatch(r'/playlists/(\d+)/items', u.path)
         if m:
             by = {t['key']: t for t in self.tracks}

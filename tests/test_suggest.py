@@ -63,6 +63,8 @@ class Suggest(unittest.TestCase):
         os.makedirs(box.cfg + '/cache', exist_ok=True)
         mix = {'t': 'Ann', 'sub': 'With Bob', 'rk': '1', 'act': 'mix?a=1&sim=1'}
         box.write('cache/suggest.json', {'day': 'x', 'mixes': [mix], 'like': {}, 'new': []})
+        px.extra = {'/library/metadata/5': '<M><Directory type="artist" thumb="/a.jpg"/></M>', '/library/metadata/6': '<M><Directory type="album" thumb="/b.jpg"/></M>',
+                    '/library/metadata/7': '<M><Track parentThumb="/b.jpg"/></M>', '/a.jpg': 'artist', '/b.jpg': 'cover'}
         web = WebPlayer(box)
         self.addCleanup(web.close)
         for _ in range(20):
@@ -71,6 +73,7 @@ class Suggest(unittest.TestCase):
                 break
             time.sleep(.2)
         self.assertEqual(([mix], {}, []), (h['mixes'], h['like'], h['new']))
+        self.assertEqual(['artist', 'cover', 'cover'], [web.get('/api/art?k=' + k) for k in '567'])  # the pictures on the cards
         for a in (mix['act'], 'album/12'):
             self.assertTrue(pinlock.OPEN.fullmatch(a))
 
