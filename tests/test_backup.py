@@ -46,6 +46,7 @@ class Backup(unittest.TestCase):
 
     def test_there_and_back(self):
         raw, b = self.web.get('/api/backup'), self.box
+        self.assertEqual(json.loads(raw)['stations'], json.loads(self.web.get('/api/backup/homewave-settings-2026-12-20.json'))['stations'])
         before = {f: b.read(f) for f in ('stations.json', 'station-opts.json', 'speakers.json')}
         conf = b.read('config.json')
         # change everything

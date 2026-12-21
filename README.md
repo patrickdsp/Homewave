@@ -164,6 +164,7 @@ Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/p
 **2.3.3** (2026-12-20)
 - The internet radio stations and podcasts you follow show at the bottom of the **Stations** page.
 - The menu keeps your page highlighted while the player is open.
+- A downloaded settings backup is named `homewave-settings-<date>.json` in every browser.
 
 **2.3.2** (2026-12-20)
 - **Home** has the whole player at the top, with your last 4 stations below it.

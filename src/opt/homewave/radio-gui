@@ -4985,7 +4985,7 @@ body button:disabled:not(#_d#_d#_d#_d#_d#_d#_d#_d) svg{fill:var(--off)!important
 </div></details>
 <details data-k="tls"><summary><span class="an">Maintenance</span><span class="as" id="sum-tls"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab" id="tlp">
 <div class="tlg"><button type="button" data-a="restartradio" title="Stop and start the radio, keeping your place">Restart radio</button><button type="button" data-a="restartweb" title="Restart this web page's server">Restart web page</button><button type="button" data-a="updatestations" title="Read genres and styles from Plex and update the stations you have not edited">Update stations</button><button type="button" data-a="rebuildcaches" title="Read years, update stations and rebuild every station's track list (also runs daily at 05:00)">Rebuild caches</button><button type="button" id="tpc" title="Whether the server's firewall lets in what Homewave needs (only reads, changes nothing)">Check ports</button></div>
-<div class="bkr"><span class="bkt">Settings backup</span><div class="btng"><button type="button" id="bkd">Back up</button><button type="button" id="bkf">Restore…</button><button type="button" id="bku" class="hid" title="Put the settings back as they were before the last restore">Undo</button></div><input type="file" id="bki" accept=".json,application/json" class="hid" aria-label="Backup file"></div>
+<div class="bkr"><span class="bkt">Settings backup</span><div class="btng"><button type="button" id="bkd">Back up</button><button type="button" id="bkf">Restore…</button><button type="button" id="bku" class="hid" title="Put the settings back as they were before the last restore">Undo</button></div><input type="file" id="bki" class="hid" aria-label="Backup file"></div>
 <div id="bko" class="hid"><p id="bkw"></p><div class="btng"><button type="button" id="bkn">Cancel</button><button type="button" id="bky">Restore</button></div></div>
 <div class="ngn" id="bkh">Stations, groups, schedule, playback, speakers, podcasts, internet radio and your colours. Passwords and the Plex sign-in are never in a backup.</div>
 <div class="colw" id="colrow"><span>Colours</span><div class="stseg" id="colsw" aria-label="Colours"><button type="button" data-v="default">Default</button><button type="button" data-v="user">User</button></div></div>
@@ -5815,7 +5815,8 @@ let BKT=null;
 async function loadBk(){let d;try{d=await (await fetch('/api/backupinfo')).json();}catch(e){return;}$('bku').classList.toggle('hid',!d.undo);
  $('bkh').textContent='Stations, groups, schedule, playback, speakers, podcasts, internet radio and your colours. Passwords and the Plex sign-in are never in a backup.'+(d.left?' '+d.left+(d.left===1?' podcast is':' podcasts are')+' left out: the address holds a personal key.':'');}
 const say=(t,ms)=>{$('msg').textContent=t;clearTimeout(msgT);msgT=setTimeout(()=>{$('msg').textContent='';},ms||8000);};
-$('bkd').addEventListener('click',()=>{const a=document.createElement('a');a.href='/api/backup';a.download='';document.body.appendChild(a);a.click();a.remove();say('Backup downloaded');});
+$('bkd').addEventListener('click',()=>{const a=document.createElement('a');const t=new Date(),n='homewave-settings-'+[t.getFullYear(),t.getMonth()+1,t.getDate()].map(x=>String(x).padStart(2,'0')).join('-')+'.json';a.href='/api/backup/'+n;a.download=n;  /* the name in the address too, for browsers that go by that */
+ document.body.appendChild(a);a.click();a.remove();say('Backup downloaded');});
 $('bkf').addEventListener('click',()=>{$('bki').value='';$('bki').click();});
 const bkPost=async(u,b)=>{try{return await (await fetch('/api/'+u,{method:'POST',headers:{'Content-Type':'application/json'},body:b})).json();}catch(e){return {status:'No answer from Homewave'};}};
 $('bki').addEventListener('change',async()=>{const f=$('bki').files[0];if(!f)return;$('bko').classList.add('hid');if(f.size>8388608){say('This file is too large for a Homewave backup');return;}
@@ -6422,7 +6423,7 @@ class H(BaseHTTPRequestHandler):
                                  'xf_on': c.get('crossfade_on') is True, 'xf': c.get('crossfade', 4)}), 'application/json')
         elif self.path == '/api/night':
             self.out(json.dumps(night_get()), 'application/json')
-        elif self.path == '/api/backup':
+        elif self.path == '/api/backup' or self.path.startswith('/api/backup/'):  # the file's name follows
             b = backup.text(backup.make()).encode()
             self.send_response(200)
             self.send_header('Content-Type', 'application/json')
