@@ -205,72 +205,73 @@ Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/p
 - A downloaded settings backup has the right file name in every browser
 
 **2.3.3** (2026-12-20)
-- The internet radio stations and podcasts you follow show at the bottom of the **Stations** page.
-- The menu keeps your page highlighted while the player is open.
 
-**2.3.2** (2026-12-20)
-- **Home** has the whole player at the top, with your last 4 stations below it.
-- One station can mix Plex, local folders, podcasts and internet radio.
-- Follow internet radio stations, as you follow podcasts.
-- Type over a time in the schedule to change it.
-- **Details** links to the website of the radio station or podcast that plays.
-- The terminal ignores text pasted by accident.
+*Added*
+- One station can mix Plex, local folders, podcasts and internet radio
+- Internet radio stations can be followed, and are listed with your podcasts on the Stations page
+- A red Live notice while a live stream plays
+- Links to the website of the radio station or podcast in Details
 
-**2.3.1** (2026-12-20)
-- Station editor: **Include** and **Exclude** are back next to the search box.
-- A red **Live** notice shows wherever a live stream is playing.
-- Canada's list has every province and territory.
+*Changed*
+- Home has the whole player at the top, with your last 4 stations below it
+- Times in the schedule can be typed over
+- The menu keeps your page highlighted while the player is open
+
+*Fixed*
+- Include and Exclude are back in the station editor
+- Canada has every province and territory in the internet radio search
+- The terminal ignores text pasted by accident
 
 **2.3.0** (2026-12-20)
-- Play folders of music on the server, also when it is not in Plex.
-- A tidier station editor.
-- Internet radio: play a station without adding it, and pick a state or province.
+
+*Added*
+- Play folders of music on the server, also when it is not in Plex
+- Internet radio: play a station without adding it, and pick a state or province
+
+*Changed*
+- A tidier station editor
 
 **2.2.0** (2026-12-20)
-- Internet radio: find live stations by name, genre or country.
+
+*Added*
+- Internet radio: find live stations by name, genre or country
 
 **2.1.0** (2026-12-20)
-- Separate pages for Home, Search, Stations, Settings and Now Playing, also in the terminal.
-- Podcasts: find, follow and play them, and mix them into stations.
-- One search box for everything.
-- Duplicate stations, and add, remove and fold station groups.
-- Settings backup, with restore and undo.
-- A sound output that hangs is opened again by itself.
-- Other websites cannot control the player, and a saved AirPlay password is never shown.
 
-**2.0.1** (2026-12-17)
-- A sample rate menu for line outs.
-- Similar songs is back, with up to 300 songs.
+*Added*
+- Podcasts: find, follow and play them, and mix them into stations
+- One search box for everything
+- Duplicate stations, and add, remove and fold station groups
+- Settings backup, with restore and undo
+- A sample rate menu for line outs
+
+*Changed*
+- Separate pages for Home, Search, Stations, Settings and Now Playing, also in the terminal
+
+*Fixed*
+- Similar songs is back, with up to 300 songs
+- A sound output that hangs is opened again by itself
+- Other websites cannot control the player
+- A saved AirPlay password is never shown
 
 **2.0.0** (2026-12-17)
-- A redesigned web player, with light, dark and automatic looks and colours you can edit.
-- Crossfade between songs.
-- Guest DJ, the mix builder and Sonic Adventure.
-- Save anything that plays as a station, and sort stations into groups.
-- All Music and Favourites are no longer made by Homewave.
 
-**1.4.0** (2026-12-15)
-- AES67 output for AES67 and RAVENNA gear.
-- The server's line out as a speaker.
+*Added*
+- Web player with light, dark and automatic looks, and colours you can edit
+- Crossfade between songs
+- Guest DJ, the mix builder and Sonic Adventure
+- Stations from genres, styles, moods, years and ratings, sorted into groups
+- Save anything that plays as a station
+- Bluetooth speakers, AirPlay 2 with groups that play in sync, AES67 and RAVENNA, and the line out
+- Star ratings, play counts and smart playlists in Plex
+- Home Assistant finds Homewave by itself
+- Lock screen controls on iPhone and iPad
 
-**1.3.0 to 1.3.13** (2026-12-11 to 2026-12-15)
-- Groups of AirPlay 2 speakers that play in sync.
-- Moods, and year and rating rules for stations.
-- Each station picks its libraries, order and resume.
-- Plays count in Plex.
-- Home Assistant finds Homewave by itself.
-- Lock screen controls on iPhone and iPad.
+*Changed*
+- Renamed from Plex Radio Player to Homewave
 
-**1.2.0 to 1.2.35** (2026-12-10)
-- AirPlay 2 built in, with pairing.
-- One tap to switch speakers, and steadier Bluetooth sound.
-
-**1.1.0 to 1.1.6** (2026-12-08 to 2026-12-10)
-- Renamed from Plex Radio Player to Homewave.
-- Star ratings, and Plex smart playlists from stations.
-
-**1.0.11 to 1.0.14** (2026-12-08)
-- First release on GitHub.
+*Removed*
+- The All Music and Favourites stations are no longer made by Homewave
 
 ## Building from source
 
