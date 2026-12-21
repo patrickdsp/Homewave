@@ -73,12 +73,18 @@ def q(prop):
         s.close()
 
 def send(cmd):
+    """A command to mpv. Waits for its answer: mpv can miss a command when the sender hangs up at once."""
     try:
-        s = socket.socket(socket.AF_UNIX)
-        s.settimeout(3)
-        s.connect(SOCK)
-        s.sendall((json.dumps({"command": cmd}) + "\n").encode())
-        s.close()
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(3)
+            s.connect(SOCK)
+            s.sendall((json.dumps({"command": cmd, "request_id": 8}) + "\n").encode())
+            buf = b''
+            while not re.search(rb'"request_id": ?8\b', buf):
+                chunk = s.recv(65536)
+                if not chunk:
+                    break
+                buf += chunk
     except OSError:
         pass
 

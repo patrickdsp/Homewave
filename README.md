@@ -183,7 +183,7 @@ Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/p
 *Added*
 - PIN lock, off by default, with a choice of what it locks (Settings > Security)
 - Station pictures: a collage of album covers, or your own picture
-- Player bar at the bottom of every page
+- Player bar at the bottom of every page, with an arrow that opens the player
 - Internet radio stations and podcasts can be folded away on the Stations page
 
 *Changed*
@@ -206,6 +206,7 @@ Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/p
 
 *Fixed*
 - Scrubbing on the iPhone lock screen works again
+- Now and then a button press did nothing, or the radio stayed paused
 - Scan for speakers works again
 - A downloaded settings backup has the right file name in every browser
 
