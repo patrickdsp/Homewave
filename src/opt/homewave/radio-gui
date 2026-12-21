@@ -5080,7 +5080,7 @@ body[data-view=stations] .rfw .lrd{position:static;width:44px;height:44px;color:
 .lrw .lrm .ha svg{width:auto;height:auto;margin:0}
 .lrw .lrm .ha .wvm{font-size:22px}
 .picw{display:flex;align-items:center;gap:8px}
-.picw .srab{padding:0 12px;font:inherit;font-weight:500;white-space:nowrap}
+.picw .srab{flex:1 1 auto;justify-content:center;min-width:0;padding:0 8px!important;font-size:14px!important;font-weight:500!important;white-space:nowrap}
 .picw .ha{flex:none;width:48px;height:48px;margin:0}
 .picw .ha .wvm{font-size:30px}
 .picw label{display:inline-flex;align-items:center;cursor:pointer}
