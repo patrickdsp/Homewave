@@ -364,6 +364,9 @@ class Playing(Base):
         self.box.write('sources.json', d)
         self.until(lambda s: s.get('site'))
         self.assertIn('site', self.box.read('sources.json')['radio']['settings']['stations'][gid])
+        for _ in range(20):  # what is typed before the first screen is there is thrown away
+            if '[Home]' in keys('', 1):
+                break
         s = keys('d')
         self.assertIn('https://www.fip.example/jazz', s)
         s = keys('d')  # closes the details; the player stays
