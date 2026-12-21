@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="google-site-verification" content="gzvbT1_htsOgbE5sHhbLebwKFiR5XhEGUsBko7fnQBQ" />
-<title>Homewave for Plex</title>
+<title>Homewave</title>
 <meta name="description" content="Homewave is a headless radio player for your Plex music, podcasts, internet radio and music folders. It runs on your Plex server and plays on Bluetooth, AirPlay 2 and AES67 speakers by itself.">
 <meta name="keywords" content="Plex, radio, music player, podcasts, internet radio, local folders, AirPlay 2, Bluetooth, AES67, RAVENNA, Home Assistant, self-hosted, Debian, Ubuntu">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Homewave for Plex">
+<meta property="og:title" content="Homewave">
 <meta property="og:description" content="Homewave is a headless radio player for your Plex music, podcasts, internet radio and music folders. It runs on your Plex server and plays on Bluetooth, AirPlay 2 and AES67 speakers by itself.">
 <meta property="og:url" content="https://patrickdsp.github.io/Homewave/">
 <meta property="og:image" content="https://patrickdsp.github.io/Homewave/images/player.png">
@@ -134,7 +134,9 @@ code{font:14px "JetBrains Mono",monospace;color:var(--hi);background:rgba(0,0,0,
 .pp li::marker{color:var(--acc)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:56px}
 .log{columns:2 300px;column-gap:56px;padding:0;margin:8px 0 0;list-style:none}
-.log li{break-inside:avoid;padding:14px 0 16px;border-top:1px solid var(--line)}
+.log>li{break-inside:avoid;padding:14px 0 16px;border-top:1px solid var(--line)}
+.log h4{margin:10px 0 2px;font-size:inherit;font-weight:600;color:var(--hi)}
+.log ul{margin:0;padding:0 0 0 18px}
 .log b{display:block;color:var(--hi);font-weight:600;margin-bottom:2px}
 
 footer{margin:120px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);font-size:14px;color:var(--mut);display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
@@ -174,7 +176,7 @@ footer{margin:120px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
 <div class="bar">
   <a class="mark" href="#">
     <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="none" stroke="#5a9be2" stroke-width="2"/><path d="M6.1 11.59C7.59 14.2 8.88 21 10.5 21C12.5 21 14 10.6 16 10.6C18 10.6 19.5 21 21.5 21C23.12 21 24.41 14.2 25.9 11.59" fill="none" stroke="#cdd2da" stroke-width="2.2" stroke-linecap="round"/></svg>
-    Homewave for Plex
+    Homewave
   </a>
   <nav aria-label="Pages">
     <a href="#features">Features</a>
@@ -279,7 +281,7 @@ footer{margin:120px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
 <section>
   <h2>Changelog</h2>
   <ul class="log">
-    <li><b>2.4.0</b>21 December 2026. A new layout, closer to other music apps: the menu at the bottom of a phone and at the side on a computer, and what plays in a bar at the bottom of every page. Tap it for the whole player. Home is for browsing: your last stations (up to 12) with a picture, what you were listening to, and everything played lately, podcasts and internet radio too. Internet radio no longer shows under Continue listening. One speaker button for the volume, the speakers, this browser, night mode and turning the radio off. Stations are lists, with a ⋯ menu to play, edit or duplicate. Every station has a picture: a collage of four covers from its own music, or one you pick yourself in the station editor. Internet radio and Podcasts fold away on the Stations page, as your groups do. An optional PIN lock (Settings &gt; Security): you choose what needs the PIN and what stays open. Settings is regrouped, so related things sit together. The terminal has the same layout, with the player on a page of its own (W). Internet radio works as podcasts do: follow a station and it shows in its own area, not in a station group too. Internet radio in a station plays until you press Next, without a time limit. Live radio has no waveform, and the red Live marker is only on the player. Scan for speakers works again. A downloaded settings backup is named homewave-settings-&lt;date&gt;.json in every browser.</li>
+    <li><b>2.4.0</b>21 December 2026<h4>Added</h4><ul><li>PIN lock, off by default, with a choice of what it locks (Settings &gt; Security)</li><li>Station pictures: a collage of album covers, or your own picture</li><li>Player bar at the bottom of every page</li><li>Internet radio stations and podcasts can be folded away on the Stations page</li></ul><h4>Changed</h4><ul><li>New layout: menu at the bottom on a phone, at the side on a computer</li><li>Home shows up to 12 recent stations, Continue listening and Recently played</li><li>One speaker button for volume, speakers, night mode and radio off</li><li>Stations are shown as lists, with a ⋯ menu to play, edit or duplicate</li><li>Settings are regrouped, with new Appearance and Security sections</li><li>Internet radio stations are followed like podcasts, and have their own area</li><li>Internet radio in a station plays until you press Next</li><li>The terminal has the same layout, with the player on its own page (W)</li></ul><h4>Removed</h4><ul><li>Internet radio under Continue listening</li><li>Waveform for live radio</li></ul><h4>Fixed</h4><ul><li>Scan for speakers works again</li><li>A downloaded settings backup has the right file name in every browser</li></ul></li>
     <li><b>2.3.3</b>20 December 2026. The internet radio stations and podcasts you follow show at the bottom of the Stations page. The menu keeps your page highlighted while the player is open.</li>
     <li><b>2.3.2</b>20 December 2026. Home has the whole player at the top, with your last 4 stations below it. One station can mix Plex, local folders, podcasts and internet radio. Follow internet radio stations, as you follow podcasts. Type over a time in the schedule to change it. Details links to the website of the radio station or podcast that plays. The terminal ignores text pasted by accident.</li>
     <li><b>2.3.1</b>20 December 2026. Station editor: Include and Exclude are back next to the search box. A red Live notice shows wherever a live stream is playing. Canada's list has every province and territory.</li>

@@ -179,23 +179,30 @@ Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/p
 ## Changelog
 
 **2.4.0** (2026-12-21)
-- A new layout, closer to other music apps: the menu at the bottom of a phone and at the side on a computer, and what plays in a bar at the bottom of every page. Tap it for the whole player.
-- **Home** is for browsing: your last stations (up to 12) with a picture, what you were listening to, and everything played lately, podcasts and internet radio too.
-- Internet radio no longer shows under **Continue listening**.
-- One **speaker** button for the volume, the speakers, this browser, night mode and turning the radio off.
-- Stations are lists, with a **⋯** menu to play, edit or duplicate.
-- Every station has a picture: a collage of four covers from its own music, or one you pick yourself in the station editor.
-- **Internet radio** and **Podcasts** fold away on the Stations page, as your groups do.
-- An optional **PIN lock** (Settings > Security): you choose what needs a four-digit PIN and what stays open, from the volume to
-  each part of Settings. Playing, skipping and search stay open to everyone.
-- Settings is regrouped: night mode sits with the schedule, playlist stations with Audio Sources, and the look and colours
-  have a section of their own, Appearance.
-- The terminal has the same layout, with the player on a page of its own (W).
-- Internet radio works as podcasts do: follow a station and it shows in its own area, not in a station group too.
-- Internet radio in a station plays until you press **Next**, without a time limit.
-- Live radio has no waveform, and the red **Live** marker is only on the player.
-- **Scan for speakers** works again.
-- A downloaded settings backup is named `homewave-settings-<date>.json` in every browser.
+
+*Added*
+- PIN lock, off by default, with a choice of what it locks (Settings > Security)
+- Station pictures: a collage of album covers, or your own picture
+- Player bar at the bottom of every page
+- Internet radio stations and podcasts can be folded away on the Stations page
+
+*Changed*
+- New layout: menu at the bottom on a phone, at the side on a computer
+- Home shows up to 12 recent stations, Continue listening and Recently played
+- One speaker button for volume, speakers, night mode and radio off
+- Stations are shown as lists, with a ⋯ menu to play, edit or duplicate
+- Settings are regrouped, with new Appearance and Security sections
+- Internet radio stations are followed like podcasts, and have their own area
+- Internet radio in a station plays until you press Next
+- The terminal has the same layout, with the player on its own page (W)
+
+*Removed*
+- Internet radio under Continue listening
+- Waveform for live radio
+
+*Fixed*
+- Scan for speakers works again
+- A downloaded settings backup has the right file name in every browser
 
 **2.3.3** (2026-12-20)
 - The internet radio stations and podcasts you follow show at the bottom of the **Stations** page.
