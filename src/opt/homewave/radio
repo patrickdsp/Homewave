@@ -1265,7 +1265,7 @@ def draw_home(s):
             s.item(x['title'], x['sub'] + (' \u00b7 ' + mins(x['left']) + ' left' if x.get('left') else ''), ('station', x['station']) if x.get('station') else ('web', x['act']), mark='\u25b6')
         s.gap()
     if d.get('recent'):
-        s.head('Recently played')
+        s.head('History')
         for x in d['recent'][:12]:
             s.item(x['t'], '', ('web', x['act']))
 
