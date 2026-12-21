@@ -23,7 +23,7 @@ class Home(unittest.TestCase):
         return json.loads(web.get('/api/home'))
 
     def test_empty(self):
-        self.assertEqual(self.home(), {'go': [], 'stations': [], 'recent': []})
+        self.assertEqual(self.home(), {'go': [], 'stations': [], 'recent': [], 'mixes': [], 'like': {}, 'new': []})
 
     def test_places_stations_and_songs(self):
         self.box.write('resume-tales.json', {'station': 'tales', 'path': self.files[1], 'pos': 61.5, 'ts': 5})
@@ -107,7 +107,7 @@ class Home(unittest.TestCase):
     def test_damaged_files_do_not_break_the_page(self):
         self.box.write('resume-tales.json', ['x'])
         open(self.box.cfg + '/recent.json', 'w').write('{broken')
-        self.assertEqual(self.home(), {'go': [], 'stations': [], 'recent': []})
+        self.assertEqual(self.home(), {'go': [], 'stations': [], 'recent': [], 'mixes': [], 'like': {}, 'new': []})
 
     def test_page_parts(self):
         """Every page of the menu exists, and the settings buttons are not taken for pages."""
