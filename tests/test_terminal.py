@@ -38,7 +38,7 @@ class Terminal(unittest.TestCase):
 
     def test_pages(self):
         s = self.keys()
-        self.assertIn('[Home] [Search] [Stations] [Settings]', s)
+        self.assertIn('[Home] [Stations] [Search] [Settings]', s)
         self.assertIn("Ann's Mix", s)
         self.assertIn('web page server', self.keys('h').lower())  # it is not running here
         self.assertIn('Press / and type', self.keys('/\n'))
@@ -75,6 +75,22 @@ class Terminal(unittest.TestCase):
         self.assertIn('miles davis', self.keys('miles davis\n').lower())
         os.write(self.m, b'x')
         self.assertEqual(0, self.p.wait(5))
+
+    def test_player_page(self):
+        s = self.keys()
+        self.assertIn('The radio is off', s)  # in the bar under the page
+        self.assertIn('[Turn on]', s)
+        s = self.keys('w')
+        self.assertIn('Pick a station to start it', s)
+        self.assertNotIn("Ann's Mix", s)
+        self.assertIn("Ann's Mix", self.keys('w'))  # and back where it was opened from
+
+    def test_small_window(self):
+        fcntl.ioctl(self.m, termios.TIOCSWINSZ, struct.pack('HHHH', 18, 60, 0, 0))
+        s = self.keys('t')
+        for x in ('[Home]', "Ann's Mix", '[Turn on]'):
+            self.assertIn(x, s)
+        self.assertLessEqual(s.count('\n'), 18)
 
     def test_settings_switch_what_they_say(self):
         self.keys()

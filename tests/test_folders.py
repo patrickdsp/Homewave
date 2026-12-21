@@ -226,8 +226,11 @@ class Folders(unittest.TestCase):
         q = subprocess.Popen([sys.executable, self.box.app + '/radio'], env=dict(self.box.env, TERM='xterm'), stdin=t, stdout=t, stderr=t,
                              start_new_session=True, preexec_fn=lambda: fcntl.ioctl(0, termios.TIOCSCTTY, 0))
         os.close(t)
-        end, buf = time.time() + 4, b''
+        end, buf, player = time.time() + 6, b'', False
         while time.time() < end:
+            if not player and time.time() > end - 4:
+                os.write(m, b'w')  # the player
+                player = True
             if select.select([m], [], [], .2)[0]:
                 buf += os.read(m, 65536)
         q.kill(), q.wait(), os.close(m)
@@ -235,7 +238,7 @@ class Folders(unittest.TestCase):
         self.assertIn('Long', out)
         self.assertIn('[Shuffle]', out)
         self.assertNotIn('Similar songs', out)  # Plex does not know this song
-        self.assertNotIn('Favourite', out.split('Recent stations')[0])
+        self.assertNotIn('Favourite', out)
         web.post('next')
         until(lambda s: s.get('title') == 'Next' and s.get('artist') == 'Dee')
 

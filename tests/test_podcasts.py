@@ -240,6 +240,9 @@ class Playing(Base):
         gid = json.loads(web.get('/api/podcasts'))[0]['id']
         eps = [e['p'] for e in json.loads(web.get('/api/podcast?id=' + gid))['episodes']]
         self.box.python(f'import sources\nsources.place({eps[1]!r}, 70, 100)')
+        self.box.write('recent.json', [{'path': eps[1], 'title': 'x', 'ts': 9}])  # Recently played on Home has episodes too
+        r = json.loads(web.get('/api/home'))['recent']
+        self.assertEqual([('Tall Tales - Part 2 & more', 'podplay?p=' + urllib.parse.quote(eps[1], safe=''))], [(x['t'], x['act']) for x in r])
         self.assertEqual(web.post('podplay?p=' + urllib.parse.quote(eps[1], safe=''))['status'], 'Tall Tales - Part 2 & more')
         self.assertEqual(self.box.read('stations.json')['_podcasts'], ['book'])
         self.box.stub('mpv', f'#!/bin/sh\nexec {MPV} --no-config --ao=null "$@"\n')

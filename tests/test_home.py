@@ -23,7 +23,7 @@ class Home(unittest.TestCase):
         return json.loads(web.get('/api/home'))
 
     def test_empty(self):
-        self.assertEqual(self.home(), {'go': [], 'stations': [], 'recent': []})
+        self.assertEqual(self.home(), {'go': [], 'stations': [], 'covers': {}, 'recent': []})
 
     def test_places_stations_and_songs(self):
         self.box.write('resume-tales.json', {'station': 'tales', 'path': self.files[1], 'pos': 61.5, 'ts': 5})
@@ -34,6 +34,21 @@ class Home(unittest.TestCase):
         self.assertEqual([(x['station'], x['sub'], x['pos'], x['rk']) for x in h['go']], [('tales', 'Ann - song2', 61.5, '2')])
         self.assertEqual(h['stations'], ['jazz', 'tales'])
         self.assertEqual([x['t'] for x in h['recent']], ['Ann - song3'])
+        self.assertEqual({'jazz'}, set(h['covers']))  # what a station played last is its picture; a song that is gone has none
+        self.assertEqual('3', h['covers']['jazz']['rk'])
+
+    def test_everything_that_played(self):
+        """Recently played: songs, podcasts and internet radio, newest first, each with what plays it again."""
+        import urllib.parse
+        live, ep = 'homewave://radio/0123456789/live', 'homewave://podcasts/0123456789/abcdef0123'
+        old = 'homewave://radio/9999999999/live'
+        uuid = '00000000-0000-4000-8000-000000000001'
+        self.box.write('recent.json', [{'path': live, 'title': 'Test FM', 'uuid': uuid, 'ts': 9}, {'path': ep, 'title': 'Gone', 'ts': 8},
+                                       {'path': old, 'title': 'Old FM', 'ts': 7}, {'path': self.files[0], 'title': 'Ann - song1', 'rk': '1', 'ts': 6}])
+        r = self.home()['recent']
+        self.assertEqual(['Test FM', 'Ann - song1'], [x['t'] for x in r])  # what is no longer there is left out
+        self.assertEqual('liveplay?id=' + uuid, r[0]['act'])
+        self.assertEqual('song?f=' + urllib.parse.quote(self.files[0], safe=''), r[1]['act'])
 
     def test_scan_for_speakers(self):
         self.box.stub('bluetoothctl', '#!/bin/sh\ncase "$*" in show) echo "Controller 00:11:22:33:44:55 (public)";; list) echo "Controller 00:11:22:33:44:55 x [default]";; devices) echo "Device AA:BB:CC:DD:EE:01 Kitchen";; esac\n')
@@ -88,7 +103,7 @@ class Home(unittest.TestCase):
     def test_damaged_files_do_not_break_the_page(self):
         self.box.write('resume-tales.json', ['x'])
         open(self.box.cfg + '/recent.json', 'w').write('{broken')
-        self.assertEqual(self.home(), {'go': [], 'stations': [], 'recent': []})
+        self.assertEqual(self.home(), {'go': [], 'stations': [], 'covers': {}, 'recent': []})
 
     def test_page_parts(self):
         """Every page of the menu exists, and the settings buttons are not taken for pages."""

@@ -910,13 +910,15 @@ SGR = {'': '', 'b': '\033[1m', 'dim': '\033[38;2;114;123;139m', 'lab': '\033[38;
 INFO_W = 14            # width of the row names ("Album artist" plus a gap)
 ST = {}                # what the web page's /api/state says (shuffle, repeat, favourite, skipped songs)
 NET = {}               # what the open page and tab show: queue, home, search, podcasts, show
-# the open page, the open tab under the player and the folded groups, kept for the next time as a browser does
-UI = {'view': 'stations', 'tab': 'queue', 'shut': []}
+# the open page, the open tab of the player, the page it was opened from and the folded groups, kept for the next time as a browser does
+UI = {'view': 'stations', 'tab': '', 'shut': [], 'from': 'stations'}
 UIF = os.path.expanduser('~/.cache/homewave-terminal.json')
 try:
     UI.update({k: v for k, v in json.load(open(UIF)).items() if type(UI.get(k)) is type(v)})
 except (OSError, ValueError, AttributeError):
     pass
+if UI['view'] == 'show':
+    UI['view'] = 'search'
 
 
 def ui(**kw):
@@ -962,7 +964,6 @@ class Screen:
     def __init__(self, width):
         self.w = width
         self.lines = []
-        self.page = 0      # the line where the open page starts, under the player
         self.hits = []     # (line, x0, x1, action), columns 0-based, x1 exclusive
 
     def add(self, pieces=(), action=None):
@@ -1198,7 +1199,7 @@ def draw_home(s):
     if d.get('recent'):
         s.head('Recently played')
         for x in d['recent'][:12]:
-            s.item(x['t'], '', ('web', 'song?f=' + urllib.parse.quote(x['f'])))
+            s.item(x['t'], '', ('web', x['act']))
 
 
 def find(text):
@@ -1336,97 +1337,152 @@ def draw_show(s):
                'dim' if x.get('done') else '', '\u25b6')
 
 
-TABS = {'queue': draw_queue, 'lyrics': draw_lyrics, 'details': draw_details}
-VIEWS = {'home': draw_home, 'search': draw_search, 'stations': draw_stations, 'show': draw_show}
+def speakers():
+    """The speakers with a button, by name."""
+    try:
+        gm = radiocfg.group_members() | radiocfg.empty_groups()
+        return [k for k, v in json.load(open(CFG + '/speakers.json')).items() if v not in gm and not radiocfg.other_mode(v)]
+    except (OSError, ValueError):
+        return []
 
 
-def build(width, running, rows, status_auto):
-    s = Screen(width)
-    s.add()
-    view = UI['view'] if UI['view'] in VIEWS else 'stations'
-    tab = UI.get('back', 'search') if view == 'show' else view
-    s.buttons([('Home', 'home', tab == 'home'), ('Search', 'search', tab == 'search'),
-               ('Stations', 'stations', tab == 'stations'), ('Settings', 'tools', False)])
-    s.gap()
-    paused = running and bool(q('pause'))
-    if running:
-        # the order of the web page's Now Playing: the song, then year, genre and label, then the rating
-        s.row('Title', rows.get('Title'), 'b')
-        s.row('Artist', rows.get('Artist'), 'b', 'play/artist')
-        s.row('Album', rows.get('Album', ''), '', 'play/album')
-        s.line([(rows[k], a) for k, a in (('Year', 'play/year'), ('Genre', 'play/genre'), ('Label', 'play/label')) if rows.get(k, '-') != '-'])
-        stars = re.split(r'\s{3,}|Album:', rows.get('Rating', ''))[0].strip()
-        if not on_live() and not ST.get('fold'):
-            s.row('Rating', stars if stars not in ('', '-') else '\u2606' * 5, 'yel' if stars not in ('', '-') else 'dim')
-        s.gap()
-        lv = ST.get('live') if on_live() else None
-        if lv:
-            s.add([('  ' + ('Stopped' if paused else '\u25cf Live' if lv.get('on') else 'No answer, trying again' if lv.get('tries', 0) > 2 else 'Connecting\u2026'),
-                    'yel' if paused or not lv.get('on') else 'bad'), ('   ' + lv.get('about', ''), 'dim')])
-            if lv.get('add'):
-                s.buttons([('Follow', ('livefollow', lv['add'], True), False)])
-        sb = None if lv else seek_bar(width, q('time-pos'), q('duration'))
-        if sb:
-            bar, pos, dur = sb
-            left = '  ' + t(pos) + ' '
-            s.hits.append((len(s.lines), len(left) + 1, len(left) + 1 + len(bar), ('seek', len(left) + 1, len(bar), dur)))
-            s.add([(left, ''), ('[', 'dim'), (bar, 'on'), (']', 'dim'), (' ' + t(dur) + '   -' + t(dur - pos) + ' left', '')]
-                  + ([('   paused', 'yel')] if paused else []))
-        s.gap()
-    else:
-        s.text('The radio is off. Pick a station to start it.', 'b')
-        if status_auto:
-            s.text(status_auto)
-        s.gap()
-    radio_on_air = running and on_live()
-    no_plex = radio_on_air or running and ST.get('fold')  # a song from a folder that Plex does not know
-    if radio_on_air:  # no song to wind through, repeat or rate, and nothing to pick others by
-        s.buttons([('Previous', 'prev', False), ('Play' if paused else 'Stop', 'pause', paused), ('Next', 'next', False)])
-    else:
-        s.buttons([('Shuffle', 'shuffle', ST.get('shuf')), ('« 10 s', 'back10', False),
-                   ('Previous', 'prev', False), ('Play' if paused else 'Pause', 'pause', paused),
-                   ('Next', 'next', False), ('10 s »', 'fwd10', False),
-                   ('Repeat', 'repeat', ST.get('loop'))])
-    vol = vol_text() or '-'
-    s.buttons([('−', 'voldown', False), ('Volume ' + vol, None, False), ('+', 'volup', False)]
-              + ([] if no_plex else [('', None, False), ('♥ Favourite', 'fav', ST.get('fav'))]))
-    dj = ST.get('dj') or 'off'
-    if not no_plex:
-        s.buttons([('Guest DJ: ' + DJNAMES.get(dj, 'Off'), 'dj', dj != 'off'),
-                   ('Similar albums', 'albumradio', False), ('Similar songs', 'trackradio', False)])
-    s.gap()
+def draw_speaker(s, rows):
+    """The Speaker tab: the volume, the speakers, night mode and the radio's off switch."""
+    s.buttons([('\u2212', 'voldown', False), ('Volume ' + (vol_text() or '-'), None, False), ('+', 'volup', False)])
     sp = speaker()
-    up = ': connected' in sp or ': streaming' in sp
     chip = tidy_speaker(rows.get('Speaker') or sp)
-    s.add([('  ● ', 'ok' if up else 'bad'),
+    s.add([('  \u25cf ', 'ok' if ': connected' in sp or ': streaming' in sp else 'bad'),
            (chip.replace(': not connected', ''), ''), (': not connected' if 'not connected' in chip else '', 'bad')])
     if rows.get('Data'):
         s.add([('    ' + rows['Data'], 'dim')])
-    # as on the web page: one button per speaker picks it (disconnecting is in the speaker list), Radio is on/off
-    try:
-        _gm = radiocfg.group_members() | radiocfg.empty_groups()
-        spk = [k for k, v in json.load(open(CFG + '/speakers.json')).items() if v not in _gm and not radiocfg.other_mode(v)]
-    except (OSError, ValueError):
-        spk = []
-    cur_spk = sname()
-    s.buttons([('Radio', 'radio', running)] + [(n, 'spk/' + urllib.parse.quote(n), n == cur_spk) for n in spk])
     s.gap()
-    s.buttons([(k.capitalize(), k, UI['tab'] == k) for k in TABS] + [('Night', 'night', os.path.exists(CFG + '/night'))])
-    if running and UI['tab'] in TABS:
+    cur = sname()
+    for n in speakers():
+        s.item(n, '', 'spk/' + urllib.parse.quote(n), 'on' if n == cur else '', '\u2713' if n == cur else '')
+    s.gap()
+    s.item('Night mode', 'On' if os.path.exists(CFG + '/night') else 'Off', 'night')
+    s.item('Turn the radio off', '', 'radio')
+
+
+DJS = [('off', 'Off', 'Only the station\u2019s own songs'), ('stretch', 'Stretch', 'A few songs that lead to the next one'),
+       ('freeze', 'Freeze', 'Two songs that sound close, holding the mood'), ('gemini', 'Gemini', 'The song that sounds closest'),
+       ('contempo', 'Contempo', 'A song from the same years'), ('groupie', 'Groupie', 'More by the same artist, and on from there'),
+       ('twofer', 'Twofer', 'One more song by the same artist')]
+
+
+def draw_dj(s, rows):
+    """The DJ tab: who may add songs between the station's own."""
+    cur = ST.get('dj') or 'off'
+    for k, name, about in DJS:
+        s.item(name, about, ('dj', k), 'on' if k == cur else '', '\u2713' if k == cur else '')
+
+
+def seek_line(s, bar, left, right=()):
+    """The timeline, with a click on it as the place to go to."""
+    b, pos, dur = bar
+    x = sum(len(p[0]) for p in left) + 1
+    s.hits.append((len(s.lines), x, x + len(b), ('seek', x, len(b), dur)))
+    s.add([*left, ('[', 'dim'), (b, 'on'), (']', 'dim'), *right])
+
+
+def draw_now(s, running, rows, note):
+    """The player: the song, the timeline, the buttons, then the four tabs and what comes next, as on the web page."""
+    s.buttons([('\u2304 ' + UI['from'].capitalize(), 'now', False), (full(current()) if current() else '', None, False)])
+    s.gap()
+    if not running:
+        s.text('The radio is off. Pick a station to start it.', 'b')
+        if note:
+            s.text(note)
+        s.gap()
+        s.buttons([('Turn the radio on', 'radio', False)])
+        return
+    paused = bool(q('pause'))
+    s.row('Title', rows.get('Title'), 'b')
+    s.row('Artist', rows.get('Artist'), 'b', 'play/artist')
+    s.row('Album', rows.get('Album', ''), '', 'play/album')
+    s.line([(rows[k], a) for k, a in (('Year', 'play/year'), ('Genre', 'play/genre'), ('Label', 'play/label')) if rows.get(k, '-') != '-'])
+    live_ = on_live()
+    no_plex = live_ or ST.get('fold')  # nothing to rate, or a song from a folder that Plex does not know
+    stars = re.split(r'\s{3,}|Album:', rows.get('Rating', ''))[0].strip()
+    if not no_plex:
+        s.row('Rating', stars if stars not in ('', '-') else '\u2606' * 5, 'yel' if stars not in ('', '-') else 'dim')
+    s.gap()
+    lv = ST.get('live') if live_ else None
+    if lv:
+        s.add([('  ' + ('Stopped' if paused else '\u25cf Live' if lv.get('on') else 'No answer, trying again' if lv.get('tries', 0) > 2 else 'Connecting\u2026'),
+                'yel' if paused or not lv.get('on') else 'bad'), ('   ' + lv.get('about', ''), 'dim')])
+        if lv.get('add'):
+            s.buttons([('Follow', ('livefollow', lv['add'], True), False)])
+    sb = None if lv else seek_bar(s.w, q('time-pos'), q('duration'))
+    if sb:
+        seek_line(s, sb, [('  ' + t(sb[1]) + ' ', '')], [(' ' + t(sb[2]) + '   -' + t(sb[2] - sb[1]) + ' left', '')] + ([('   paused', 'yel')] if paused else []))
+    s.gap()
+    if live_:  # no song to wind through, repeat or rate, and nothing to pick others by
+        s.buttons([('Previous', 'prev', False), ('Play' if paused else 'Stop', 'pause', paused), ('Next', 'next', False)])
+    else:
+        s.buttons([('Shuffle', 'shuffle', ST.get('shuf')), ('\u00ab 10 s', 'back10', False),
+                   ('Previous', 'prev', False), ('Play' if paused else 'Pause', 'pause', paused),
+                   ('Next', 'next', False), ('10 s \u00bb', 'fwd10', False),
+                   ('Repeat', 'repeat', ST.get('loop'))])
+    if not no_plex:
+        s.buttons([('\u2665 Favourite', 'fav', ST.get('fav')), ('Similar albums', 'albumradio', False), ('Similar songs', 'trackradio', False),
+                   ('Details', 'details', UI['tab'] == 'details')])
+    else:
+        s.buttons([('Details', 'details', UI['tab'] == 'details')])
+    s.gap()
+    dj = ST.get('dj') or 'off'
+    s.buttons([(sname(), 'speakers', UI['tab'] == 'speakers'), ('Lyrics', 'lyrics', UI['tab'] == 'lyrics')]
+              + ([] if no_plex else [('DJ' + (': ' + DJNAMES[dj] if dj in DJNAMES else ''), 'djs', UI['tab'] == 'djs')])
+              + [('Queue', 'queue', UI['tab'] == 'queue')])
+    s.gap()
+    if UI['tab'] != 'queue':
+        s.row('Next up', rows.get('Next up'), '', 'next')
+        s.gap()
+    if UI['tab'] in TABS:
         TABS[UI['tab']](s, rows)
-    s.gap()
-    s.page = len(s.lines)
+
+
+TABS = {'speakers': draw_speaker, 'lyrics': draw_lyrics, 'djs': draw_dj, 'queue': draw_queue, 'details': draw_details}
+VIEWS = {'home': draw_home, 'search': draw_search, 'stations': draw_stations, 'show': draw_show}
+
+
+def build(width, running, rows, note):
+    """The menu, the open page, and under it a bar with what plays: three parts, of which only the page scrolls."""
+    menu, s, bar = Screen(width), Screen(width), Screen(width)
+    view = UI['view'] if UI['view'] in VIEWS or UI['view'] == 'now' else 'home'
+    at = UI.get('back', 'search') if view == 'show' else UI['from'] if view == 'now' else view
+    menu.add()
+    menu.buttons([(n, a, at == a) for n, a in (('Home', 'home'), ('Stations', 'stations'), ('Search', 'search'), ('Settings', 'tools'))])
+    menu.gap()
+    if view == 'now':
+        draw_now(s, running, rows, note)
+        return menu, s, bar
     VIEWS[view](s)
-    return s
+    if not running:
+        bar.add([('\u2500' * width, 'dim')])
+        bar.add([('  The radio is off', 'b'), ('   ' + note if note else '', '')])
+        bar.buttons([('Turn on', 'radio', False)])
+        return menu, s, bar
+    paused, live_ = bool(q('pause')), on_live()
+    pos, dur = (None, None) if live_ else (q('time-pos'), q('duration'))
+    k = int(width * min(pos / dur, 1)) if pos is not None and dur else 0
+    if k or dur:
+        bar.hits.append((0, 0, width, ('seek', 0, width, dur)))
+    bar.add([('\u2501' * k, 'on'), ('\u2500' * (width - k), 'dim')])
+    by = rows.get('Artist')
+    bar.add([('  ' + (rows.get('Title') or full(current())), 'b'), ('  ' + by if by and by != '-' else '', 'grey'), ('   paused' if paused and not live_ else '', 'yel')], 'now')
+    bar.buttons([('Previous', 'prev', False), ('Play' if paused else 'Stop' if live_ else 'Pause', 'pause', paused), ('Next', 'next', False), ('', None, False),
+                 ('Player', 'now', False), ('Queue', 'queue', False), (sname() + ', ' + (vol_text() or '-'), 'speakers', False)])
+    return menu, s, bar
 
 
 HELP = [('Space', 'play/pause'), ('\u2190/\u2192', 'back/next (hold to seek)'), ('\u2191/\u2193 +/-', 'volume'), (',/.', 'rating (half stars)'),
         ('S', 'shuffle'), ('R', 'repeat'), ('F', 'favourite'), ('B', 'similar albums'), ('M', 'similar songs'), ('G', 'guest DJ'),
-        ('Q', 'queue'), ('L', 'lyrics'), ('D', 'details'), ('N', 'night'), ('O', 'radio on/off'), ('C', 'next speaker'), ('H', 'home'), ('/', 'search'), ('T', 'stations'), ('I', 'settings'), ('1-99', 'station'),
+        ('W', 'player'), ('Q', 'queue'), ('L', 'lyrics'), ('D', 'details'), ('V', 'speaker'), ('N', 'night'), ('O', 'radio on/off'), ('C', 'next speaker'), ('H', 'home'), ('T', 'stations'), ('/', 'search'), ('I', 'settings'), ('1-99', 'station'),
         ('Wheel PgUp/PgDn', 'scroll'), ('X', 'exit')]
 # the shortcut letter of each button
 BKEYS = {'pause': 'p', 'shuffle': 's', 'repeat': 'r', 'fav': 'f', 'albumradio': 'b', 'trackradio': 'm', 'dj': 'g',
-         'queue': 'q', 'lyrics': 'l', 'details': 'd', 'night': 'n', 'radio': 'o', 'home': 'h', 'stations': 't', 'tools': 'i'}
+         'queue': 'q', 'lyrics': 'l', 'details': 'd', 'now': 'w', 'speakers': 'v', 'night': 'n', 'radio': 'o', 'home': 'h', 'stations': 't', 'tools': 'i'}
 
 
 def help_lines(width):
@@ -1495,6 +1551,12 @@ def ask(prompt):
         sys.stdout.flush()
 
 
+
+
+def to_player(**kw):
+    ui(**{'from': UI.get('back', 'search') if UI['view'] == 'show' else UI['view'], 'view': 'now', **kw})
+
+
 def act(a):
     """Run one button or row action. Returns False to leave the terminal screen."""
     if isinstance(a, tuple):
@@ -1516,6 +1578,9 @@ def act(a):
             UI['view'] = 'show'
             JUMP[0] = True
             threading.Thread(target=lambda: NET.__setitem__('show', get('podcast?id=' + urllib.parse.quote(a[1]))), daemon=True).start()
+        elif a[0] == 'dj':
+            ST['dj'] = a[1]
+            in_background(web, 'dj/' + a[1])
         elif a[0] == 'follow':
             say('Adding\u2026', 60)
             in_background(follow, a[1], a[2])
@@ -1547,8 +1612,15 @@ def act(a):
         nxt = order[(order.index(cur) + 1) % len(order)] if cur in order else 'off'
         ST['dj'] = nxt
         in_background(web, 'dj/' + nxt)
+    elif a == 'now':   # opens the player, and closes it again
+        JUMP[0] = True
+        ui(view=UI['from']) if UI['view'] == 'now' else to_player()
     elif a in TABS:   # the open tab closes again, as on the web page
-        ui(tab='' if UI['tab'] == a else a)
+        if UI['view'] != 'now':
+            JUMP[0] = True
+            to_player(tab=a)
+        else:
+            ui(tab='' if UI['tab'] == a else a)
         if UI['tab'] == 'queue':
             load_queue()
     elif a == 'find' or a == 'search' and UI['view'] == 'search':
@@ -1632,8 +1704,6 @@ try:
     while True:
         ts = os.get_terminal_size(TTY.fileno())
         width = max(30, ts.columns - 1)
-        keys = help_lines(width)
-        body = max(3, ts.lines - 2 - len(keys))
         try:
             rows = rows_of(render())
             running = True
@@ -1647,18 +1717,22 @@ try:
                 say(switch(AUTO_ST))
                 auto = False
         try:
-            screen = build(width, running, rows, note)
+            menu, screen, bar = build(width, running, rows, note)
         except OSError:   # the radio stopped while drawing
-            screen = build(width, False, {}, note)
+            menu, screen, bar = build(width, False, {}, note)
+        keys = help_lines(width)
+        keys = keys[:max(1, ts.lines - 1 - len(menu.lines) - len(bar.lines) - 11)]   # a small window: the page before the key list
+        body = max(3, ts.lines - 2 - len(keys) - len(menu.lines) - len(bar.lines))
         if JUMP[0]:
             JUMP[0] = False
-            top = screen.page if screen.page + 8 > body else 0
-        top = max(0, min(top, len(screen.lines) - (3 if UI['view'] in ('search', 'show', 'home') and top == screen.page else body)))
+            top = 0
+        top = max(0, min(top, len(screen.lines) - body))
         shown = screen.lines[top:top + body]
         more = len(screen.lines) > top + body
+        shown = menu.lines + shown + [[]] * (body - len(shown)) + bar.lines
         out = "\033[H" + ''.join(paint(l, width) + "\033[K\n" for l in shown)
         out += "\033[J\033[%d;1H" % (ts.lines - len(keys))
-        out += paint([('  ' + (MSG[0] if time.time() < MSG[1] else ('\u2193 more below' if more else '')), 'yel' if time.time() < MSG[1] else 'dim')], width) + "\033[K\n"
+        out += paint([('  ' + (MSG[0] if time.time() < MSG[1] else ('\u2193 more above the player' if more and bar.lines else '\u2193 more below' if more else '')), 'yel' if time.time() < MSG[1] else 'dim')], width) + "\033[K\n"
         out += '\n'.join(paint(k, width) + "\033[K" for k in keys)
         sys.stdout.write(out)
         sys.stdout.flush()
@@ -1676,8 +1750,14 @@ try:
             continue
         if ch == b'click':
             x, y = CLICK[0]
-            line = top + y - 1
-            hit = next((h for h in screen.hits if y <= body and h[0] == line and h[1] <= x - 1 < h[2]), None)
+            part, line = menu, y - 1
+            if line >= len(menu.lines):
+                part, line = screen, line - len(menu.lines)
+                if line >= body:
+                    part, line = bar, line - body
+                else:
+                    line += top
+            hit = next((h for h in part.hits if h[0] == line and h[1] <= x - 1 < h[2]), None)
             if hit and not act(hit[3]):
                 break
             continue

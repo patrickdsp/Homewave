@@ -162,6 +162,11 @@ Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/p
 ## Changelog
 
 **2.3.3** (2026-12-21)
+- A new layout, closer to other music apps: the menu at the bottom of a phone and at the side on a computer, and what plays in a bar at the bottom of every page. Tap it for the whole player.
+- **Home** is for browsing: your last 4 stations with a picture, what you were listening to, and everything played lately, podcasts and internet radio too.
+- One **speaker** button for the volume, the speakers, this browser, night mode and turning the radio off.
+- Stations are lists, with a **⋯** menu to play, edit or duplicate.
+- The terminal has the same layout, with the player on a page of its own (W).
 - The internet radio stations and podcasts you follow show at the bottom of the **Stations** page.
 - The menu keeps your page highlighted while the player is open.
 - Internet radio works as podcasts do: follow a station and it shows in its own area, not in a station group too.
