@@ -6086,8 +6086,11 @@ let BKT=null;
 async function loadBk(){let d;try{d=await (await fetch('/api/backupinfo')).json();}catch(e){return;}$('bku').classList.toggle('hid',!d.undo);
  $('bkh').textContent='Stations, groups, schedule, playback, speakers, podcasts, internet radio and your colours. Passwords and the Plex sign-in are never in a backup.'+(d.left?' '+d.left+(d.left===1?' podcast is':' podcasts are')+' left out: the address holds a personal key.':'');}
 const say=(t,ms)=>{$('msg').textContent=t;clearTimeout(msgT);msgT=setTimeout(()=>{$('msg').textContent='';},ms||8000);};
-$('bkd').addEventListener('click',()=>{const a=document.createElement('a');const t=new Date(),n='homewave-settings-'+[t.getFullYear(),t.getMonth()+1,t.getDate()].map(x=>String(x).padStart(2,'0')).join('-')+'.json';a.href='/api/backup/'+n;a.download=n;  /* the name in the address too, for browsers that go by that */
- document.body.appendChild(a);a.click();a.remove();say('Backup downloaded');});
+/* the page gets the file itself and then hands it over: Chrome's own downloads refuse a certificate that was accepted
+   for the page only. An iPhone or iPad gets it from the address, with the name in it */
+$('bkd').addEventListener('click',async()=>{const t=new Date(),n='homewave-settings-'+[t.getFullYear(),t.getMonth()+1,t.getDate()].map(x=>String(x).padStart(2,'0')).join('-')+'.json';let u='/api/backup/'+n;
+ if(!IOS){try{const r=await fetch(u);if(!r.ok)throw 0;u=URL.createObjectURL(await r.blob());}catch(e){return void say('The backup could not be downloaded');}}
+ const a=document.createElement('a');a.href=u;a.download=n;document.body.appendChild(a);a.click();a.remove();if(!IOS)setTimeout(()=>URL.revokeObjectURL(u),60000);say('Backup downloaded');});
 $('bkf').addEventListener('click',()=>{$('bki').value='';$('bki').click();});
 const bkPost=async(u,b)=>{try{return await (await fetch('/api/'+u,{method:'POST',headers:{'Content-Type':'application/json'},body:b})).json();}catch(e){return {status:'No answer from Homewave'};}};
 $('bki').addEventListener('change',async()=>{const f=$('bki').files[0];if(!f)return;$('bko').classList.add('hid');if(f.size>8388608){say('This file is too large for a Homewave backup');return;}
