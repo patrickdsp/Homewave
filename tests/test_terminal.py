@@ -130,6 +130,12 @@ class Followed(unittest.TestCase):
         at = [s.find(x) for x in ("Ann's Mix", 'Internet radio', 'Test FM', 'Podcasts', 'Test Talk')]
         self.assertNotIn(-1, at, s)
         self.assertEqual(sorted(at), at)
+        row = next(i for i, l in enumerate(s.split('\n')) if 'Internet radio' in l)
+        s = self.keys(f'\x1b[<0;6;{row + 1}M')  # a click folds it, as it does the groups
+        self.assertIn('Internet radio  (1)', s)
+        self.assertNotIn('Test FM', s)
+        self.assertIn('Test Talk', s)
+        self.assertIn('Test FM', self.keys('/\n'))
         self.assertIn('Test Talk', self.keys('/\n'))  # and on the Search page, as before
 
 

@@ -23,7 +23,7 @@ class Home(unittest.TestCase):
         return json.loads(web.get('/api/home'))
 
     def test_empty(self):
-        self.assertEqual(self.home(), {'go': [], 'stations': [], 'covers': {}, 'recent': []})
+        self.assertEqual(self.home(), {'go': [], 'stations': [], 'recent': []})
 
     def test_places_stations_and_songs(self):
         self.box.write('resume-tales.json', {'station': 'tales', 'path': self.files[1], 'pos': 61.5, 'ts': 5})
@@ -34,8 +34,6 @@ class Home(unittest.TestCase):
         self.assertEqual([(x['station'], x['sub'], x['pos'], x['rk']) for x in h['go']], [('tales', 'Ann - song2', 61.5, '2')])
         self.assertEqual(h['stations'], ['jazz', 'tales'])
         self.assertEqual([x['t'] for x in h['recent']], ['Ann - song3'])
-        self.assertEqual({'jazz'}, set(h['covers']))  # what a station played last is its picture; a song that is gone has none
-        self.assertEqual('3', h['covers']['jazz']['rk'])
 
     def test_live_radio_is_not_gone_on_with(self):
         live = 'homewave://radio/0123456789/live'
@@ -109,7 +107,7 @@ class Home(unittest.TestCase):
     def test_damaged_files_do_not_break_the_page(self):
         self.box.write('resume-tales.json', ['x'])
         open(self.box.cfg + '/recent.json', 'w').write('{broken')
-        self.assertEqual(self.home(), {'go': [], 'stations': [], 'covers': {}, 'recent': []})
+        self.assertEqual(self.home(), {'go': [], 'stations': [], 'recent': []})
 
     def test_page_parts(self):
         """Every page of the menu exists, and the settings buttons are not taken for pages."""

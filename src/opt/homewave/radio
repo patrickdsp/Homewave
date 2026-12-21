@@ -1246,16 +1246,20 @@ def radio_row(s, x):
 
 def draw_followed(s, empty=False):
     """The internet radio stations and podcasts followed; with empty, also a line where there are none."""
+    def head(name, key, n):
+        shut = not empty and key in UI['shut']  # they fold on the Stations page, as the groups do
+        s.head(name if empty else ('\u25b8 ' if shut else '\u25be ') + name + (f'  ({n})' if shut else ''), None if empty else ('fold', key))
+        return shut
     if NET.get('radios') or empty:
-        s.head('Internet radio')
-        for x in NET.get('radios') or []:
+        shut = head('Internet radio', 'radio', len(NET.get('radios') or []))
+        for x in [] if shut else NET.get('radios') or []:
             radio_row(s, x)
         if not NET.get('radios'):
             s.text('  Radio stations you follow show here', 'dim')
         s.gap()
     if NET.get('podcasts') or empty:
-        s.head('Podcasts')
-        for x in NET.get('podcasts') or []:
+        shut = head('Podcasts', 'podcasts', len(NET.get('podcasts') or []))
+        for x in [] if shut else NET.get('podcasts') or []:
             s.item(x['title'], x['author'], ('show', x['id']))
         if not NET.get('podcasts'):
             s.text('  Podcasts you follow show here', 'dim')

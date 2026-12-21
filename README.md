@@ -167,6 +167,8 @@ Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/p
 - Internet radio no longer shows under **Continue listening**.
 - One **speaker** button for the volume, the speakers, this browser, night mode and turning the radio off.
 - Stations are lists, with a **⋯** menu to play, edit or duplicate.
+- Every station has a picture: a collage of four covers from its own music, or one you pick yourself in the station editor.
+- **Internet radio** and **Podcasts** fold away on the Stations page, as your groups do.
 - The terminal has the same layout, with the player on a page of its own (W).
 - The internet radio stations and podcasts you follow show at the bottom of the **Stations** page.
 - The menu keeps your page highlighted while the player is open.
