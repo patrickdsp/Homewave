@@ -11,9 +11,9 @@ def image(colour, kind='mjpeg', size='300x200'):
 
 def looks(data):
     """The size of a picture and the colours of its four quarters."""
-    raw = lambda vf: subprocess.run(['ffmpeg', '-v', 'error', '-i', 'pipe:0', '-vf', vf, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], input=data, check=True, capture_output=True).stdout
-    q = raw('scale=2:2:flags=area')
-    return len(raw('null')), [tuple(c // 64 for c in q[i:i + 3]) for i in range(0, 12, 3)]
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', 'pipe:0', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], input=data, check=True, capture_output=True).stdout
+    at = lambda x, y: tuple(c // 64 for c in raw[(y * 600 + x) * 3:][:3])
+    return len(raw), [at(x, y) for y in (150, 450) for x in (150, 450)]
 
 
 @unittest.skipUnless(shutil.which('ffmpeg'), 'needs ffmpeg')
@@ -42,7 +42,7 @@ print(stationart.find('jazz'), stationart.find('none'))
         self.assertEqual('None', none)
         n, quarters = looks(open(jazz, 'rb').read())
         self.assertEqual(600 * 600 * 3, n)
-        self.assertEqual(4, len(set(quarters)))
+        self.assertEqual({(3, 0, 0), (0, 1, 0), (0, 0, 3), (3, 3, 0)}, set(quarters))
         self.assertEqual(1, len(set(looks(open(jazz.replace('jazz', 'one'), 'rb').read())[1])))  # one album: one cover
 
     def test_own_picture(self):
