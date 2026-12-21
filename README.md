@@ -1,4 +1,4 @@
-# Homewave 2.4.0
+# Homewave 2.4.1
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Website](https://patrickdsp.github.io/Homewave/)** · **[Home Assistant](https://github.com/patrickdsp/homewave-ha)**
 
@@ -177,6 +177,11 @@ Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/p
 [Troubleshooting](https://github.com/patrickdsp/Homewave/wiki/Troubleshooting) when something does not work.
 
 ## Changelog
+
+**2.4.1** (2026-12-21)
+
+*Fixed*
+- Settings backup downloads in Chrome when you use the https address
 
 **2.4.0** (2026-12-21)
 
