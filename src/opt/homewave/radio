@@ -1184,7 +1184,8 @@ def draw_home(s):
         s.text('Loading\u2026' if 'home' not in NET else 'Web page server not reachable', 'dim')
         return
     ns, cur = names(), current()
-    cells = [(ns.index(k) + 1, full(k), ('station', k), k == cur) for k in list(dict.fromkeys([cur, *(d.get('stations') or []), *ns])) if k in ns][:4]
+    used = [k for k in dict.fromkeys([cur, *(d.get('stations') or [])]) if k in ns][:12]  # a new Homewave starts with the first 4
+    cells = [(ns.index(k) + 1, full(k), ('station', k), k == cur) for k in list(dict.fromkeys([*used, *ns]))[:max(4, len(used))]]
     if cells:
         s.head('Recent stations')
         s.grid(cells)
@@ -1360,8 +1361,9 @@ def draw_speaker(s, rows):
     for n in speakers():
         s.item(n, '', 'spk/' + urllib.parse.quote(n), 'on' if n == cur else '', '\u2713' if n == cur else '')
     s.gap()
-    s.item('Night mode', 'On' if os.path.exists(CFG + '/night') else 'Off', 'night')
-    s.item('Turn the radio off', '', 'radio')
+    night = os.path.exists(CFG + '/night')
+    s.item('Night mode', 'On' if night else 'Off', 'night', 'on' if night else '')
+    s.item('Radio', 'On', 'radio', 'on')
 
 
 DJS = [('off', 'Off', 'Only the station\u2019s own songs'), ('stretch', 'Stretch', 'A few songs that lead to the next one'),
@@ -1390,7 +1392,7 @@ def draw_now(s, running, rows, note):
     s.buttons([('\u2304 ' + UI['from'].capitalize(), 'now', False), (full(current()) if current() else '', None, False)])
     s.gap()
     if not running:
-        s.text('The radio is off. Pick a station to start it.', 'b')
+        s.add([('  \u25cf ', 'bad'), ('The radio is off. Pick a station to start it.', 'b')])
         if note:
             s.text(note)
         s.gap()
@@ -1460,7 +1462,7 @@ def build(width, running, rows, note):
     VIEWS[view](s)
     if not running:
         bar.add([('\u2500' * width, 'dim')])
-        bar.add([('  The radio is off', 'b'), ('   ' + note if note else '', '')])
+        bar.add([('  \u25cf ', 'bad'), ('The radio is off', 'b'), ('   ' + note if note else '', '')])
         bar.buttons([('Turn on', 'radio', False)])
         return menu, s, bar
     paused, live_ = bool(q('pause')), on_live()
