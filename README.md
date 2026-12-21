@@ -180,6 +180,9 @@ Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/p
 
 **2.4.1** (2026-12-21)
 
+*Added*
+- Terminal: Settings has Connections, with Home Assistant and Check ports
+
 *Fixed*
 - Settings backup downloads in Chrome when you use the https address
 

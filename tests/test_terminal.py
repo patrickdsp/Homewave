@@ -58,7 +58,7 @@ class Terminal(unittest.TestCase):
         self.assertIn("Ann's Mix", self.keys('tall exit\n'))
         self.assertIsNone(self.p.poll())
         s = self.keys('\x1b[200~x\x1b[201~i')  # a key right after it counts
-        self.assertIn('Count as played after', s)
+        self.assertIn('Count as played in Plex after', s)
         self.assertEqual('', self.keys('exit now\n'))  # nor in Settings, which stays as it is
         self.assertIsNone(self.p.poll())
         self.assertIn("Ann's Mix", self.keys('h'))
@@ -95,13 +95,18 @@ class Terminal(unittest.TestCase):
     def test_settings_switch_what_they_say(self):
         self.keys()
         s = self.keys('i')
-        self.assertIn('Count as played after', s)
+        self.assertIn('Count as played in Plex after', s)
         self.assertEqual(1, s.count('Forget resume spots'))
+        for x in ('Connections', 'Home Assistant can find Homewave: On', 'Check ports'):
+            self.assertIn(x, s)
+        self.assertLess(s.index('Restart radio'), s.index('Update stations'))  # the web page's order
 
 
 class Page(http.server.BaseHTTPRequestHandler):
     """A web page that follows one radio station and one podcast."""
     said = {'radios': [{'id': 'r1', 'name': 'Test FM', 'about': 'Canada', 'p': 'x', 'fol': 1}],
+            'ports': {'firewall': 'ufw', 'nets': ['10.0.0.0/24'], 'rows': [{'port': 7682, 'proto': 'tcp', 'what': 'Web page', 'open': True},
+                      {'port': 319, 'proto': 'udp', 'what': 'AES67 clock', 'open': False}]},
             'podcasts': [{'id': 'p1', 'title': 'Test Talk', 'author': 'Someone', 'n': 1, 'new': 0}]}
 
     def do_GET(self):
@@ -137,6 +142,14 @@ class Followed(unittest.TestCase):
         self.assertIn('Test Talk', s)
         self.assertIn('Internet radio  (1)', self.keys('/\n'))  # the same in Search
         self.assertIn('Test Talk', self.keys('/\n'))  # and on the Search page, as before
+
+    def test_check_ports(self):
+        self.keys()
+        s = self.keys('i')
+        s = self.keys(re.search(r'(\w)  Check ports', s).group(1))
+        for x in ('Blocked: 319/udp', 'open     7682/tcp  Web page', 'blocked  319/udp  AES67 clock'):
+            self.assertIn(x, s)
+        self.assertIn('[Home]', self.keys('z'))
 
 
 if __name__ == '__main__':

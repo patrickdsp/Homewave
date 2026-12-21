@@ -777,11 +777,12 @@ TOOLS = [
     ('Playback', [('Crossfade between songs', 'xf'), ('Forget resume spots', 'spots'), ('Count as played', 'plays')]),
     ('Schedule and night', [('Start and stop times', ['radio-setup', 'schedule']), ('Night mode', ['radio-setup', 'night'])]),
     ('Audio Sources', [('Music folders, for folder stations', ['radio-setup', 'folders'])]),
+    ('Connections', [('Home Assistant can find Homewave', 'ha'), ('Check ports', 'ports')]),
     ('Security', [('PIN lock', 'pin'), ('What the PIN locks', 'areas')]),
-    ('Maintenance', [('Update stations', ['radio-stations']),
+    ('Maintenance', [('Restart radio', 'restartradio'), ('Restart web page', 'restartweb'),
+                     ('Update stations', ['radio-stations']),
                      ('Rebuild caches (also runs daily at 05:00)', ['radio-years', 'radio-stations', 'radio-refresh']),
                      ('Back up the settings', 'backupkeep'), ('Restore a backup', ['backup.py', 'restore']),
-                     ('Restart radio', 'restartradio'), ('Restart web page', 'restartweb'),
                      ('Full setup (Plex sign-in, libraries, stations, speakers, web page)', ['radio-setup'])]),
 ]
 # the Guest DJs, in the web page's order
@@ -794,12 +795,15 @@ def _switch(what):
     c = radiocfg.fresh()
     if what == 'pin':
         return f"PIN lock for the web page: {'On' if c.get('pin') else 'Off'}", ''
+    if what == 'ha':
+        on = c.get('ha_announce', True) is not False
+        return f"Home Assistant can find Homewave: {'On' if on else 'Off'}", f"haset?on={0 if on else 1}"
     if what == 'xf':
         on, n = c.get('crossfade_on') is True, c.get('crossfade', 4)
         return f"Crossfade between songs, {n:g} s: {'On' if on else 'Off'}", f"xfset?on={0 if on else 1}&s={n:g}"
     if what == 'plays':
         on, n = c.get('plex_plays', True) is not False, int(c.get('plex_plays_pct', 5))
-        return f"Count as played after {n} %: {'On' if on else 'Off'}", f"playsset?on={0 if on else 1}&pct={n}"
+        return f"Count as played in Plex after {n} %: {'On' if on else 'Off'}", f"playsset?on={0 if on else 1}&pct={n}"
     on, n = c.get('spot_forget', True) is not False, int(c.get('spot_days', 60))
     return f"Forget resume spots after {n} days: {'On' if on else 'Off'}", f"spotdays?on={0 if on else 1}&d={n}"
 
@@ -822,6 +826,30 @@ def pin_areas():
         said = web('pinopen', {'open': [x for x in free if x != k] + ([] if k in free else [k])})
 
 
+def check_ports():
+    """Whether the server's firewall lets in what Homewave needs, as in Settings > Connections on the web page."""
+    d = get('ports')
+    if not d:
+        return 'Web page server not reachable'
+    out = ['', '  \033[1mCheck ports\033[0m', '']
+    rows, fw = d.get('rows') or [], d.get('firewall')
+    shut = [r for r in rows if not r['open']]
+    out += ['  ' + ('Could not read the firewall' if fw == 'unknown' else
+                    'The firewall (ufw) is off: nothing is blocked on this server' if fw == 'off' else
+                    'No ufw firewall on this server' if fw != 'ufw' else
+                    'Blocked: ' + ', '.join(f"{r['port']}/{r['proto']}" for r in shut) + '. Run homewave-setup ports on the server to open them' if shut else
+                    'Nothing blocked: every port Homewave uses is open' if d.get('nets') else
+                    'Could not tell which network is yours. Run homewave-setup ports on the server'), '']
+    out += [f"  {'open   ' if r['open'] else 'blocked'}  {r['port']}/{r['proto']}  {r['what']}" for r in rows]
+    out.append('  Firewalls elsewhere (your router, another network) are not checked.')
+    sys.stdout.write('\033[H\033[2J' + '\n'.join(out) + '\n\n  Press any key to go back.\n')
+    sys.stdout.flush()
+    ch = readkey()
+    while ch in (b'mouse', b'wheelup', b'wheeldown', b'paste'):
+        ch = readkey()
+    return ''
+
+
 def tools_menu():
     """Settings for the terminal screen, in the web page's sections."""
     src = (get('sources') or {}).get('sources') or []
@@ -834,7 +862,7 @@ def tools_menu():
             out.append('      ' + ' \u00b7 '.join(x['name'] + ', ' + (x.get('count') or states.get(x['state'], x['state'])) for x in src))
         for label, what in tools:
             at[len(out) + 1] = len(items)
-            out.append(f"   {SGR['key']}{'123456789abcdefghi'[len(items)]}\033[0m  {_switch(what)[0] if what in ('xf', 'plays', 'spots', 'pin') else label}")
+            out.append(f"   {SGR['key']}{'123456789abcdefghi'[len(items)]}\033[0m  {_switch(what)[0] if what in ('xf', 'plays', 'spots', 'pin', 'ha') else label}")
             items.append((label, what))
     sys.stdout.write("\033[H\033[2J" + '\n'.join(out) + '\n')
     try:
@@ -866,7 +894,9 @@ def tools_menu():
         if not p:
             return 'PIN lock not changed'
         return web('pinset', {'pin': '' if on and p == 'off' else p})
-    if what in ('xf', 'plays', 'spots'):
+    if what == 'ports':
+        return check_ports()
+    if what in ('xf', 'plays', 'spots', 'ha'):
         return web(_switch(what)[1])
     if isinstance(what, str):
         return web(what)
