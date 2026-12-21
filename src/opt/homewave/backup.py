@@ -10,6 +10,7 @@ personal key are left out too. What a backup says is checked before any of it is
 import json, os, re, sys, time, urllib.parse, urllib.request
 sys.path.insert(0, '/opt/homewave')
 import radiocfg, sources
+import pinlock
 
 CFG = radiocfg.CFG
 DIR = CFG + '/backups'
@@ -289,7 +290,7 @@ def pick():
         print('Stations made since then go away: ' + ', '.join(s['gone']))
     if input('Stations, groups, schedule and playback go back to this backup, and the radio restarts. Go on? [y/N] ').strip().lower() != 'y':
         return
-    r = urllib.request.Request(radiocfg.web_url() + 'restore', raw.encode(), {'Content-Type': 'application/json'}, method='POST')
+    r = urllib.request.Request(radiocfg.web_url() + 'restore', raw.encode(), {'Content-Type': 'application/json', 'X-Homewave-Key': pinlock.local_key()}, method='POST')
     import ssl
     print(json.loads(urllib.request.urlopen(r, timeout=120, context=ssl._create_unverified_context()).read())['status'])
 

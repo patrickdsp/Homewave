@@ -135,7 +135,7 @@ class Followed(unittest.TestCase):
         self.assertIn('Internet radio  (1)', s)
         self.assertNotIn('Test FM', s)
         self.assertIn('Test Talk', s)
-        self.assertIn('Test FM', self.keys('/\n'))
+        self.assertIn('Internet radio  (1)', self.keys('/\n'))  # the same in Search
         self.assertIn('Test Talk', self.keys('/\n'))  # and on the Search page, as before
 
 

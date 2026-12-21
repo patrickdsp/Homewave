@@ -4,6 +4,7 @@ import urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 sys.path.insert(0, '/opt/homewave')
 import folders, radiocfg, sources
+import pinlock
 PLEX = radiocfg.plex()
 
 def mac():
@@ -744,11 +745,14 @@ def plabel():
 
 WEB = radiocfg.web_url()
 def _webopen(req, timeout):
+    req = req if isinstance(req, urllib.request.Request) else urllib.request.Request(req)
+    if req.full_url.startswith(WEB):
+        req.add_header('X-Homewave-Key', pinlock.local_key())  # past the PIN lock of the web page
     return urllib.request.urlopen(req, context=ssl._create_unverified_context(), timeout=timeout)
 
-def web(action):
+def web(action, body=None):
     try:
-        r = _webopen(urllib.request.Request(WEB + action, method='POST'), 60)
+        r = _webopen(urllib.request.Request(WEB + action, body and json.dumps(body).encode(), method='POST'), 60)
         return json.loads(r.read()).get('status') or 'Done'
     except Exception:
         return 'Web page server not reachable'
@@ -768,7 +772,7 @@ TOOLS = [
     ('Playback', [('Crossfade between songs', 'xf'), ('Forget resume spots', 'spots'), ('Night mode', ['radio-setup', 'night'])]),
     ('Speakers', [('Add, change or remove speakers', ['radio-setup', 'speakers'])]),
     ('Connections', [('Count as played', 'plays')]),
-    ('Maintenance', [('Update stations', ['radio-stations']),
+    ('Maintenance', [('PIN lock', 'pin'), ('Update stations', ['radio-stations']),
                      ('Rebuild caches (also runs daily at 05:00)', ['radio-years', 'radio-stations', 'radio-refresh']),
                      ('Back up the settings', 'backupkeep'), ('Restore a backup', ['backup.py', 'restore']),
                      ('Restart radio', 'restartradio'), ('Restart web page', 'restartweb'),
@@ -782,6 +786,8 @@ DJNAMES = {'stretch': 'Stretch', 'freeze': 'Freeze', 'gemini': 'Gemini', 'contem
 def _switch(what):
     """The on/off tools: (label with the current setting, web action that turns it the other way)."""
     c = radiocfg.fresh()
+    if what == 'pin':
+        return f"PIN lock for the web page: {'On' if c.get('pin') else 'Off'}", ''
     if what == 'xf':
         on, n = c.get('crossfade_on') is True, c.get('crossfade', 4)
         return f"Crossfade between songs, {n:g} s: {'On' if on else 'Off'}", f"xfset?on={0 if on else 1}&s={n:g}"
@@ -806,7 +812,7 @@ def tools_menu():
             out.append('  ' + SGR['head'] + head + '\033[0m')
         for label, what in tools:
             at[len(out) + 1] = len(items)
-            out.append(f"   {SGR['key']}{'123456789abcdef'[len(items)]}\033[0m  {_switch(what)[0] if what in ('xf', 'plays', 'spots') else label}")
+            out.append(f"   {SGR['key']}{'123456789abcdef'[len(items)]}\033[0m  {_switch(what)[0] if what in ('xf', 'plays', 'spots', 'pin') else label}")
             items.append((label, what))
     sys.stdout.write("\033[H\033[2J" + '\n'.join(out) + '\n')
     try:
@@ -830,6 +836,12 @@ def tools_menu():
     if not 0 <= n < len(items):
         return ''
     label, what = items[n]
+    if what == 'pin':
+        on = bool(radiocfg.fresh().get('pin'))
+        p = ask('New four-digit PIN' + (' (off: no PIN any more)' if on else '') + ', empty to leave it: ').lower()
+        if not p:
+            return 'PIN lock not changed'
+        return web('pinset', {'pin': '' if on and p == 'off' else p})
     if what in ('xf', 'plays', 'spots'):
         return web(_switch(what)[1])
     if isinstance(what, str):
@@ -1247,8 +1259,8 @@ def radio_row(s, x):
 def draw_followed(s, empty=False):
     """The internet radio stations and podcasts followed; with empty, also a line where there are none."""
     def head(name, key, n):
-        shut = not empty and key in UI['shut']  # they fold on the Stations page, as the groups do
-        s.head(name if empty else ('\u25b8 ' if shut else '\u25be ') + name + (f'  ({n})' if shut else ''), None if empty else ('fold', key))
+        shut = n and key in UI['shut']  # they fold, as the groups do
+        s.head(('\u25b8 ' if shut else '\u25be ') * bool(n) + name + (f'  ({n})' if shut else ''), ('fold', key) if n else None)
         return shut
     if NET.get('radios') or empty:
         shut = head('Internet radio', 'radio', len(NET.get('radios') or []))

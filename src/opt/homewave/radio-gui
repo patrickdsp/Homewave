@@ -8,7 +8,7 @@ HOME = os.path.expanduser('~')
 import sys
 sys.path.insert(0, '/opt/homewave')
 import backup, folders, netports, radiocfg, sources
-import hashlib, stationart
+import hashlib, pinlock, stationart
 PLEX = radiocfg.plex()
 HEAD = open('/opt/homewave/radio').read().split('\nif len(sys.argv) > 1:')[0]
 tree = ast.parse(HEAD)
@@ -5052,19 +5052,19 @@ body[data-view=now] #msg{bottom:20px!important}
 .lrn{width:100%;padding:0 6px;color:var(--lab)}
 @media (hover:hover){.lrm:hover,.lrd:hover,.spr:hover,.lrn:hover{background:var(--ctl)}}
 #stations .st{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));grid-auto-rows:auto;gap:0 24px}
-body[data-view=stations] :is(#rshows,#pshows:not(.hid)){display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:0 24px}
+body:is([data-view=stations],[data-view=library]) :is(#rshows,#pshows:not(.hid)){display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:0 24px}
 .rfw{position:relative;min-width:0;display:grid}
 .rfw .pnew{left:5px;right:auto}
-body[data-view=stations] .rfw .pnew{left:auto;right:-7px;top:-6px;font-size:0;width:11px;height:11px;padding:0;border-radius:50%}
+body:is([data-view=stations],[data-view=library]) .rfw .pnew{left:auto;right:-7px;top:-6px;font-size:0;width:11px;height:11px;padding:0;border-radius:50%}
 @media (min-width:601px){.pbar .pbv{display:flex!important;width:auto;max-width:210px}}
 .rfw .lrd{position:absolute;top:4px;right:4px;width:34px;height:34px;color:#fff;background:rgba(0,0,0,.5)}
-body[data-view=stations] .rfw{display:flex;align-items:center;min-height:56px;border-bottom:1px solid rgba(var(--ink),.07)}
-body[data-view=stations] .rfw .hr{flex:1;display:grid;grid-template-columns:40px minmax(0,1fr);gap:0 13px;align-items:center;padding:6px}
-body[data-view=stations] .rfw .hr .ha{grid-row:1/3;width:40px;margin:0}
-body[data-view=stations] .rfw .hr .ha .wvm{font-size:22px}
-body[data-view=stations] .rfw .hr b{align-self:end}
-body[data-view=stations] .rfw .hr>span:last-child{align-self:start}
-body[data-view=stations] .rfw .lrd{position:static;width:44px;height:44px;color:var(--lab);background:none}
+body:is([data-view=stations],[data-view=library]) .rfw{display:flex;align-items:center;min-height:56px;border-bottom:1px solid rgba(var(--ink),.07)}
+body:is([data-view=stations],[data-view=library]) .rfw .hr{flex:1;display:grid;grid-template-columns:40px minmax(0,1fr);gap:0 13px;align-items:center;padding:6px}
+body:is([data-view=stations],[data-view=library]) .rfw .hr .ha{grid-row:1/3;width:40px;margin:0}
+body:is([data-view=stations],[data-view=library]) .rfw .hr .ha .wvm{font-size:22px}
+body:is([data-view=stations],[data-view=library]) .rfw .hr b{align-self:end}
+body:is([data-view=stations],[data-view=library]) .rfw .hr>span:last-child{align-self:start}
+body:is([data-view=stations],[data-view=library]) .rfw .lrd{position:static;width:44px;height:44px;color:var(--lab);background:none}
 /* the speaker panel: from the bottom on a phone, above the bar on a computer */
 #spop{position:fixed;inset:0;z-index:40;background:rgba(var(--shade),.5);display:flex;align-items:flex-end;justify-content:center}
 .spc{width:100%;max-width:560px;max-height:88vh;overflow:auto;box-sizing:border-box;padding:10px 14px calc(14px + env(safe-area-inset-bottom));background:var(--card2);border:1px solid var(--line);border-bottom:0;border-radius:18px 18px 0 0}
@@ -5086,8 +5086,22 @@ body[data-view=stations] .rfw .lrd{position:static;width:44px;height:44px;color:
 .picw label{display:inline-flex;align-items:center;cursor:pointer}
 .gf>i{font-style:normal}
 .gf{cursor:default}
-body[data-view=library] .gf :is(em,.ghc){display:none}
-body[data-view=stations] .gf.shut~*{display:none!important}
+.gf:has(em:empty) .ghc{display:none}
+.gf.shut:not(:has(em:empty))~*:not(#pshow){display:none!important}
+#pinc{max-width:420px;margin:24px auto;text-align:center}
+#pinc svg{width:34px;height:34px;fill:var(--mut)}
+#pinc p{margin:8px 0 16px;color:var(--mid)}
+#pinp{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-start;justify-content:center;padding:14vh 16px 16px;background:rgba(var(--shade),.6)}
+#pinp.hid,#pinc.hid{display:none}
+#pnb:not(#_h#_h#_h){width:fit-content!important;align-self:flex-start;justify-self:start}
+#pnb.hid:not(#_h#_h#_h){display:none!important}
+#pnrow:not(#_h#_h){flex-wrap:nowrap!important}
+#pnrow:not(#_h#_h) .stseg{flex:none!important;width:auto!important}
+#pinp form{width:100%;max-width:300px;padding:20px;background:var(--card);border:1px solid var(--line);border-radius:16px;text-align:center}
+#pinp b{display:block;margin-bottom:14px;color:var(--hi)}
+#pinp input{width:170px;height:52px;border:0;border-radius:12px;background:rgba(var(--ink),.06);color:var(--hi);font:600 28px/1 -apple-system,system-ui,sans-serif;letter-spacing:.4em;text-indent:.4em;text-align:center}
+#pinp p{min-height:20px;margin:10px 0;font-size:13px;color:var(--red)}
+#pinp button{min-height:40px;padding:0 18px;border-radius:10px;background:rgba(var(--ink),.06);color:var(--hi)}
 
 #nowc .ntabs>button.busy{opacity:.4;pointer-events:none}
 .spr em{margin-left:auto;font-style:normal;color:var(--lab);font-size:var(--f-s);text-align:right}
@@ -5141,7 +5155,8 @@ body[data-view=stations] .gf.shut~*{display:none!important}
  <div class="vmid volr"><button class="vb" onclick="act('voldown')">&minus;</button><span class="vwrap"><svg class="spk" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg><input type="range" id="volr" min="0" max="100" step="1" aria-label="Volume"><span id="vol">-</span></span><button class="vb" onclick="act('volup')">+</button></div>
 <div id="spl"></div></div></div>
 <div id="mnu" class="hid" role="menu"></div>
-<div class="card outc" data-page="settings"><div class="chips hid" id="chips"></div>
+<div id="pinp" class="hid" role="dialog" aria-modal="true" aria-labelledby="pint"><form autocomplete="off"><b id="pint">Enter the PIN</b><input id="pini" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" aria-labelledby="pint"><p id="pine" role="alert"></p><button type="button" id="pinx">Cancel</button></form></div>
+<div class="card outc" data-page="settings"><div id="pinc" class="hid"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zM9 8V6c0-1.66 1.34-3 3-3s3 1.34 3 3v2H9z"/></svg><p>Settings are locked with a PIN.</p><button type="button" class="srab" id="pinu">Unlock</button></div><div class="chips hid" id="chips"></div>
 <div class="acc hid" id="setl">
 <details data-k="src"><summary><span class="an">Audio Sources</span><span class="as" id="sum-src"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab"><div id="srcl"></div><div class="ngn" id="srcn"></div><div id="mfh">Music folders</div><div class="ngn">Stations can play these folders and what is in them, also music that is not in Plex.</div><div id="mfl"></div><button type="button" id="mfb" class="srab">Add a music folder</button></div></details>
 <details data-k="sch"><summary><span class="an">Schedule</span><span class="as" id="sum-sch"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab" id="sch">
@@ -5173,6 +5188,9 @@ body[data-view=stations] .gf.shut~*{display:none!important}
 </div></details>
 <details data-k="tls"><summary><span class="an">Maintenance</span><span class="as" id="sum-tls"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab" id="tlp">
 <div class="tlg"><button type="button" data-a="restartradio" title="Stop and start the radio, keeping your place">Restart radio</button><button type="button" data-a="restartweb" title="Restart this web page's server">Restart web page</button><button type="button" data-a="updatestations" title="Read genres and styles from Plex and update the stations you have not edited">Update stations</button><button type="button" data-a="rebuildcaches" title="Read years, update stations and rebuild every station's track list (also runs daily at 05:00)">Rebuild caches</button><button type="button" id="tpc" title="Whether the server's firewall lets in what Homewave needs (only reads, changes nothing)">Check ports</button></div>
+<div class="tlr" id="pnrow"><div class="stseg" id="pnon"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></div><span class="tlk">PIN lock</span></div>
+<div class="ngn">Asks for a four-digit PIN before settings, stations, favourites, ratings or the speaker can be changed. Listening stays open to everyone.</div>
+<div class="btng" id="pnb"><button type="button" id="pnch">Change PIN</button><button type="button" id="pnlk">Lock now</button></div>
 <div class="bkr"><span class="bkt">Settings backup</span><div class="btng"><button type="button" id="bkd">Back up</button><button type="button" id="bkf">Restore…</button><button type="button" id="bku" class="hid" title="Put the settings back as they were before the last restore">Undo</button></div><input type="file" id="bki" class="hid" aria-label="Backup file"></div>
 <div id="bko" class="hid"><p id="bkw"></p><div class="btng"><button type="button" id="bkn">Cancel</button><button type="button" id="bky">Restore</button></div></div>
 <div class="ngn" id="bkh">Stations, groups, schedule, playback, speakers, podcasts, internet radio and your colours. Passwords and the Plex sign-in are never in a backup.</div>
@@ -5249,6 +5267,21 @@ body[data-view=stations] .gf.shut~*{display:none!important}
 </div></div>
 <script>
 const $=id=>document.getElementById(id);
+/* the PIN lock: the server refuses what is locked; the page then asks for the PIN and tries again */
+let PINB=null;
+function pinAsk(title,done){if(PINB)return PINB;const p=$('pinp'),i=$('pini'),was=document.activeElement;let busy=0;
+ $('pint').textContent=title;$('pine').textContent='';i.value='';p.classList.remove('hid');i.focus();
+ return PINB=new Promise(ok=>{const end=v=>{p.classList.add('hid');i.value='';PINB=null;p.onclick=p.onkeydown=i.oninput=p.firstChild.onsubmit=null;if(was&&was.focus)was.focus();ok(v);};
+  const go=async()=>{if(busy||i.value.length<4)return;busy=1;const e=await done(i.value);busy=0;if(!e)return end(true);if(e.next){$('pint').textContent=e.next;e.next=0;}$('pine').textContent=e.err||'';i.value='';i.focus();};
+  i.oninput=()=>{i.value=i.value.replace(/[^0-9]/g,'');go();};p.firstChild.onsubmit=e=>{e.preventDefault();go();};
+  p.onclick=e=>{if(e.target===p||e.target.id==='pinx')end(false);};p.onkeydown=e=>{e.stopPropagation();if(e.key==='Escape')end(false);};});}
+const netf=window.fetch.bind(window),pinPost=async(a,pin)=>{try{const j=await (await netf('/api/'+a,{method:'POST',body:JSON.stringify({pin})})).json();return j.ok?'':{err:j.status};}catch(e){return {err:'No answer from the server'};}};
+const pinIn=()=>pinAsk('Enter the PIN',v=>pinPost('pin',v)).then(ok=>{if(ok)refresh();return ok;});
+window.fetch=async(u,o)=>{const r=await netf(u,o);return r.status===403&&r.headers.get('X-Homewave-Locked')&&o&&o.method==='POST'&&await pinIn()?netf(u,o):r;};
+let PINS=null;
+function pinShow(){if(!window.S)return;const s=window.S.pin||0,st=VIEW==='settings',lk=s===1;$('pinc').classList.toggle('hid',!st||!lk);$('chips').classList.toggle('hid',!st||lk);$('setl').classList.toggle('hid',!st||lk);
+ if(PINS===s)return;PINS=s;segVal('pnon',s?1:0);$('pnb').classList.toggle('hid',!s);if(st&&!lk)setLoad();}
+function setLoad(){loadSums();loadSources();loadBk();}
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const STOP='<path d="M6 6h12v12H6z"/>',PLAY='<path d="M7 4v16l13-8z"/>',PAUSE='<path d="M6 5h4v14H6zm8 0h4v14h-4z"/>';
 function fmt(t){if(t==null)return'-';t=Math.max(0,Math.floor(t));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0');}
@@ -5272,7 +5305,7 @@ function setView(){let v=location.hash.slice(1);if(!VIEWS.includes(v))v='home';i
  document.querySelectorAll('[data-page]').forEach(e=>e.classList.toggle('off-v',!e.dataset.page.split(' ').includes(v)));
  const tab=v==='now'?VPREV:v;  // the player has no tab of its own: the page it was opened from stays lit
  document.querySelectorAll('.nav a[data-go]').forEach(a=>{const on=a.dataset.go===tab;a.classList.toggle('on',on);if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
- const st=v==='settings';$('chips').classList.toggle('hid',!st);$('setl').classList.toggle('hid',!st);if(st){loadSums();loadSources();loadBk();}
+ const st=v==='settings';pinShow();if(st&&window.S&&S.pin!==1)setLoad();
  if(v==='home')loadHome();if(v==='library'||v==='stations'){loadPods();loadRads();}
  if(v==='now')ctlTo();if(v==='now'||v==='home')window.dispatchEvent(new Event('resize'));}
 const go=v=>{location.hash=v;};
@@ -5549,7 +5582,7 @@ const BR=(u=>/Edg\//.test(u)?'Edge':/OPR\//.test(u)?'Opera':/Firefox\/|FxiOS/.te
 function updL(){spK='';}
 function toggleL(){if(want){want=false;stopL();updL();act('listenoff?id='+LID);}else{want=true;wantT=Date.now();startL();updL();act('listenon?id='+LID);}}
 function show(s){
- window.S=s;
+ window.S=s;pinShow();
  const r=s.rows||{};
  $('title').textContent=s.title||(s.radio?'-':'Radio is off');
  $('artist').textContent=s.artist||'';
@@ -5821,7 +5854,7 @@ const ICE='M13 22h8v-7h-3v-4h-5V9h3V2H8v7h3v2H6v4H3v7h8v-7H8v-2h8v2h-3z';  /* AE
 /* station editor */let ED=null,TT=null;
 const tagLabel=e=>{const x=e.replace(/^-/,'');return x.startsWith('style:')?['style',x.slice(6)]:x.startsWith('mood:')?['mood',x.slice(5)]:['genre',x];};
 const tagCount=e=>{if(!TT)return null;const [k,n]=tagLabel(e);const v=(TT[k]||{})[n];return v==null?null:v;};
-async function openEd(name,kind,grp){let spec=[];
+async function openEd(name,kind,grp){if((window.S||{}).pin===1&&!await pinIn())return;let spec=[];
  if(!TT){try{TT=await (await fetch('/api/tagtotals')).json();}catch(e){TT={genre:{},style:{},mood:{}};}}
  let inPlex=false,d;try{d=await (await fetch('/api/station?name='+encodeURIComponent(name||''))).json();}catch(e){return;}
  if(name){if(!d.editable&&!d.options)return;spec=d.spec||[];inPlex=!!d.plex;}
@@ -5846,6 +5879,10 @@ $('picf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
  im.onerror=()=>{URL.revokeObjectURL(u);edErr('This picture could not be read');};
  im.onload=()=>{const c=document.createElement('canvas'),n=c.width=c.height=600,x=c.getContext('2d'),w=im.naturalWidth,h=im.naturalHeight,q=Math.min(w,h);x.fillStyle='#fff';x.fillRect(0,0,n,n);x.drawImage(im,(w-q)/2,(h-q)/2,q,q,0,0,n,n);URL.revokeObjectURL(u);
   c.toBlob(b=>b?sendPic(b):edErr('This picture could not be read'),'image/jpeg',.9);};im.src=u;};
+$('pinu').onclick=()=>pinIn();
+function pinNew(){let a='';pinAsk('Choose a four-digit PIN',async v=>{if(!a){a=v;return {next:'Once more, to be sure'};}if(a!==v){a='';return {next:'Choose a four-digit PIN',err:'Those were not the same'};}return pinPost('pinset',v);}).then(ok=>{if(ok)say('PIN saved. This browser stays unlocked until you close it');refresh();});}
+$('pnon').onclick=async e=>{const b=e.target.closest('button');if(!b||b.classList.contains('on'))return;if(b.dataset.v==='1')return pinNew();const x=await pinPost('pinset','');say(x?x.err:'PIN lock off');refresh();};
+$('pnch').onclick=pinNew;$('pnlk').onclick=async()=>{await pinPost('pinlock');refresh();};
 const isAir=k=>k.startsWith('radio~');
 const edSnap=()=>JSON.stringify([$('stn').value,ED.plex,ED.fold,ED.fol,ED.spec,ED.pod,ED.yr,ED.rat,ED.opts]);
 /* rating rules, like Plex's: Track rating is / is not / is greater than / is less than, in stars */
@@ -6420,14 +6457,51 @@ class H(BaseHTTPRequestHandler):
         if why:
             self.close_connection = True
             self.send_error(403, why)
+            return False
+        why = pinlock.refused(self.command, self.path, self.headers, self.client_address[0], self.pin_cookie())
+        if why:
+            self.close_connection = True  # what was sent with it is not read
+            self.out(json.dumps({'status': why, 'locked': True}), 'application/json', 403, [('X-Homewave-Locked', '1')])
         return not why
 
     def log_message(self, *a):
         pass
 
-    def out(self, body, ctype):
+    def pin_cookie(self):  # https and http each have their own: a page over http may not touch a cookie set over https
+        return 'hwpins' if isinstance(self.connection, ssl.SSLSocket) else 'hwpin'
+
+    def pin_act(self, a):
+        """Unlock this browser, lock it again, or set, change or take away the PIN."""
+        n = int(self.headers.get('Content-Length') or 0)
+        if not 0 <= n <= 1000:
+            self.close_connection = True
+            return self.out(json.dumps({'status': 'Unknown'}), 'application/json', 400)
+        try:
+            pin = json.loads(self.rfile.read(n) or b'{}').get('pin')
+        except (ValueError, AttributeError):
+            pin = None
+        why, t = '', None
+        if a == 'pinlock':
+            pinlock.leave(self.headers, self.pin_cookie())
+            t = ''
+        elif a == 'pin':
+            why = pinlock.check(pin, self.client_address[0]) if pinlock.stored() else ''
+        elif pin == '' or pinlock.valid(pin):
+            pinlock.put(pin)
+        else:
+            why = 'A PIN is four digits'
+        if not why and a != 'pinlock' and pinlock.stored():
+            t = pinlock.enter()
+        head = [] if t is None else [('Set-Cookie', f'{self.pin_cookie()}={t}; Path=/; HttpOnly; SameSite=Strict'
+                                      + ('; Secure' if self.pin_cookie() == 'hwpins' else '') + ('' if t else '; Max-Age=0'))]
+        msg = why or {'pin': 'Unlocked', 'pinlock': 'Locked'}.get(a) or ('PIN lock on' if pin else 'PIN lock off')
+        self.out(json.dumps({'status': msg, 'ok': not why}), 'application/json', head=head)
+
+    def out(self, body, ctype, code=200, head=()):
         b = body.encode()
-        self.send_response(200)
+        self.send_response(code)
+        for k, v in head:
+            self.send_header(k, v)
         self.send_header('Content-Type', ctype)
         self.send_header('Content-Length', str(len(b)))
         self.send_header('Cache-Control', 'no-store')
@@ -6438,6 +6512,8 @@ class H(BaseHTTPRequestHandler):
         if self.path == '/api/state':
             with LOCK:
                 d = state()
+            # 0: no PIN, 1: locked, 2: this browser is unlocked
+            d['pin'] = 0 if not pinlock.stored() else 2 if pinlock.browser_in(self.headers, self.pin_cookie()) else 1
             self.out(json.dumps(d), 'application/json')
         elif self.path.startswith('/api/art?'):
             k = urllib.parse.parse_qs(self.path.split('?', 1)[1]).get('k', [''])[0]
@@ -6758,6 +6834,9 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         a = self.path[len('/api/'):] if self.path.startswith('/api/') else ''
         try:
+            if a in ('pin', 'pinset', 'pinlock'):
+                self.pin_act(a)
+                return
             if a == 'airpair':
                 n = int(self.headers.get('Content-Length') or 0)
                 b = json.loads(self.rfile.read(n) or b'{}') if n else {}
@@ -7402,6 +7481,7 @@ def recent_item(x, lib):
 threading.Thread(target=count_tags, daemon=True).start()
 threading.Thread(target=recent_watch, daemon=True).start()
 threading.Thread(target=pics_watch, daemon=True).start()
+pinlock.local_key(make=True)
 threading.Thread(target=places_watch, daemon=True).start()
 threading.Thread(target=lambda: pod().refresh_watch(), daemon=True).start()
 threading.Thread(target=plays_watch, daemon=True).start()

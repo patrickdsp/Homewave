@@ -130,7 +130,8 @@ program. `sudo apt remove homewave` removes only the program.
 - AirPlay 2 and AES67 both use the PTP ports, so one of them runs at a time.
 - Homewave talks to your Plex server and your speakers. It contacts plex.tv only to sign in at setup, and
   [outside services](https://github.com/patrickdsp/Homewave/wiki#good-to-know) only for podcasts and internet radio.
-- The web player has no login: anyone on your network can use it, so do not open it to the internet.
+- The web player has no login: anyone on your network can use it, so do not open it to the internet. An optional
+  [PIN](https://github.com/patrickdsp/Homewave/wiki/Web-Player#pin-lock) keeps others from changing settings and stations.
 
 ## Plex Pass
 Homewave works with a free Plex account. Plex Pass adds Plex's sonic analysis, which a few features use.
@@ -169,6 +170,8 @@ Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/p
 - Stations are lists, with a **⋯** menu to play, edit or duplicate.
 - Every station has a picture: a collage of four covers from its own music, or one you pick yourself in the station editor.
 - **Internet radio** and **Podcasts** fold away on the Stations page, as your groups do.
+- An optional **PIN lock** (Settings > Maintenance): settings, stations, favourites, ratings and the speaker can then
+  only be changed with a four-digit PIN. Listening stays open to everyone.
 - The terminal has the same layout, with the player on a page of its own (W).
 - The internet radio stations and podcasts you follow show at the bottom of the **Stations** page.
 - The menu keeps your page highlighted while the player is open.

@@ -34,6 +34,8 @@ DEFAULTS = {
     'st_groups': {},
     # the web page's colours: 'default' (colours-default.css) or 'user' (colours-user.css in ~/Homewave)
     'colours': 'default',
+    # a salted hash of the web page's PIN; empty: no PIN (that is also how to get back in when it is forgotten)
+    'pin': '',
     'min_tracks': 30,
     # stations: songs of different albums overlap by this many seconds; songs on one album stay gapless
     'crossfade': 4,
@@ -119,6 +121,7 @@ def save(c):
             out = load()
             _merge(out, c.base, new)
         with open(PATH + '.tmp', 'w') as f:
+            os.fchmod(f.fileno(), 0o600)  # it can hold the hash of the PIN
             json.dump(out, f, indent=2)
         os.replace(PATH + '.tmp', PATH)
     if isinstance(c, Config):
