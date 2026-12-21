@@ -36,6 +36,8 @@ DEFAULTS = {
     'colours': 'default',
     # a salted hash of the web page's PIN; empty: no PIN (that is also how to get back in when it is forgotten)
     'pin': '',
+    # what stays open to everyone with a PIN set (see AREAS in pinlock.py)
+    'pin_open': ['volume', 'night', 'radio'],
     'min_tracks': 30,
     # stations: songs of different albums overlap by this many seconds; songs on one album stay gapless
     'crossfade': 4,

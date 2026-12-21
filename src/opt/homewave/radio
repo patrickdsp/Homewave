@@ -767,12 +767,12 @@ def get(what):
 
 # the web page's Settings, section by section
 TOOLS = [
-    ('Audio Sources', [('Music folders, for folder stations', ['radio-setup', 'folders'])]),
-    ('Schedule', [('Start and stop times', ['radio-setup', 'schedule'])]),
-    ('Playback', [('Crossfade between songs', 'xf'), ('Forget resume spots', 'spots'), ('Night mode', ['radio-setup', 'night'])]),
     ('Speakers', [('Add, change or remove speakers', ['radio-setup', 'speakers'])]),
-    ('Connections', [('Count as played', 'plays')]),
-    ('Maintenance', [('PIN lock', 'pin'), ('Update stations', ['radio-stations']),
+    ('Playback', [('Crossfade between songs', 'xf'), ('Forget resume spots', 'spots'), ('Count as played', 'plays')]),
+    ('Schedule and night', [('Start and stop times', ['radio-setup', 'schedule']), ('Night mode', ['radio-setup', 'night'])]),
+    ('Audio Sources', [('Music folders, for folder stations', ['radio-setup', 'folders'])]),
+    ('Security', [('PIN lock', 'pin'), ('What the PIN locks', 'areas')]),
+    ('Maintenance', [('Update stations', ['radio-stations']),
                      ('Rebuild caches (also runs daily at 05:00)', ['radio-years', 'radio-stations', 'radio-refresh']),
                      ('Back up the settings', 'backupkeep'), ('Restore a backup', ['backup.py', 'restore']),
                      ('Restart radio', 'restartradio'), ('Restart web page', 'restartweb'),
@@ -798,21 +798,37 @@ def _switch(what):
     return f"Forget resume spots after {n} days: {'On' if on else 'Off'}", f"spotdays?on={0 if on else 1}&d={n}"
 
 
+def pin_areas():
+    """What the PIN locks and what stays open, as in Settings > Security on the web page."""
+    said = ''
+    while True:
+        free, out, part = pinlock.left_open(), ['', '  \033[1mWhat the PIN locks\033[0m', ''], ''
+        for i, a in enumerate(pinlock.AREAS):
+            if a[2] != part:
+                part = a[2]
+                out.append('  ' + SGR['head'] + part + '\033[0m')
+            out.append(f"   {SGR['key']}{i + 1:2}\033[0m  {a[1]}: {'Open' if a[0] in free else 'Locked'}")
+        sys.stdout.write('\033[H\033[2J' + '\n'.join(out) + '\n\n  \033[2mPlaying, skipping and search are always open, Security is always locked.\033[0m\n  ' + said)
+        n = ask('Number to change, empty when done: ')
+        if not n.isdigit() or not 1 <= int(n) <= len(pinlock.AREAS):
+            return ''
+        k = pinlock.AREAS[int(n) - 1][0]
+        said = web('pinopen', {'open': [x for x in free if x != k] + ([] if k in free else [k])})
+
+
 def tools_menu():
     """Settings for the terminal screen, in the web page's sections."""
     src = (get('sources') or {}).get('sources') or []
     out = ['', '  \033[1mSettings\033[0m', '']
-    if src:
-        what = {'signin': 'sign in again', 'unreachable': 'not answering', 'unsupported': 'not supported by this version'}
-        out += ['  ' + SGR['head'] + 'Audio Sources\033[0m',
-                '      ' + ' \u00b7 '.join(x['name'] + ', ' + (x.get('count') or what.get(x['state'], x['state'])) for x in src)]
+    states = {'signin': 'sign in again', 'unreachable': 'not answering', 'unsupported': 'not supported by this version'}
     items, at = [], {}
     for head, tools in TOOLS:
-        if not (src and head == 'Audio Sources'):
-            out.append('  ' + SGR['head'] + head + '\033[0m')
+        out.append('  ' + SGR['head'] + head + '\033[0m')
+        if src and head == 'Audio Sources':
+            out.append('      ' + ' \u00b7 '.join(x['name'] + ', ' + (x.get('count') or states.get(x['state'], x['state'])) for x in src))
         for label, what in tools:
             at[len(out) + 1] = len(items)
-            out.append(f"   {SGR['key']}{'123456789abcdef'[len(items)]}\033[0m  {_switch(what)[0] if what in ('xf', 'plays', 'spots', 'pin') else label}")
+            out.append(f"   {SGR['key']}{'123456789abcdefghi'[len(items)]}\033[0m  {_switch(what)[0] if what in ('xf', 'plays', 'spots', 'pin') else label}")
             items.append((label, what))
     sys.stdout.write("\033[H\033[2J" + '\n'.join(out) + '\n')
     try:
@@ -832,10 +848,12 @@ def tools_menu():
     ch = readkey()
     while ch in (b'mouse', b'wheelup', b'wheeldown', b'paste'):
         ch = readkey()
-    n = at.get(CLICK[0][1], -1) if ch == b'click' else '123456789abcdef'.find(ch.decode('latin-1').lower())
+    n = at.get(CLICK[0][1], -1) if ch == b'click' else '123456789abcdefghi'.find(ch.decode('latin-1').lower())
     if not 0 <= n < len(items):
         return ''
     label, what = items[n]
+    if what == 'areas':
+        return pin_areas()
     if what == 'pin':
         on = bool(radiocfg.fresh().get('pin'))
         p = ask('New four-digit PIN' + (' (off: no PIN any more)' if on else '') + ', empty to leave it: ').lower()

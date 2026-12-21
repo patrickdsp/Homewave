@@ -1,7 +1,8 @@
 """The optional PIN lock of the web player.
 
-With a PIN set, the server answers only what is needed to listen (OPEN) until the browser has unlocked. Everything
-else is locked, so something new is locked until it is listed here. config.json holds a salted hash of the PIN, never
+With a PIN set, the server answers only what is needed to listen (OPEN), and the areas left open in Settings >
+Security (AREAS), until the browser has unlocked. Everything else is locked, so something new is locked until it is
+listed here. config.json holds a salted hash of the PIN, never
 the PIN; taking "pin" out of it turns the lock off.
 
 Who gets in: a browser that unlocked, until it is closed (a cookie); programs that send the PIN with each request
@@ -14,12 +15,30 @@ KEY = radiocfg.CFG + '/local-key'
 IDLE = 12 * 3600        # a browser that was not used for this long has to unlock again
 FREE, FREE_ALL = 5, 50  # wrong tries before there is a wait: from one address, and from all together
 OPEN = re.compile(r'''(pin | pinlock
-    | prev | next | pause | shuffle | reshuffle | repeat | back10 | fwd10 | back2 | fwd2 | volup | voldown | volset/\d+
-    | night | radio | albumradio | trackradio | author
+    | prev | next | pause | shuffle | reshuffle | repeat | back10 | fwd10 | back2 | fwd2 | albumradio | trackradio | author
     | (station|seekto|qplay|play|album|artist|listen|listenstart|dj|mslog)/.*
     | (song|authorplay|tag|artistname|adventure|mix|podplay|podqueue|podmark|liveplay|homehide)\?.*
     | listenoff\?id=[^&]+)''', re.X | re.S)
-SHUT = re.compile(r'/api/(backup|airpass|drives|musicfolders|ports|job|schedule|night|out|spots|bt)')  # what only Settings reads
+# what can be locked or left open: key, name, where it is listed, what it answers to, and what only it reads.
+# Setting the PIN and these choices is in none of them: that always needs the PIN
+AREAS = [(k, name, part, re.compile(f'({acts})', re.S), re.compile(f'/api/({reads})') if reads else None) for k, name, part, acts, reads in (
+    ('volume', 'Volume', 'Player', r'volup|voldown|volset/\d+', ''),
+    ('night', 'Night mode', 'Player', 'night', ''),
+    ('radio', 'Radio on and off', 'Player', 'radio', ''),
+    ('speaker', 'Choosing a speaker', 'Player', r'speaker|bt|spk/.*|listenon(\?.*)?|listenoff(\?.*)?', ''),
+    ('fav', 'Favourites and ratings', 'Player', r'fav|rateup|ratedown|rate/\d+', ''),
+    ('stations', 'Changing stations', 'Player', r'(stsave|stdel|stcopy|stopts|hwadd|hwdel)|(stpic|groupname|groupadd|groupdel|groupset|listsave'
+     r'|podfollow|podunfollow|livefollow|liveunfollow|liveadd)\?.*', ''),
+    ('speakers', 'Speakers', 'Settings', r'airpair|btscan|(btorder|grpsave|bthide|btdisc|btadd|btrename|btremove|linerate|outmode)\?.*',
+     'airpass|bt|out|job'),
+    ('playback', 'Playback', 'Settings', r'(xfset|spotdays|playsset)\?.*', 'spots'),
+    ('schedule', 'Schedule and night', 'Settings', r'(schedadd|scheddel|schedmove|nightset)\?.*', 'schedule|night'),
+    ('sources', 'Audio Sources', 'Settings', r'mfadd|mfdel|plset\?.*', 'drives|musicfolders'),
+    ('colours', 'Colours', 'Settings', r'colours\?.*', ''),
+    ('connections', 'Connections', 'Settings', r'haset\?.*', 'ports|spots'),
+    ('maintenance', 'Maintenance', 'Settings', r'restartradio|restartweb|updatestations|rebuildcaches|backupkeep|restore|restorelook|restoreundo',
+     'backup|job'))]
+FREE_AT_FIRST = ['volume', 'night', 'radio']
 _lock = threading.Lock()
 _open = {}   # browsers that unlocked: a hash of their cookie -> when last used
 _wrong = {}  # address ('' for all together) -> [wrong tries, no more until]
@@ -128,14 +147,30 @@ def local_key(make=False):
     return local_key()
 
 
+def left_open():
+    """The areas that stay open with a PIN set."""
+    v = radiocfg.fresh().get('pin_open')
+    return [a[0] for a in AREAS if a[0] in (v if isinstance(v, list) else FREE_AT_FIRST)]
+
+
+def leave_open(keys):
+    c = radiocfg.load()
+    c['pin_open'] = [a[0] for a in AREAS if a[0] in keys]
+    radiocfg.save(c)
+
+
+def needs(method, path):
+    """The areas a request belongs to, one of which has to be open for it; None when it needs no PIN."""
+    if method != 'POST':
+        return [a[0] for a in AREAS if a[4] and a[4].match(path)] or None
+    a = path[5:] if path.startswith('/api/') else ''
+    return None if OPEN.fullmatch(a) else [x[0] for x in AREAS if x[3].fullmatch(a)]
+
+
 def refused(method, path, headers, addr, cookie):
     """Why a request is not answered because of the PIN, or ''."""
-    if method == 'POST':
-        if path.startswith('/api/') and OPEN.fullmatch(path[5:]):
-            return ''
-    elif not SHUT.match(path):
-        return ''
-    if not stored() or browser_in(headers, cookie):
+    need = needs(method, path)
+    if need is None or not stored() or set(need) & set(left_open()) or browser_in(headers, cookie):
         return ''
     k = headers.get('X-Homewave-Key')
     if k and local_key() and hmac.compare_digest(k.encode('utf-8', 'replace'), local_key().encode()):

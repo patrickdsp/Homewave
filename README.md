@@ -170,8 +170,10 @@ Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/p
 - Stations are lists, with a **⋯** menu to play, edit or duplicate.
 - Every station has a picture: a collage of four covers from its own music, or one you pick yourself in the station editor.
 - **Internet radio** and **Podcasts** fold away on the Stations page, as your groups do.
-- An optional **PIN lock** (Settings > Maintenance): settings, stations, favourites, ratings and the speaker can then
-  only be changed with a four-digit PIN. Listening stays open to everyone.
+- An optional **PIN lock** (Settings > Security): you choose what needs a four-digit PIN and what stays open, from the volume to
+  each part of Settings. Playing, skipping and search stay open to everyone.
+- Settings is regrouped: night mode sits with the schedule, playlist stations with Audio Sources, and the look and colours
+  have a section of their own, Appearance.
 - The terminal has the same layout, with the player on a page of its own (W).
 - The internet radio stations and podcasts you follow show at the bottom of the **Stations** page.
 - The menu keeps your page highlighted while the player is open.

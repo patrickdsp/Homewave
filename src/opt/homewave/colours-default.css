@@ -3,7 +3,7 @@
    This file sets every colour on the Homewave web page, for the dark look and the light look.
 
    To make your own colours:
-     1. In the web page, open Settings > Maintenance and pick User under Colours.
+     1. In the web page, open Settings > Appearance and pick User under Colours.
         Homewave copies this file to Homewave/colours-user.css in your home folder (only the first time).
      2. Edit that copy. Change any value below; keep the names (the words starting with --).
      3. Reload the page (Cmd+Shift+R or Ctrl+Shift+R) to see the change.

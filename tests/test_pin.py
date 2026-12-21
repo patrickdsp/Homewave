@@ -1,5 +1,5 @@
 """The PIN lock: off by default, enforced by the server, and open for listening."""
-import json, os, ssl, stat, unittest, urllib.error, urllib.request
+import json, os, re, ssl, stat, unittest, urllib.error, urllib.request
 
 from harness import SRC, Plex, Sandbox, WebPlayer, track
 
@@ -72,6 +72,39 @@ class Pin(unittest.TestCase):
         self.assertEqual(2, self.state(Cookie=c)['pin'])
         self.ask('pinset', {'pin': '1234'}, Cookie=c)
         self.assertEqual(1, self.state(Cookie=c)['pin'])
+
+    def test_areas(self):
+        c = self.on().split(';')[0]
+        self.assertEqual(['volume', 'night', 'radio'], self.state()['pinopen'])
+        self.assertEqual(403, self.ask('pinopen', {'open': ['fav']})[0])  # choosing always needs the PIN
+        for bad in ({}, {'open': 'fav'}, {'open': None}):
+            self.assertFalse(json.loads(self.ask('pinopen', bad, Cookie=c)[1])['ok'])
+        self.ask('pinopen', {'open': ['fav', 'schedule', 'security', 'nonsense']}, Cookie=c)
+        self.assertEqual(['fav', 'schedule'], self.state()['pinopen'])
+        for a, code in (('fav', 200), ('schedadd?t=06:30&s=jazz', 200), ('volup', 403), ('night', 403), ('radio', 403), ('btscan', 403), ('pinset', 403), ('pause', 200)):
+            self.assertEqual(code, self.ask(a, {})[0], a)
+        self.assertEqual([200, 403, 403], [self.ask(a, post=False)[0] for a in ('schedule', 'backupinfo', 'job')])
+        self.ask('pinopen', {'open': ['speakers']}, Cookie=c)
+        self.assertEqual([200, 200, 403], [self.ask(a, post=False)[0] for a in ('bt', 'job', 'ports')])
+        self.ask('pinopen', {'open': []}, Cookie=c)
+        self.assertEqual([], self.state()['pinopen'])
+
+    def test_every_action_has_its_place(self):
+        """Each action the server knows is either for listening or in exactly one area."""
+        src = open(SRC + '/radio-gui').read()
+        post = src[src.index('    def do_POST'):src.index('CTX = ssl.SSLContext')]
+        known = {a for t in re.findall(r"a == ('\w+')|a in \(([^)]*)\)|a\.startswith\(\(?([^)]*)\)", post) for a in re.findall(r"'([^']+)'", ''.join(t))}
+        for name, rest in re.findall(r"re\.match\(r'(pod|live)\(([^)]*)\)", post):
+            known |= {name + x + '?' for x in rest.split('|')}
+        known |= set(re.findall(r"^    '(\w+)':", src[src.index('\nACTIONS = {'):src.index("PAGE = r'''")], re.M))
+        known |= {'volset/20', 'rate/5'}
+        self.assertGreater(len(known), 80)
+        out = json.loads(self.box.python(f'''
+import json, pinlock
+print(json.dumps({{a: pinlock.needs('POST', '/api/' + a) for a in {sorted(known)!r}}}))
+'''))
+        self.assertEqual({'pinset', 'pinopen'}, {a for a, n in out.items() if n == []})
+        self.assertEqual([], [a for a, n in out.items() if n and len(n) > 1])
 
     def test_programs(self):
         self.on()
