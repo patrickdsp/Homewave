@@ -5094,6 +5094,9 @@ body:is([data-view=stations],[data-view=library]) .rfw .lrd{position:static;widt
 #pnb.hid:not(#_h#_h#_h){display:none!important}
 #secp .tlr:not(#_h#_h){flex-wrap:nowrap!important}
 #secp .tlr .tlk{min-width:0}
+/* the open section */
+#setl details[open]>summary .an{color:var(--acc);font-size:var(--f-s)!important}
+#setl details[open]>summary .cv{fill:var(--acc)}
 #setl .lkd>summary .cv{transform:none}
 #setl .lkd>summary .as{visibility:hidden}
 #secp .tlr:not(#_h#_h) .stseg{flex:none!important;width:auto!important}
