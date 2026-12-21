@@ -4461,8 +4461,8 @@ body #lyr .cur{color:var(--acc)}
 html[data-look=light]{--sub:rgba(20,30,50,.045)}
 body .acc{border-top:0!important;gap:6px}
 body .acc details{background:var(--sub)!important;border:0!important;border-radius:var(--r)!important;padding:0 10px!important}
-body .acc details summary{padding:10px 2px!important}
-body .acc details[open] summary{padding-bottom:6px!important}
+body .acc details summary{padding:10px 12px!important;margin:0 -10px;border-radius:var(--r)}
+body .acc details[open] summary{padding-bottom:6px!important;border-radius:var(--r) var(--r) 0 0}
 body .acc .ab{padding:0 0 10px!important}
 /* Maintenance: the settings backup */
 .bkr{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px}
@@ -5462,7 +5462,7 @@ $('mfd').onclick=async()=>{if(!MFB||!MFB.path)return;let t;$('mfd').disabled=tru
 $('srcl').addEventListener('click',e=>{const b=e.target.closest('.srcp');if(!b)return;go('library');if(b.dataset.k==='radio')return void setTimeout(()=>{setSM('rad');$('srcc').scrollIntoView({block:'start'});$('q').focus();},150);setTimeout(()=>{$('podc').scrollIntoView({block:'start'});if(!$('pshows').querySelector('.hr')){setSM('pod');$('q').focus();}},150);});
 /* a song without a cover: its own sound glides by from right to left on a straight zero line, as on an oscilloscope in
    slow motion. The middle is what plays now: what comes next is on the right, what was just heard on the left. The line
-   is made of pieces cut where the sound crosses zero, so it never breaks. Flat in silence and when paused. Drawn only while it can be seen */
+   is made of pieces cut where the sound crosses zero, so it never breaks. In silence and when paused it settles into the wave of the logo. Drawn only while it can be seen */
 const SC={key:'',gen:0,parts:{},busy:false,pos:0,at:0,on:false,fill:true,amp:0,peak:0,line:new Array(30).fill(0),head:0,piece:[],raf:0,last:0,still:matchMedia('(prefers-reduced-motion:reduce)')};
 document.querySelector('.brand .lw').addEventListener('animationiteration',e=>{if(!document.body.classList.contains('playing'))e.target.classList.remove('mv');});
 const scEls=()=>[...document.querySelectorAll('.art:not(.has) .wvm path,.pba .wvm path')].filter(p=>p.closest('.wvm').offsetParent&&!(p.closest('.pba')&&$('pba').style.visibility==='visible'));
@@ -5471,7 +5471,8 @@ async function scGet(n){if(SC.busy||SC.parts[n])return;SC.busy=true;const g=SC.g
  SC.busy=false;if(g!==SC.gen)return;let m=0;for(let i=0;i<v.length;i+=2)m=Math.max(m,Math.abs(v[i]));
  SC.parts[n]={v,m};for(const k in SC.parts)if(Math.abs(k-n)>2)delete SC.parts[k];}
 const SCC=16.33,SCS=17;  /* the point of the line in the middle of the circle, and how many points glide by in a second */
-const SCL=document.querySelector('.pba .wvm path').getAttribute('d');  /* internet radio has no sound to show: the still wave of the logo */
+const SCL=document.querySelector('.pba .wvm path').getAttribute('d');  /* no sound to show, as with internet radio: the still wave of the logo */
+const scL=x=>{const u=(x+20)%13;return u<7?15+4.5*Math.sin(Math.PI*u/7):15-4.5*Math.sin(Math.PI*(u-7)/6);};  /* the same wave, point by point */
 const scNow=()=>SC.pos+(SC.on?(performance.now()-SC.at)/1000:0);
 /* the piece for a moment of the song: from the strongest beat in the quarter second around it, between two places where
    the sound crosses zero */
@@ -5487,11 +5488,12 @@ function scFill(){const t=scNow(),p=SC.parts[Math.floor(t/10)];if(!p){scGet(Math
 function scDraw(t){SC.raf=0;const els=scEls(),dt=Math.min(.1,(t-SC.last)/1000||0);SC.last=t;if(!els.length||document.hidden)return;
  if(SC.live){els.forEach(e=>e.setAttribute('d',SCL));return;}
  if(SC.on&&!SC.still.matches){if(SC.fill)scFill();SC.head+=dt*SCS;while(SC.head>=1){SC.head--;if(!SC.piece.length)SC.piece=scPiece(scNow()+(29-SCC)/SCS);SC.line.push(SC.piece.shift());SC.line.shift();}}
- SC.amp+=((SC.on&&!SC.still.matches?1:0)-SC.amp)*Math.min(1,dt*5);if(!SC.on&&SC.amp<.01)SC.amp=0;
- const P=SC.line.map((y,i)=>[35-(29-i+SC.head)*1.5,16-y*SC.amp*10.5]),f=x=>x.toFixed(2);let s='M'+P[0].map(f);
+ const go=SC.on&&!SC.still.matches,snd=go&&SC.line.some(y=>Math.abs(y)>.02);SC.amp+=((snd?1:0)-SC.amp)*Math.min(1,dt*5);if(!snd&&SC.amp<.01)SC.amp=0;
+ if(!SC.amp){els.forEach(e=>e.setAttribute('d',SCL));if(go)SC.raf=requestAnimationFrame(scDraw);return;}
+ const P=SC.line.map((y,i)=>{const x=35-(29-i+SC.head)*1.5;return [x,(16-y*10.5)*SC.amp+scL(x)*(1-SC.amp)];}),f=x=>x.toFixed(2);let s='M'+P[0].map(f);
  for(let i=1;i<29;i++)s+='Q'+P[i].map(f)+' '+f((P[i][0]+P[i+1][0])/2)+','+f((P[i][1]+P[i+1][1])/2);
  els.forEach(e=>e.setAttribute('d',s));
- if(SC.on&&!SC.still.matches||!SC.on&&SC.amp)SC.raf=requestAnimationFrame(scDraw);}
+ if(go||SC.amp)SC.raf=requestAnimationFrame(scDraw);}
 function scope(s){const pos=s.live?performance.now()/1000:+s.pos||0,k=s.live?'live':(s.title||'')+'|'+(s.artist||'')+'|'+(s.dur||'');SC.live=!!s.live;if(k!==SC.key){SC.key=k;SC.gen++;SC.parts={};SC.peak=0;SC.piece=[];SC.line.fill(0);SC.fill=true;}
  else if(Math.abs(pos-scNow())>2)SC.fill=true;
  SC.pos=pos;SC.at=performance.now();SC.on=!!s.radio&&!s.paused&&!s.live;if(!SC.raf)SC.raf=requestAnimationFrame(scDraw);}
