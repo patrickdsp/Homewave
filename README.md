@@ -189,12 +189,14 @@ Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/p
 *Changed*
 - New layout: menu at the bottom on a phone, at the side on a computer
 - Home shows up to 12 recent stations, Continue listening and Recently played
-- One speaker button for volume, speakers, night mode and radio off
+- One speaker button, in the bar on every page, for volume, speakers, night mode and radio off
 - Stations are shown as lists, with a ⋯ menu to play, edit or duplicate
 - Settings are regrouped, with new Appearance and Security sections
 - Internet radio stations are followed like podcasts, and have their own area
 - Internet radio in a station plays until you press Next
 - The terminal has the same layout, with the player on its own page (W)
+- In the light look, the background takes lighter colours from the cover
+- A song without a cover shows the Homewave logo when there is no sound
 - The open section stands out in Settings
 - Everything you point at lights up the same way; custom colours set it with one value, --ctlh
 
@@ -203,6 +205,7 @@ Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/p
 - Waveform for live radio
 
 *Fixed*
+- Scrubbing on the iPhone lock screen works again
 - Scan for speakers works again
 - A downloaded settings backup has the right file name in every browser
 
