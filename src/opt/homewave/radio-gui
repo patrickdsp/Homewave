@@ -6222,9 +6222,14 @@ const L=(n,f)=>h(n,d=>{lg('press '+n+(d&&d.seekTime!=null?' '+Math.round(d.seekT
 /* iPhone and iPad: the audio element pauses and plays with the radio, so iOS sees the same state as the controls */
 const el=play=>{if(!(IOS&&sil))return;const a=$('au');window.MSPAUSE=!play;window.MSPAUSET=Date.now();
  if(play)a.play().then(()=>lg('after play: element '+(a.paused?'paused':'playing'))).catch(e=>lg('after play: element refused '+e.name));else a.pause();};
+const sk=()=>L('seekto',d=>{if(d.seekTime>=0)act('seekto/'+d.seekTime,1);});
 window.msReg=()=>{L('play',()=>{el(true);act('pause');});L('pause',()=>{el(false);act('pause');});L('stop',()=>{if(!P())act('pause');});
 L('nexttrack',()=>act('next'));L('previoustrack',()=>act('prev'));
-L('seekto',d=>{if(d.seekTime>=0)act('seekto/'+d.seekTime,1);});lg('handlers registered, element '+Math.round($('au').duration||0)+' s'+($('au').error?', error '+$('au').error.code:''));};msReg();
+sk();lg('handlers registered, element '+Math.round($('au').duration||0)+' s'+($('au').error?', error '+$('au').error.code:''));};msReg();
+/* iOS 27 lists the lock screen controls before it knows that this sound can be moved through, leaves that one out, and
+   only looks again when the list changes (WebKit bug 326021). So it is taken off and put back once the sound plays */
+if(IOS){let t1,t2;const again=()=>{h('seekto',null);clearTimeout(t2);t2=setTimeout(()=>{sk();lg('scrubbing offered again');},600);};
+ $('au').addEventListener('playing',()=>{clearTimeout(t1);t1=setTimeout(()=>{again();t1=setTimeout(again,5000);},1200);});}
 let last='';setInterval(()=>{try{const t=$('title').textContent,a=$('artist').textContent,al=$('album').textContent,im=$('art').getAttribute('src')||'';const k=t+'|'+a+'|'+al+'|'+im;
 if(k!==last){last=k;ms.metadata=new MediaMetadata({title:t,artist:a,album:al,artwork:im?[{src:new URL(im,location.href).href,sizes:'600x600'}]:[]});msReg();}
 ms.playbackState=P()?'paused':'playing';
