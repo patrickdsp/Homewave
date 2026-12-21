@@ -3577,7 +3577,7 @@ input:placeholder-shown~.qx{display:none}
 .bkb .p{font-size:12px;color:var(--lab);font-variant-numeric:tabular-nums;white-space:nowrap}
 .bkb.cur{border-color:var(--teal)}
 .bkb .mx{flex:none;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;white-space:nowrap;cursor:pointer}
-.bkb .mx:hover{border-color:var(--key)}
+
 .bkb .t span.lib{color:var(--lab)}
 .bkb .mx.on{border-color:var(--teal)}
 .pick{margin-top:12px}
@@ -3715,14 +3715,14 @@ input:placeholder-shown~.qx{display:none}
   #qbox{max-height:50vh}
 }
 #ql .qr{display:flex;gap:10px;align-items:baseline;width:100%;border:0;background:none;text-align:left;padding:7px 12px;color:var(--fg);font:13px -apple-system,system-ui,sans-serif;cursor:pointer;border-radius:8px}
-#ql .qr:hover{background:rgba(var(--ink),.06)}
+
 #ql .qr i{font-style:normal;color:var(--mut);min-width:3.2em;text-align:right;font-variant-numeric:tabular-nums}
 #ql .qr span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #ql .djt{margin-left:auto;font-style:normal;font-size:10px;letter-spacing:.04em;border-radius:4px;align-self:center}
 #ql .qr.past{color:var(--off)}
 #ql .qh{padding:10px 12px 2px;color:var(--mut);font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
 @media (hover:none){
-  #ql .qr:hover{background:none}
+
   #ql .qr.now{background:rgba(var(--ink),.07)}
 }
 .pln:hover{filter:brightness(1.25)}
@@ -3738,11 +3738,11 @@ input:placeholder-shown~.qx{display:none}
 @media (hover:hover){
   #artist:hover{filter:brightness(1.25)}
   .sha,.tg,.stb,.tabs button,.seg button,.vb,#fav,.tr .rb,.bkb,.bko{transition:background-color .12s,border-color .12s,color .12s,filter .12s,transform .12s}
-  .sha:hover,.tg:hover,.stb:hover,.tabs button:hover,.bkb:hover,.bko:hover{background-color:rgba(var(--ink),.08);border-color:rgba(var(--ink),.18)}
-  .bkb.cur:hover,.stb.cur:hover{border-color:var(--teal)}
+
+
   .seg button:not(.on):hover{color:var(--acc)}
-  .vmid .vb:hover,.rf #fav:hover{background:rgba(var(--ink),.06)}
-  .tr .rb:hover{transform:scale(1.08)}
+
+
   .bkg summary:hover{color:var(--hi)}
 }
 @property --tc{syntax:"<color>";inherits:true;initial-value:#0e1014}
@@ -3790,7 +3790,7 @@ html{--tc:var(--bg);--tc2:var(--bg);transition:--tc 2s ease,--tc2 2s ease}
 }
 .st,.tabs,#libtabs{gap:8px!important}
 .stb,.tabs button,.tg,.sha,.bkb,.bko,.vmid,.rf,.seg,#q{background-color:rgba(var(--ink),.045)!important;border:1px solid transparent!important;box-shadow:inset 0 1px 0 rgba(var(--ink),.06);border-radius:10px}
-.stb:hover,.tabs button:hover,.tg:hover,.sha:hover,.bkb:hover,.bko:hover{background-color:rgba(var(--ink),.09)!important}
+
 .stb.cur,.tabs button.on,.tg.on,.sha.on{background-color:color-mix(in srgb,var(--acc) 12%,transparent)!important;border-color:var(--teal)!important;box-shadow:0 0 10px color-mix(in srgb,var(--acc) 25%,transparent)}
 .seg button.on{background:rgba(var(--ink),.08)}
 .rf #fav{border-left:1px solid rgba(var(--ink),.07)}
@@ -3814,7 +3814,7 @@ html{--tc:var(--bg);--tc2:var(--bg);transition:--tc 2s ease,--tc2 2s ease}
 .spsw button{align-self:stretch;height:auto!important;margin:0;display:flex;align-items:center;justify-content:center;gap:6px;background:transparent;border:0;color:var(--lab);font-size:13px;font-weight:600;cursor:pointer;transition:background-color .12s,color .12s}
 .spsw button+button{border-left:1px solid rgba(var(--ink),.07)}
 .spsw button svg{width:15px;height:15px;fill:currentColor}
-.spsw button:hover{background:rgba(var(--ink),.06)}
+
 @media (max-width:600px){
   .tgs{grid-auto-flow:dense}
   .tgs .spsw{grid-column:1/-1}
@@ -3833,7 +3833,7 @@ html{--tc:var(--bg);--tc2:var(--bg);transition:--tc 2s ease,--tc2 2s ease}
 .bsep{margin:0 6px!important}
 #chips .chip .dot+svg{margin-left:0!important}
 #chips .chip .dot+.bad{margin-left:2px}
-.tgs .spsw:hover{background-color:rgba(var(--ink),.045)!important}
+
 #chips{order:1}
 #chips.hid{display:none!important}
 .sch.hid{display:none}
@@ -3892,7 +3892,6 @@ html{--tc:var(--bg);--tc2:var(--bg);transition:--tc 2s ease,--tc2 2s ease}
 .fpr .fo{flex:none;width:48px;justify-content:center;font-size:20px!important;color:var(--mut)!important}
 .fpr .none{padding:14px 4px;color:var(--mut)}
 .fpn{color:var(--mut);font-size:var(--f-m)}
-@media (hover:hover){.fpr .fr>button:hover:not(:disabled){background:rgba(var(--ink),.05)}}
 .mfr{display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 4px 4px 12px;border-radius:var(--r);background:var(--ctl);margin-top:6px;font-size:var(--f-m)}
 .mfr>span{flex:1;min-width:0;overflow-wrap:anywhere;color:var(--hi)}
 .mfr>i{font-style:normal;font-size:var(--f-s);color:var(--mut);white-space:nowrap}
@@ -3904,7 +3903,7 @@ html{--tc:var(--bg);--tc2:var(--bg);transition:--tc 2s ease,--tc2 2s ease}
 #mfx{color:var(--red);font-size:var(--f-m)}
 #str{display:flex;flex-direction:column;gap:2px;margin-top:6px;max-height:240px;overflow-y:auto}
 #str button{display:flex;align-items:center;gap:8px;text-align:left;padding:7px 10px;border-radius:8px;background:none;border:0;color:var(--fg);font:13px -apple-system,system-ui,sans-serif;cursor:pointer}
-#str button:hover{background:rgba(var(--ink),.07);color:var(--hi)}
+#str button:hover{color:var(--hi)}
 #str button i{font-style:normal;font-size:11px;color:var(--mut)}
 #str button .n{margin-left:auto;color:var(--mut);font-variant-numeric:tabular-nums}
 #str button.used{opacity:.4;pointer-events:none}
@@ -3920,7 +3919,7 @@ html{--tc:var(--bg);--tc2:var(--bg);transition:--tc 2s ease,--tc2 2s ease}
 .srs button.on{color:var(--yel)}
 .srs button.half{background:linear-gradient(90deg,var(--yel) 50%,rgba(var(--ink),.22) 50%);-webkit-background-clip:text;background-clip:text;color:transparent}
 .srab{color:var(--key);font-weight:600;font-size:13px;cursor:pointer}
-.srab:hover{background:rgba(var(--ink),.09)}
+
 #stinfo{margin:14px 2px 0;color:var(--mut);min-height:18px}
 #stinfo.err{color:var(--red)}
 .sbtn{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
@@ -3928,17 +3927,17 @@ html{--tc:var(--bg);--tc2:var(--bg);transition:--tc 2s ease,--tc2 2s ease}
 /* a new station has nothing to duplicate: Cancel is then the first of the joined buttons, without a line before it */
 body .btng>#stdp[style*="none"]+#stcn:not(#_z#_z#_z#_z#_z#_z){box-shadow:none!important}
 .sbtn button{height:36px;padding:0 16px;border-radius:10px;border:1px solid transparent;background:rgba(var(--ink),.045);color:var(--key);font:600 13px -apple-system,system-ui,sans-serif;cursor:pointer}
-.sbtn button:hover{background:rgba(var(--ink),.09)}
+
 .sbtn .pri{color:var(--teal);border-color:var(--teal)}
 .sbtn .dang{color:var(--red)}
 .sbtn .dang.sure{border-color:var(--red)}
 .mixa>button{height:34px;padding:0 14px;border-radius:10px;border:1px solid transparent;background:rgba(var(--ink),.045);color:var(--key);font:600 13px -apple-system,system-ui,sans-serif;cursor:pointer}
-.mixa>button:hover{background:rgba(var(--ink),.09)}
+
 .mixa>button.pri{color:var(--teal);border-color:var(--teal)}
 .mixa .stseg button{height:30px}
 .stpr{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 #stpl{height:36px;padding:0 14px;border-radius:10px;border:1px solid transparent;background:rgba(var(--ink),.045);color:var(--key);font:600 13px -apple-system,system-ui,sans-serif;cursor:pointer}
-#stpl:hover{background:rgba(var(--ink),.09)}
+
 #stpn{color:var(--mut);font-size:12px}
 .sch{margin-top:4px}
 .sch h2{margin:14px 2px 8px}
@@ -3965,7 +3964,7 @@ body .btng>#stdp[style*="none"]+#stcn:not(#_z#_z#_z#_z#_z#_z){box-shadow:none!im
 .acc summary .an{font-weight:600}
 .acc summary{list-style:none;display:flex;align-items:center;gap:10px;font-size:inherit!important;cursor:pointer;border-radius:8px;-webkit-tap-highlight-color:transparent}
 .acc summary::-webkit-details-marker{display:none}
-.acc summary:hover{background:rgba(var(--ink),.035)}
+
 .acc .an{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}
 .acc .as{flex:1;min-width:0;text-align:right;font-size:12px!important;font-weight:400!important;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .acc .cv{width:18px;height:18px;fill:var(--mut);flex:0 0 auto;transition:transform .15s}
@@ -3990,7 +3989,7 @@ body .btng>#stdp[style*="none"]+#stcn:not(#_z#_z#_z#_z#_z#_z){box-shadow:none!im
 .tlg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 .tlg button,#btsc,#grpo,.grpb button,#grpn,.btr button,.btr input{height:34px;border-radius:10px;border:1px solid transparent;background:rgba(var(--ink),.045);box-shadow:inset 0 1px 0 rgba(var(--ink),.06);color:var(--key);font:600 13px -apple-system,system-ui,sans-serif;padding:0 12px;cursor:pointer}
 .btr input{color:var(--hi);font-weight:400;cursor:text;min-width:0}
-.tlg button:hover,#btsc:hover,.btr button:hover,.tlr button:hover{background:rgba(var(--ink),.09)}
+
 .tlr{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:13px;color:var(--fg)}
 .tlr input,.tlr button{height:34px;box-sizing:border-box;border-radius:10px;border:1px solid transparent;background:rgba(var(--ink),.045);box-shadow:inset 0 1px 0 rgba(var(--ink),.06);font:13px -apple-system,system-ui,sans-serif}
 .tlr input{width:56px;padding:0 6px;text-align:center;color:var(--hi);font-variant-numeric:tabular-nums}
@@ -4000,7 +3999,7 @@ body .btng>#stdp[style*="none"]+#stcn:not(#_z#_z#_z#_z#_z#_z){box-shadow:none!im
 .grpf.hid{display:none}
 .grpf #grpn{color:var(--hi);font-weight:400;cursor:text;width:220px;max-width:100%}
 .grpb{display:flex;gap:8px;justify-content:flex-end}
-.grpb button:hover,#grpo:hover{background:rgba(var(--ink),.09)}
+
 .tlr .stseg button{height:30px;padding:0 10px;margin:0;border:0;background:none;box-shadow:none;color:var(--off)}
 .tlr .stseg button.on{background:rgba(var(--ink),.09);color:var(--key)}
 .tlr .stseg{margin-right:4px}
@@ -4056,7 +4055,7 @@ body .btng>#stdp[style*="none"]+#stcn:not(#_z#_z#_z#_z#_z#_z){box-shadow:none!im
 #btsc{white-space:nowrap}
 .scha select{flex:1;min-width:0}
 .scha button{color:var(--key);font-weight:600;padding:0 14px;cursor:pointer}
-.scha button:hover,.schr:hover{background-color:rgba(var(--ink),.09)}
+
 /* art dim */
 .art img{transition:filter 1s}
 .art.dim img{filter:blur(5px) brightness(.55) saturate(.7)}
@@ -4070,11 +4069,11 @@ body .btng>#stdp[style*="none"]+#stcn:not(#_z#_z#_z#_z#_z#_z){box-shadow:none!im
 @media (max-width:480px){
   .ctl #lnw{order:4}
 }
-.tgs .spsw:hover,.ctl #lnw:hover{background-color:rgba(var(--ink),.045)!important}
+
 #lnw button{flex:1;order:0!important;align-self:stretch;height:auto;margin:0;display:flex;align-items:center;justify-content:center;gap:6px;background:transparent;border:0;color:var(--key);font-size:13px;font-weight:600;cursor:pointer;transition:background-color .12s,color .12s}
 #lnw button+button{border-left:1px solid rgba(var(--ink),.07)}
 #lnw button svg{width:15px;height:15px;fill:currentColor}
-#lnw button:hover{background:rgba(var(--ink),.06)}
+
 #lnw #ngt{color:var(--off);order:1!important}
 #lnw #ngt.on{color:var(--key)}
 /* cpu chip */
@@ -4098,14 +4097,14 @@ body .btng>#stdp[style*="none"]+#stcn:not(#_z#_z#_z#_z#_z#_z){box-shadow:none!im
 #chips .chip .bsep+svg{margin-left:-6px!important}
 /* stations with an edit segment: split like the volume buttons, each part highlights on its own */
 .stb.hased{padding:0!important;gap:0!important;align-items:stretch;overflow:hidden}
-.stb.hased:hover{background-color:rgba(var(--ink),.045)!important}
-.stb.hased.cur:hover{background-color:color-mix(in srgb,var(--acc) 12%,transparent)!important}
+
+
 .stb .stm{flex:1;min-width:0;display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:9px 0 0 9px;transition:background-color .12s}
 .stb .ed{flex:0 0 auto;display:flex;align-items:center;justify-content:center;border-radius:0 9px 9px 0;transition:background-color .12s,color .12s}
 .stb .ed svg{width:15px;height:15px;fill:currentColor}
 @media (hover:hover){
-  .stb .stm:hover{background:rgba(var(--ink),.06)}
-  .stb .ed:hover{background:rgba(var(--ink),.06);color:var(--hi)}
+
+  .stb .ed:hover{color:var(--hi)}
 }
 /* top row: switches share the width; long names end in an ellipsis instead of spilling out */
 @media (min-width:601px){
@@ -4120,7 +4119,7 @@ body .btng>#stdp[style*="none"]+#stcn:not(#_z#_z#_z#_z#_z#_z){box-shadow:none!im
 }
 /* touch screens keep a tapped button "hovered": no hover shading there */
 @media (hover:none){
-  .spsw button:hover,.tgs .spsw:hover{background:transparent!important}
+
 }
 .spsw button svg{flex:0 0 auto}
 .spsw .sn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -4140,7 +4139,7 @@ body .btng>#stdp[style*="none"]+#stcn:not(#_z#_z#_z#_z#_z#_z){box-shadow:none!im
 }
 /* picked playlist, decade or station: blue text, no highlighted box */
 .stb.cur,.stb.hased.cur{background-color:rgba(var(--ink),.045)!important;border-color:transparent!important;box-shadow:inset 0 1px 0 rgba(var(--ink),.06)!important;color:var(--key)!important}
-.stb.cur:hover,.stb.hased.cur:hover{background-color:rgba(var(--ink),.09)!important;border-color:transparent!important}
+
 .stb.cur i{color:var(--key)}
 /* night mode panel: headings, rows and inputs on one grid */
 #ngp .ngh{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin:12px 2px 6px}
@@ -4157,7 +4156,7 @@ body .btng>#stdp[style*="none"]+#stcn:not(#_z#_z#_z#_z#_z#_z){box-shadow:none!im
 #ngp .ngg input::placeholder{color:var(--off)}
 #ngp .ngg input.bad{border-color:var(--red)!important}
 #ngp .ngg button{width:100%;color:var(--key);font-weight:600;cursor:pointer}
-#ngp .ngg button:hover{background-color:rgba(var(--ink),.09)}
+
 #ngp .ngk{font-size:13px;white-space:nowrap}
 #ngp .ngu{color:var(--mut);font-size:13px;text-align:center;white-space:nowrap}
 #ngp .ngk{padding-left:10px}
@@ -4201,7 +4200,7 @@ body #ngp .ngh:not(:first-child){font-size:var(--f-s)!important;font-weight:600!
 body .sha:not(.on):not(#lnw):not(.djw){color:var(--lab)!important}
 body .sha:not(.on):not(#lnw):not(.djw) svg{fill:var(--lab)!important}
 #lnw button svg,.djw .dji svg{fill:currentColor!important}
-.infot:hover{color:var(--hi)!important;filter:none!important}
+.infot:hover{color:var(--hi)!important}
 body pre,#jobl{font:var(--f-s)/1.45 ui-monospace,Menlo,monospace!important}
 .btr .mac{font-variant-numeric:tabular-nums}
 /* glyph buttons keep their own size */
@@ -4226,9 +4225,6 @@ body :is(.schx,.chs .ch button,#sal button,.qx,.vb){font-size:18px!important}
 .bar div,#knob{background:var(--acc)}
 /* ---- every control: one surface, one radius, one hover ---- */
 body :is(.stb,.tabs button,.tg,.sha,.bkb,.bko,.vmid,.rf,#q,.lsq,.stedc input,.stedc select,.scha input,.scha select,.tlr input,#ngp .ngg input,.btr,.btr input,#grpn,#qsn,.schr,#pll .plr){background-color:var(--ctl)!important;border:1px solid transparent!important;box-shadow:none!important;border-radius:var(--r)!important;color:var(--hi)}
-@media (hover:hover){
-  body :is(.stb,.tabs button,.tg,.sha,.bkb,.bko,.vmid .vb,.rf #fav,#lnw button,.spsw button):hover{background-color:var(--ctlh)!important}
-}
 .sha,.tg,.tabs button,.vmid,.rf,#q,.tgs .spsw,.stb{height:40px;min-height:40px!important}
 .vmid .vb,.rf #fav{height:38px!important}
 .sha svg,.tg svg{fill:var(--lab)}
@@ -4244,9 +4240,6 @@ button:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-
 .ab .tlr .stseg,.ab .tlr .btng,#ngp .ngg .btng{background:var(--trk2)!important}
 body :is(.stseg,.btng,.seg) button{height:var(--h-in)!important;min-height:0!important;padding:0 12px!important;border-radius:8px!important;border:0!important;box-shadow:none!important;background:transparent!important;color:var(--lab)!important}
 body .btng>button{color:var(--hi)!important}
-@media (hover:hover){
-  body :is(.stseg,.btng,.seg) button:not(.on):hover{background:var(--ctlh)!important}
-}
 body :is(.stseg,.seg) button.on,body .btng>button.pri{background:var(--accbg)!important;color:var(--acc)!important}
 body :is(.btng,.sbtn) .dang{color:var(--red)!important}
 /* a single action button looks like a track with one button */
@@ -4254,13 +4247,7 @@ body :is(.sbtn>button,.scha>button,#ngp .ngg button,#ngb,.btr button:not(.schx):
 body :is(#ngp .ngg button,.btr button:not(.schx):not(.hdl)){height:var(--h-in)!important;background:var(--trk2)!important}
 body #qsb{color:var(--acc)!important;background:var(--accbg)!important}
 body :is(#qsb,#_q#_q){background:var(--btn)!important;color:var(--acc)!important}
-@media (hover:hover){
-  body :is(#qsb,#_q#_q):hover{background:var(--ctlh)!important}
-}
 #qsn{height:var(--h)!important}
-@media (hover:hover){
-  body :is(.sbtn>button,.scha>button,#ngp .ngg button,#ngb,.btr button:not(.schx):not(.hdl),#stpl,.srab,.tlg button):hover{background:var(--ctlh)!important}
-}
 .tlg{gap:6px!important;padding:0!important;background:none!important}
 /* ---- System details ---- */
 .acc details{border-color:var(--line)!important}
@@ -4381,9 +4368,6 @@ body :is(.stseg,.btng,.seg,#_t)>button+button{box-shadow:inset 1px 0 0 var(--lin
 body :is(.ab .tlr,#ngp .ngg,#_t) :is(.stseg,.btng)>button{height:var(--h-in)!important}
 body .srch .seg>button{height:40px!important}
 body :is(.stseg,.seg,#_t)>button.on,body .btng>button.pri{background:var(--accbg)!important;color:var(--acc)!important}
-@media (hover:hover){
-  body :is(.stseg,.btng,.seg,#_t)>button:not(.on):hover{background:var(--ctlh)!important}
-}
 /* switches (Off/On and other choices) work like Lyrics and Night: grey when not picked, blue text when picked, no fill */
 body :is(.stseg,#_s)>button{color:var(--lab)!important;font-weight:600!important}
 body :is(.stseg,#_s)>button.on{background:transparent!important;color:var(--acc)!important}
@@ -4407,19 +4391,13 @@ body .acc details summary,body .acc details[open] summary{background:none!import
 /* ---- hover on joined buttons: only the section under the pointer lights up, picked or not ---- */
 body .srch .seg{height:40px!important;min-height:0!important;align-items:stretch!important;box-sizing:border-box;border:0!important}
 body :is(.srch .seg>button,#_h#_x){height:auto!important;align-self:stretch}
-@media (hover:hover){
-  body :is(.ctl #lnw,.tgs .spsw,.vmid,.rf,#_h):hover{background-color:var(--ctl)!important}
-  body :is(.stseg,.btng,.seg,#_h):hover{background-color:var(--btn)!important}
-  body :is(#lnw button,.spsw button,.vmid .vb,.rf #fav,.stseg>button,.btng>button,.seg>button,#_h):hover{background:var(--ctlh)!important}
-  body :is(.seg>button.on,.btng>button.pri,.tabs button.on,#_h#_x):hover{background:color-mix(in srgb,var(--acc) 22%,transparent)!important}
-}
 /* Details: a small toggle on the right, with the same turning arrow as Track details */
 .jr>span:first-child{flex:1;min-width:0;margin:0}
 body :is(.jr .dtl,#_d#_d){margin-left:auto;flex:none;display:inline-flex;align-items:center;gap:2px;height:auto!important;padding:4px 2px 4px 8px!important;background:none!important;box-shadow:none!important;border:0!important;color:var(--acc)!important;font-size:var(--f-s)!important;font-weight:600!important;cursor:pointer}
 .jr .dtl svg{width:16px;height:16px;fill:currentColor;transition:transform .2s}
 .jr .dtl.open svg{transform:rotate(180deg)}
 @media (hover:hover){
-  body :is(.jr .dtl,#_d#_d):hover{background:none!important;filter:brightness(1.2)}
+  body :is(.jr .dtl,#_d#_d):hover{filter:brightness(1.2)}
 }
 /* anything you can rename shows a dotted underline when pointed at */
 .gh span,.btr .nm[data-r]{cursor:pointer}
@@ -4434,9 +4412,6 @@ body #qbox{background:var(--ctl)!important;border:0!important;border-radius:var(
 body #ql .qr{padding:3px 12px!important;line-height:1.35;border-radius:0}
 body #ql .qr i{min-width:2.4em}
 body #ql .qh{padding:8px 12px 2px}
-@media (hover:hover){
-  body #ql .qr:hover{background:var(--ctlh)!important}
-}
 /* Guest DJ when off: same grey as Similar albums, so it stays visible */
 body :is(.djw.off,#_j#_j) :is(span,select,.dji){color:var(--lab)!important}
 /* Lyrics and Night when off: same grey as Similar albums */
@@ -4449,15 +4424,11 @@ body :is(#gnl,#styles,#moods,.bk.lbox,#_l#_l):not(:empty){max-height:min(60vh,56
 /* ---- joined buttons: one rounded pad like the volume control, each section split by a groove ---- */
 body :is(.seg,.stseg,.btng,.brw .tabs,.ctl #lnw,.tgs .spsw,.vmid,.rf,#_z#_z){display:flex;gap:0!important;padding:0!important;background:var(--ctl)!important;border:0!important;box-shadow:none!important;overflow:hidden;border-radius:var(--r)!important}
 body :is(.ab .tlr,#ngp .ngg,#qsave,.pick,#_z#_z) :is(.stseg,.btng){background:var(--btn)!important}
-body :is(.seg,.stseg,.btng,.brw .tabs,.ctl #lnw,.tgs .spsw,.vmid,.rf,#_z#_z):hover{background-color:var(--ctl)!important}
-body :is(.ab .tlr,#ngp .ngg,#qsave,.pick,#_z#_z) :is(.stseg,.btng):hover{background-color:var(--btn)!important}
+
+
 body :is(.seg>button,.stseg>button,.btng>button,.brw .tabs>button,#lnw>button,.spsw>button,.vmid>.vb,.vmid>.vwrap,.rf>.rate,.rf>#fav,#_z#_z){background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;align-self:stretch}
 body :is(.seg>button,.stseg>button,.btng>button,.brw .tabs>button,#lnw>button,.spsw>button,.vmid>.vb,.vmid>.vwrap,.rf>.rate,.rf>#fav,#_z#_z)+:is(.seg>button,.stseg>button,.btng>button,.brw .tabs>button,#lnw>button,.spsw>button,.vmid>.vb,.vmid>.vwrap,.rf>.rate,.rf>#fav,#_z#_z){box-shadow:inset 1px 0 0 rgba(var(--ink),.10)!important}
 body :is(.seg>button.on,.brw .tabs>button.on,.btng>button.pri,#_z#_z#_z){background:var(--accbg)!important;color:var(--acc)!important}
-@media (hover:hover){
-  body :is(.seg>button,.stseg>button,.btng>button,.brw .tabs>button,#lnw>button,.spsw>button,.vmid>.vb,.rf>#fav,#_z#_z):hover{background:var(--ctlh)!important}
-  body :is(.seg>button.on,.brw .tabs>button.on,.btng>button.pri,#_z#_z#_z):hover{background:color-mix(in srgb,var(--acc) 22%,transparent)!important}
-}
 .rf>.rate{padding:0 10px}
 .vmid>.vwrap{display:flex;align-items:center}
 /* browse: genres/styles/moods and the libraries are one pad each; the library pad grows and shrinks with your libraries */
@@ -4474,9 +4445,6 @@ body :is(.seg>button.on,.brw .tabs>button.on,.tabs button.on,.btng>button.pri,.t
 body :is(.tg.on,.tg#radio:not(.off),.sha.on,.stb.cur,#_y#_y#_y#_y#_y){box-shadow:none!important}
 body :is(.tg.on,.tg#radio:not(.off),.sha.on,.stb.cur,#_y#_y#_y#_y#_y){background-color:var(--ctl)!important}
 body :is(.btng>button.pri,#_y#_y#_y#_y#_y){color:var(--acc)!important}
-@media (hover:hover){
-  body :is(.seg>button.on,.brw .tabs>button.on,.tabs button.on,.btng>button.pri,.tg.on,.tg#radio:not(.off),.sha.on,.stb.cur,#_y#_y#_y#_y#_y):hover{background-color:var(--ctlh)!important}
-}
 /* switching between light and dark fades instead of jumping */
 @property --bg{syntax:"<color>";inherits:true;initial-value:#0e1014}
 html.lookfade{transition:--bg .5s ease,--tc 2s ease,--tc2 2s ease}
@@ -4522,9 +4490,6 @@ body :is(#artists,#albums,#songs,#gnl,#styles,#moods,.bk.lbox,#_a#_a){padding-ri
 .trl button span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .trl button em{font-style:normal;color:var(--mut);font-size:var(--f-s);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:40%}
 .trl .trp{color:var(--acc);font-weight:600}
-@media (hover:hover){
-  .trl button:hover{background:var(--ctlh)}
-}
 .trn{padding:5px 12px;color:var(--mut);font-size:var(--f-s)}
 /* a speaker that is not connected: a broken chain in the info bar */
 .chip .ncx{width:15px;height:15px;fill:var(--red);flex:none;margin-left:4px;vertical-align:-3px}
@@ -4541,7 +4506,7 @@ body :is(#qbox,#lyr,details.tp>div,#_w#_w){background:var(--well)!important}
 body .pb{background:var(--btn)!important;border:0!important;color:var(--hi)!important;transition:background-color .12s,color .12s}
 body .pb{width:32px!important;height:26px!important;border-radius:7px!important;cursor:pointer}
 @media (hover:hover){
-  body .pb:hover{background:color-mix(in srgb,var(--acc) 28%,transparent)!important;color:var(--acc)!important}
+  body .pb:hover{color:var(--acc)!important}
 }
 /* scroll bars, everywhere: clearly visible in both looks */
 :root{--scroll:rgba(255,255,255,.24);--scrollh:rgba(255,255,255,.38)}
@@ -4563,9 +4528,6 @@ body .bk.lbox .bkl>summary{padding:8px 6px!important;color:var(--hi);font-weight
 body .bk.lbox .bkl>div{padding:0 0 4px 14px!important}
 body .bk.lbox .bkg>summary{padding:4px 6px!important;min-height:34px;color:var(--fg);font-weight:600!important;font-size:var(--f-m)!important}
 body .bk.lbox .bkg[open]>summary{color:var(--hi)}
-@media (hover:hover){
-  body .bk.lbox :is(.bkl,.bkg)>summary:hover{background:var(--ctlh)}
-}
 body .bk.lbox .bkg>summary .pb{float:none!important;margin:0 0 0 auto!important}
 body .bk.lbox .bkg[open]>.bk{margin:2px 0 8px 24px!important;padding:0!important;border:0!important;display:flex;flex-direction:column;gap:4px}
 /* albums: one line, title then year */
@@ -4573,9 +4535,6 @@ body .bk.lbox .bkb.alb{min-height:38px!important;padding:6px 10px 6px 12px!impor
 body .bk.lbox .bkb.alb .t{display:flex;align-items:baseline;gap:10px}
 body .bk.lbox .bkb.alb .t b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 body .bk.lbox .bkb.alb .t span{color:var(--mut);font-size:var(--f-s);flex:none}
-@media (hover:hover){
-  body .bk.lbox .bkb.alb:hover{background:var(--ctlh)!important}
-}
 /* an open album and its songs share one box */
 body .bk.lbox .bkb.alb.open{border-radius:8px 8px 0 0!important}
 body .bk.lbox .trl{margin:-4px 0 0!important;padding:4px 0 6px!important;border:0!important;border-radius:0 0 8px 8px;background:var(--ctl);box-shadow:inset 0 1px 0 var(--line)}
@@ -4599,9 +4558,9 @@ body :is(.seg>button,.stseg>button,.btng>button,.brw .tabs>button,#lnw>button,.s
 body :is(.seg,.stseg,.btng,.brw .tabs,.ctl #lnw,.tgs .spsw,.vmid,.rf,#_r#_r#_r#_r#_r#_r):has(>button:active,>.vb:active,>#fav:active){box-shadow:inset 0 1px 0 var(--keyhi),0 0 1px var(--keylo)!important}
 /* a station with an edit part is a two-key pad: play on the left, edit on the right, each lights up on its own */
 @media (hover:hover){
-  body :is(.stb.hased,#_s#_s#_s#_s#_s#_s):hover{background-color:var(--ctl)!important}
-  body :is(.stb.hased.cur,#_s#_s#_s#_s#_s#_s):hover{background-color:var(--ctl)!important}
-  body :is(.stb.hased .stm,.stb.hased .ed,#_s#_s#_s#_s#_s#_s):hover{background:var(--ctlh)!important}
+
+
+
   body :is(.stb.hased .ed,#_s#_s#_s#_s#_s#_s):hover{color:var(--hi)!important}
 }
 body :is(.stb.hased .stm,#_s#_s#_s#_s#_s#_s){align-self:stretch;border-radius:0!important}
@@ -4623,7 +4582,7 @@ body :is(.djw.off,#_t#_t#_t#_t#_t#_t#_t) :is(span,select,.dji){color:var(--hi)!i
 body .gh .ghc{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0!important;border:0!important;border-radius:6px!important;background:none!important;box-shadow:none!important;color:var(--mut);cursor:pointer}
 .gh .ghc svg{width:18px;height:18px;fill:currentColor;transition:transform .15s}
 .gh.shut .ghc svg{transform:rotate(-90deg)}
-@media (hover:hover){body .gh .ghc:hover{background:var(--ctlh)!important;color:var(--hi)}}
+@media (hover:hover){body .gh .ghc:hover{color:var(--hi)}}
 .gh.shut+.st{display:none!important}
 :is(#stations,.gf) em{font-style:normal;font-weight:400;letter-spacing:0;color:var(--mut)}
 #stations .gh.shut{margin-bottom:0}
@@ -4641,7 +4600,6 @@ body .gh .ghc{display:inline-flex;align-items:center;justify-content:center;widt
 .simw>button+button{box-shadow:inset 1px 0 0 rgba(var(--ink),.10)}
 .simw>button span{overflow:hidden;text-overflow:ellipsis}
 .simw>button svg{width:17px;height:17px;flex:none;fill:currentColor}
-@media (hover:hover){.simw>button:hover{background:var(--ctlh)}}
 .simw>button:active{background:rgba(var(--shade),.14)}
 .simw>button.busy{opacity:.6}
 /* its place: beside the DJ list, under the volume and rating (on a phone, a row of its own) */
@@ -4675,7 +4633,7 @@ body{max-width:760px}
 .nav a svg{width:18px;height:18px;fill:currentColor;flex:none}
 .nav a.on{color:var(--acc);background:var(--ctl)}
 .nav a:focus-visible,.pbar a:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
-@media (hover:hover){.nav a:not(.on):hover{color:var(--hi);background:var(--ctl)}}
+@media (hover:hover){.nav a:not(.on):hover{color:var(--hi)}}
 @media (max-width:600px){
   .nav{flex-wrap:wrap;gap:2px}
   .nav a.brand{flex:1 0 100%;flex-direction:row;justify-content:flex-start;gap:9px;height:40px;margin:0;padding:0 6px}
@@ -4719,7 +4677,6 @@ body[data-view=now] .pbar{display:none}
 #pbk.drag::before,#pbk.drag #pbf{height:7px}
 #pbk.drag::before{background:var(--ctlh)}
 @media (hover:hover){#pbk:hover::before,#pbk:hover #pbf{height:7px}#pbk:hover::before{background:var(--ctlh)}}
-@media (hover:hover){.pbar button:hover,.pbv:hover{background:var(--ctlh)}}
 @media (max-width:600px){.pbv,#pbp{display:none!important}}
 /* Home */
 .homec section:not(.hid)~section{margin-top:22px}
@@ -4732,7 +4689,7 @@ body[data-view=now] .pbar{display:none}
 .hcw{position:relative;display:grid;min-width:0}
 .hcw .hc{padding-right:34px}
 .hcx{position:absolute;top:3px;right:3px;width:30px;height:30px;border-radius:8px;color:var(--mut);font-size:18px!important;line-height:1}
-@media (hover:hover){.hcx:hover{color:var(--hi);background:var(--ctlh)}}
+@media (hover:hover){.hcx:hover{color:var(--hi)}}
 .hc .ha{width:56px;height:56px}
 .ht{display:flex;flex-direction:column;min-width:0;flex:1;line-height:1.4}
 .ht>*,.hr>b,.hr>span:last-child{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -4741,7 +4698,6 @@ body[data-view=now] .pbar{display:none}
 .hst .hs{height:40px;background:var(--ctl)}
 @media (max-width:600px){.hst .hs:nth-child(n+5):not(.all){display:none}  /* four on a phone, two by two; a long name is cut short */
  .hst{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.hst .hs{text-align:left}.hst .hs.all{grid-column:1/-1;text-align:center}}
-@media (hover:hover){.hst .hs:hover{background:var(--ctlh)}}
 .hs{height:var(--h);padding:0 14px;border-radius:var(--r);background:var(--btn);color:var(--hi)!important;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hs.cur{color:var(--acc)!important}
 .hs.all{color:var(--lab)!important}
@@ -4755,13 +4711,12 @@ body[data-view=now] .pbar{display:none}
 .hrb svg{width:20px;height:20px;fill:currentColor;display:block}
 @media (any-hover:none){.hrb{display:none!important}}
 @media (max-width:600px){.hrow .hr{flex-basis:calc((100% - 36px)/3.4)}}
-@media (hover:hover){.hc:hover,.hs:hover{background:var(--ctlh)}.hr:hover b{color:var(--acc)}}
+@media (hover:hover){.hr:hover b{color:var(--acc)}}
 @media (max-width:600px){.hre{grid-template-columns:repeat(3,minmax(0,1fr))}}
 /* while searching, the results take the place of the Home page */
 #srcc:not(.off-v):has(#q:not(:placeholder-shown))~.homec{display:none}
 /* Podcasts */
 .srcp{margin-left:auto;height:var(--h);padding:0 14px!important;border-radius:var(--r)!important;background:var(--btn);color:var(--hi)!important}
-@media (hover:hover){.srcp:hover{background:var(--ctlh)}}
 #podc{scroll-margin-top:84px}
 #podc .hid{display:none}
 #pshows .ha{position:relative}
@@ -4861,7 +4816,6 @@ body.lwait #livb b{background:var(--ctl);color:var(--lab)}
 @media (max-width:600px){.epa{margin-left:0;width:100%}body #pshow .epa.btng>button{flex:1 1 auto;padding:0 6px!important;white-space:nowrap}}
 .ep.done .ept{opacity:.6}
 .ep.cur .ept>b,.ep.cur .epp{color:var(--acc)}
-@media (hover:hover){.epp:hover{background:var(--ctlh)}}
 /* talk: jump 10 seconds back or ahead */
 body.talk :is(#rew,#ff){display:grid}
 @media (max-width:600px){body.talk .nowc .tr{gap:2px}}
@@ -4917,7 +4871,6 @@ body .ntabs>button{flex:1;height:40px!important}
 #nowc:not(#_h#_h#_h#_h#_h#_h#_h#_h) .ntabs svg{width:22px!important;height:22px!important;fill:currentColor!important}
 #nowc:not(#_h#_h#_h#_h#_h#_h#_h#_h) .ntabs>.on{color:var(--acc)!important}
 @media (max-width:360px){.nowc .simw>button{padding:0 4px;gap:5px;font-size:13px!important}}
-@media (hover:hover){#nowc:not(#_h#_h#_h#_h#_h#_h#_h#_h) .ntabs>:not(:disabled):hover{background:var(--ctlh)!important}}
 /* buttons that belong together are one pad: the player bar, Maintenance, Browser with the speakers (on a phone with Radio) */
 body .pbar .pbg{flex:none;margin-left:6px}
 body .pbar .pbg:not(#_h#_h#_h#_h#_h#_h#_h#_h#_h)>button{width:42px;min-width:42px;height:40px;padding:0!important}
@@ -4925,7 +4878,6 @@ body .pbar .pbg:not(#_h#_h#_h#_h#_h#_h#_h#_h#_h)>button{width:42px;min-width:42p
 body .tlg:not(#_h#_h#_h#_h#_h#_h#_h){display:flex!important;flex-wrap:wrap;gap:0!important;overflow:hidden;border-radius:var(--r);background:var(--btn)!important;box-shadow:inset 0 1px 0 var(--keyhi),0 1px 2px var(--keylo)}
 body .tlg:not(#_h#_h#_h#_h#_h#_h#_h)>button{flex:1 1 30%!important;min-width:9.5em;border-radius:0!important;background:none!important;box-shadow:-1px 0 0 rgba(var(--ink),.10),0 -1px 0 rgba(var(--ink),.10)!important;transform:none!important}
 body .tlg:not(#_h#_h#_h#_h#_h#_h#_h)>button:not(:disabled):active{background:rgba(var(--shade),.14)!important}
-@media (hover:hover){body .tlg:not(#_h#_h#_h#_h#_h#_h#_h)>button:not(:disabled):not(:active):hover{background:var(--ctlh)!important}}
 body .nowc .tgs>#osw:not(#_h#_h#_h#_h){border-radius:var(--r) 0 0 var(--r)!important;margin-right:-8px}
 @media (min-width:601px){body .nowc .tgs>#spsw:not(#_h#_h#_h#_h){border-radius:0 var(--r) var(--r) 0!important;clip-path:inset(-2px -4px -4px 0);border-left:1px solid rgba(var(--ink),.10)!important}}
 @media (max-width:600px){body .nowc .tgs>#radio:not(#_h#_h#_h#_h){border-radius:0 var(--r) var(--r) 0!important;border-left:1px solid rgba(var(--ink),.10)!important}}
@@ -4935,7 +4887,6 @@ body .ntabs#ntabs:not(#_h#_h#_h#_h#_h#_h#_h#_h#_h)>button:not(:disabled):active{
 body .ntabs>button:not(:disabled):active>*{transform:translateY(1px)}
 .nowc .simw .djw{flex:1;min-width:0;padding:0 0 0 14px;cursor:pointer;transition:background-color .12s}
 .nowc .simw .djw+button{box-shadow:inset 1px 0 0 rgba(var(--ink),.10)}
-@media (hover:hover){.nowc .simw .djw:hover{background:var(--ctlh)}}
 .mline{display:flex;flex-wrap:wrap;color:var(--acc)}
 .mline>span,.mline>#year,.mline>#label{cursor:pointer;margin:0!important;opacity:1!important;font-size:var(--f-m)!important}
 .mline>span:empty{display:none}
@@ -5050,7 +5001,6 @@ body[data-view=now] #msg{bottom:20px!important}
 .lrd{flex:none;width:44px;height:44px;display:grid;place-items:center;border-radius:var(--r);color:var(--lab)}
 .lrd svg{width:20px;height:20px;fill:currentColor}
 .lrn{width:100%;padding:0 6px;color:var(--lab)}
-@media (hover:hover){.lrm:hover,.lrd:hover,.spr:hover,.lrn:hover{background:var(--ctl)}}
 #stations .st{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));grid-auto-rows:auto;gap:0 24px}
 body:is([data-view=stations],[data-view=library]) :is(#rshows,#pshows:not(.hid)){display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:0 24px}
 .rfw{position:relative;min-width:0;display:grid}
@@ -5094,6 +5044,13 @@ body:is([data-view=stations],[data-view=library]) .rfw .lrd{position:static;widt
 #pnb.hid:not(#_h#_h#_h){display:none!important}
 #secp .tlr:not(#_h#_h){flex-wrap:nowrap!important}
 #secp .tlr .tlk{min-width:0}
+/* Pointing at something you can press: the one rule for all of it. --ctlh goes over the colour it already has, so it
+   gets lighter or darker by the same amount everywhere. Only what you point at: not the row a button sits in */
+@media (hover:hover){
+  :is(button,[role=button],summary,.nav a,#_h#_h#_h#_h#_h#_h#_h#_h#_h):hover:not(:disabled):not(.hr:not(.rfw *)):not(:has(:is(button,[role=button],a,input,select,label):hover)){background-image:linear-gradient(var(--ctlh),var(--ctlh))!important}
+  .hr:not(.rfw *):hover .ha::after{content:'';position:absolute;inset:0;background:var(--ctlh)}  /* a cover: the picture itself */
+}
+.rfw .hr{border-radius:8px}
 /* the open section */
 #setl details[open]>summary .an{color:var(--acc);font-size:var(--f-s)!important}
 #setl details[open]>summary .cv{fill:var(--acc)}
@@ -5116,7 +5073,6 @@ body:is([data-view=stations],[data-view=library]) .rfw .lrd{position:static;widt
 #mnu{position:fixed;z-index:45;min-width:180px;max-width:calc(100vw - 16px);padding:5px;background:var(--card2);border:1px solid var(--line);border-radius:13px;box-shadow:0 10px 34px rgba(var(--shade),.45)}
 #mnu button{display:block;width:100%;min-height:42px;padding:0 13px;border-radius:9px;text-align:left;color:var(--hi)}
 #mnu button.sure{color:var(--red)}
-@media (hover:hover){#mnu button:not(:disabled):hover{background:var(--ctlh)}}
 </style><link rel="stylesheet" id="colcss" href="/colours.css"></head><body>
 <script>/* the look (Light, Dark, Auto), kept per device; Auto follows the device */
 (function(){let v="auto";try{v=localStorage.getItem("hw-look")||"auto";}catch(e){}const m=window.matchMedia("(prefers-color-scheme: light)");

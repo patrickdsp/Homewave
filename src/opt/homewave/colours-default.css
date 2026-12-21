@@ -38,7 +38,7 @@
 
   /* surfaces of buttons, rows and fields */
   --ctl:   rgba(255,255,255,.055);  /* buttons and rows */
-  --ctlh:  rgba(255,255,255,.10);   /* a button or row under the pointer */
+  --ctlh:  rgba(255,255,255,.10);   /* goes over anything you point at, to make it lighter or darker */
   --btn:   rgba(255,255,255,.075);  /* buttons sitting on a row (Add, Save, Off/On) */
   --sub:   rgba(255,255,255,.028);  /* the sections in Settings */
   --well:  rgba(0,0,0,.2);          /* list panels (playlist, lyrics, genres, styles, moods, libraries): deeper than the buttons */
