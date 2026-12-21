@@ -4183,6 +4183,10 @@ html[data-look=light]{color-scheme:light;--bg:#dcdfe4;--card:#eef0f3;--card2:#e6
 /* ---- page and cards ---- */
 html{background:linear-gradient(135deg,color-mix(in srgb,var(--tc) 50%,var(--bg)),color-mix(in srgb,var(--tc2) 50%,var(--bg))) var(--bg) fixed no-repeat}
 html[data-look=light]{background:linear-gradient(135deg,color-mix(in srgb,var(--tc) 16%,var(--bg)),color-mix(in srgb,var(--tc2) 16%,var(--bg))) var(--bg) fixed no-repeat}
+/* the light look: the cover's colours made light, so they show without making the page grey and the text on it hard to read */
+@supports (color:hsl(from red h s l)){
+  html[data-look=light]{background:linear-gradient(135deg,color-mix(in srgb,hsl(from var(--tc) h calc(s*1.5) 82%) 80%,var(--bg)),color-mix(in srgb,hsl(from var(--tc2) h calc(s*1.5) 82%) 80%,var(--bg))) var(--bg) fixed no-repeat}
+}
 body{font:var(--f-m)/1.45 var(--font);color:var(--fg)}
 .card{background:color-mix(in srgb,var(--card) 90%,transparent);border:1px solid var(--line);border-radius:18px;box-shadow:0 8px 26px rgba(var(--shade),.18);backdrop-filter:blur(12px)}
 .card+.card,.grp1{margin-top:14px}
