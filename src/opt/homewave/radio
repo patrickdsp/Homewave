@@ -1388,7 +1388,7 @@ def seek_line(s, bar, left, right=()):
 
 
 def draw_now(s, running, rows, note):
-    """The player: the song, the timeline, the buttons, then the four tabs and what comes next, as on the web page."""
+    """The player: the song, the timeline, the buttons, then the tabs and what comes next, as on the web page."""
     s.buttons([('\u2304 ' + UI['from'].capitalize(), 'now', False), (full(current()) if current() else '', None, False)])
     s.gap()
     if not running:
@@ -1427,15 +1427,14 @@ def draw_now(s, running, rows, note):
                    ('Next', 'next', False), ('10 s \u00bb', 'fwd10', False),
                    ('Repeat', 'repeat', ST.get('loop'))])
     if not no_plex:
-        s.buttons([('\u2665 Favourite', 'fav', ST.get('fav')), ('Similar albums', 'albumradio', False), ('Similar songs', 'trackradio', False),
-                   ('Details', 'details', UI['tab'] == 'details')])
-    else:
-        s.buttons([('Details', 'details', UI['tab'] == 'details')])
+        s.buttons([('\u2665 Favourite', 'fav', ST.get('fav'))])
     s.gap()
     dj = ST.get('dj') or 'off'
     s.buttons([(sname(), 'speakers', UI['tab'] == 'speakers'), ('Lyrics', 'lyrics', UI['tab'] == 'lyrics')]
               + ([] if no_plex else [('DJ' + (': ' + DJNAMES[dj] if dj in DJNAMES else ''), 'djs', UI['tab'] == 'djs')])
-              + [('Queue', 'queue', UI['tab'] == 'queue')])
+              + [('Queue', 'queue', UI['tab'] == 'queue')]
+              + ([] if no_plex else [('Similar albums', 'albumradio', False), ('Similar songs', 'trackradio', False)])
+              + [('Details', 'details', UI['tab'] == 'details')])
     s.gap()
     if UI['tab'] != 'queue':
         s.row('Next up', rows.get('Next up'), '', 'next')
