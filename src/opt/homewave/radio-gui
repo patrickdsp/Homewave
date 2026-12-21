@@ -5528,12 +5528,18 @@ const NOCU=!/Chrome\//.test(navigator.userAgent);
 const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 /* every browser gets the lossless stream: never a lossy re-encode */
 const WA=NOCU&&!!(window.AudioContext||window.webkitAudioContext)&&!!window.ReadableStream;
-let actx=null,wctl=null,wnext=0,SRCS=[],wdst=null;
-/* iPhone and iPad: the lock screen controls belong to an audio element, so the decoded lossless sound plays
-   through one (a live feed from Web Audio: nothing is encoded) */
+let actx=null,wctl=null,wnext=0,SRCS=[];
+/* iPhone and iPad: the lock screen controls belong to an audio element. The sound comes from Web Audio (lossless); the
+   element plays half an hour of silence beside it, over and over. It has to have a length: iOS takes moving through the
+   song off the lock screen for sound without one, such as a live feed. The song's own length and place come from
+   setPositionState */
+let sil=false;
+function silence(){const r=8000,n=r*1800,h=new DataView(new ArrayBuffer(44)),t=(o,x)=>[...x].forEach((c,i)=>h.setUint8(o+i,c.charCodeAt(0)));
+ t(0,'RIFF');h.setUint32(4,36+n,true);t(8,'WAVEfmt ');h.setUint32(16,16,true);h.setUint16(20,1,true);h.setUint16(22,1,true);h.setUint32(24,r,true);h.setUint32(28,r,true);h.setUint16(32,1,true);h.setUint16(34,8,true);t(36,'data');h.setUint32(40,n,true);
+ return URL.createObjectURL(new Blob([h,new Uint8Array(n).fill(128)],{type:'audio/wav'}));}
 function waOut(){if(!IOS)return actx.destination;const a=$('au');
- if(!wdst){wdst=actx.createMediaStreamDestination();a.srcObject=wdst.stream;}
- if(a.paused&&!window.MSPAUSE&&!(window.S||{}).paused)a.play().then(()=>{if(window.msReg)msReg();}).catch(()=>{});return wdst;}
+ if(!sil){sil=true;a.loop=true;a.src=silence();}
+ if(a.paused&&!window.MSPAUSE&&!(window.S||{}).paused)a.play().then(()=>{if(window.msReg)msReg();}).catch(()=>{});return actx.destination;}
 function waStart(){if(!actx){actx=new (window.AudioContext||window.webkitAudioContext)();try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch(e){}}actx.resume();if(IOS)waOut();waFetch();setTimeout(()=>{if(window.msReg)msReg();},1500);}
 function waKill(){SRCS.forEach(x=>{try{x.stop();}catch(e){}});SRCS=[];wnext=0;}
 async function waFetch(){const c=new AbortController();wctl=c;
@@ -5554,7 +5560,7 @@ setInterval(()=>{const a=$('au');if(NOCU||!want||!listening||a.paused||!a.buffer
 function startL(){if(listening)return;if(WA){listening=true;waStart();return;}const a=$('au');listening=true;a.src='/stream?id='+LID+'&t='+Date.now();a.addEventListener('playing',()=>{if(window.msReg)msReg();},{once:true});
  a.play().catch(e=>{listening=false;a.removeAttribute('src');if(e&&e.name==='NotAllowedError'){want=false;updL();$('msg').textContent='The browser blocked the sound: tap the browser button again';}else retry();});}
 function stopL(){clearTimeout(retryT);if(WA){waStop();return;}if(!listening)return;const a=$('au');listening=false;a.pause();a.removeAttribute('src');a.load();}
-['error','ended'].forEach(ev=>$('au').addEventListener(ev,()=>{if(!listening||!$('au').getAttribute('src'))return;listening=false;$('au').removeAttribute('src');retry();}));
+['error','ended'].forEach(ev=>$('au').addEventListener(ev,()=>{if(WA||!listening||!$('au').getAttribute('src'))return;listening=false;$('au').removeAttribute('src');retry();}));
 const BR=(u=>/Edg\//.test(u)?'Edge':/OPR\//.test(u)?'Opera':/Firefox\/|FxiOS/.test(u)?'Firefox':/Chrome\/|CriOS/.test(u)?'Chrome':/Safari\//.test(u)?'Safari':'')(navigator.userAgent);
 function updL(){spK='';}
 function toggleL(){if(want){want=false;stopL();updL();act('listenoff?id='+LID);}else{want=true;wantT=Date.now();startL();updL();act('listenon?id='+LID);}}
@@ -6214,11 +6220,11 @@ const h=(a,f)=>{try{ms.setActionHandler(a,f);}catch(e){lg('handler '+a+' refused
 /* each lock screen press is noted in the radio's log (mslog), to see what iOS actually sends */
 const L=(n,f)=>h(n,d=>{lg('press '+n+(d&&d.seekTime!=null?' '+Math.round(d.seekTime)+' s':''));f(d||{});});
 /* iPhone and iPad: the audio element pauses and plays with the radio, so iOS sees the same state as the controls */
-const el=play=>{if(!(IOS&&wdst))return;const a=$('au');window.MSPAUSE=!play;window.MSPAUSET=Date.now();
+const el=play=>{if(!(IOS&&sil))return;const a=$('au');window.MSPAUSE=!play;window.MSPAUSET=Date.now();
  if(play)a.play().then(()=>lg('after play: element '+(a.paused?'paused':'playing'))).catch(e=>lg('after play: element refused '+e.name));else a.pause();};
 window.msReg=()=>{L('play',()=>{el(true);act('pause');});L('pause',()=>{el(false);act('pause');});L('stop',()=>{if(!P())act('pause');});
 L('nexttrack',()=>act('next'));L('previoustrack',()=>act('prev'));
-L('seekto',d=>{if(d.seekTime>=0)act('seekto/'+d.seekTime,1);});lg('handlers registered');};msReg();
+L('seekto',d=>{if(d.seekTime>=0)act('seekto/'+d.seekTime,1);});lg('handlers registered, element '+Math.round($('au').duration||0)+' s'+($('au').error?', error '+$('au').error.code:''));};msReg();
 let last='';setInterval(()=>{try{const t=$('title').textContent,a=$('artist').textContent,al=$('album').textContent,im=$('art').getAttribute('src')||'';const k=t+'|'+a+'|'+al+'|'+im;
 if(k!==last){last=k;ms.metadata=new MediaMetadata({title:t,artist:a,album:al,artwork:im?[{src:new URL(im,location.href).href,sizes:'600x600'}]:[]});msReg();}
 ms.playbackState=P()?'paused':'playing';
