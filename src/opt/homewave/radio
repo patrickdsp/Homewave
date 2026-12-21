@@ -771,6 +771,7 @@ def get(what):
         return None
 
 
+TKEYS = '123456789abcdefgjkmn'  # without h and i, which are Home and Settings
 # the web page's Settings, section by section
 TOOLS = [
     ('Speakers', [('Add, change or remove speakers', ['radio-setup', 'speakers'])]),
@@ -862,7 +863,7 @@ def tools_menu():
             out.append('      ' + ' \u00b7 '.join(x['name'] + ', ' + (x.get('count') or states.get(x['state'], x['state'])) for x in src))
         for label, what in tools:
             at[len(out) + 1] = len(items)
-            out.append(f"   {SGR['key']}{'123456789abcdefghi'[len(items)]}\033[0m  {_switch(what)[0] if what in ('xf', 'plays', 'spots', 'pin', 'ha') else label}")
+            out.append(f"   {SGR['key']}{TKEYS[len(items)]}\033[0m  {_switch(what)[0] if what in ('xf', 'plays', 'spots', 'pin', 'ha') else label}")
             items.append((label, what))
     sys.stdout.write("\033[H\033[2J" + '\n'.join(out) + '\n')
     try:
@@ -882,7 +883,7 @@ def tools_menu():
     ch = readkey()
     while ch in (b'mouse', b'wheelup', b'wheeldown', b'paste'):
         ch = readkey()
-    n = at.get(CLICK[0][1], -1) if ch == b'click' else '123456789abcdefghi'.find(ch.decode('latin-1').lower())
+    n = at.get(CLICK[0][1], -1) if ch == b'click' else TKEYS.find(ch.decode('latin-1').lower())
     if not 0 <= n < len(items):
         return ''
     label, what = items[n]
