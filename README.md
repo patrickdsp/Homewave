@@ -191,6 +191,7 @@ Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/p
 - The cover fades into the next one when the song changes
 - Internet radio no longer shows another station as Next up
 - Player: the buttons are in a better order
+- The picture for music without a cover matches the Homewave icon
 - Home: slide the rows with the mouse, instead of the arrows
 - Home: Recently played is now called History
 - What you opened on a page is closed again when you come back to it
