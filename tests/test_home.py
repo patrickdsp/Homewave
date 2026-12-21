@@ -37,6 +37,12 @@ class Home(unittest.TestCase):
         self.assertEqual({'jazz'}, set(h['covers']))  # what a station played last is its picture; a song that is gone has none
         self.assertEqual('3', h['covers']['jazz']['rk'])
 
+    def test_live_radio_is_not_gone_on_with(self):
+        live = 'homewave://radio/0123456789/live'
+        self.box.write('resume-tales.json', {'station': 'tales', 'path': live, 'pos': 900, 'ts': 5})
+        self.box.python(f'import sources\nsources.place({live!r}, 900, 5000)')
+        self.assertEqual([], self.home()['go'])
+
     def test_everything_that_played(self):
         """Recently played: songs, podcasts and internet radio, newest first, each with what plays it again."""
         import urllib.parse

@@ -7206,6 +7206,8 @@ def home():
             continue
         try:
             r = json.load(open(f"{CFG}/resume-{radiocfg.st_slug(k)}.json"))
+            if sources.live(r['path']):
+                continue  # live radio has no place to go on from
             go.append({'title': R['full'](k), 'sub': lib['titles'].get(r['path']) or R['label'](r['path']), 'pos': float(r.get('pos') or 0),
                        **_fold_art(r['path'], lib['rk'].get(r['path'])),
                        'rk': lib['rk'].get(r['path']), 'id': 'station:' + k, 'station': k, 'now': k == now, 'ts': r.get('ts') or 0})
@@ -7226,7 +7228,7 @@ def home():
     except OSError:
         pass
     for p, x in sorted(sources.places().items(), key=lambda x: -x[1].get('ts', 0))[:40]:
-        if x.get('done') or x.get('pos', 0) < 30:
+        if x.get('done') or x.get('pos', 0) < 30 or sources.live(p):
             continue
         i = sources.track(p)
         if i:
