@@ -195,6 +195,8 @@ Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/p
 - Internet radio stations are followed like podcasts, and have their own area
 - Internet radio in a station plays until you press Next
 - The terminal has the same layout, with the player on its own page (W)
+- The open section stands out in Settings
+- Everything you point at lights up the same way; custom colours set it with one value, --ctlh
 
 *Removed*
 - Internet radio under Continue listening
