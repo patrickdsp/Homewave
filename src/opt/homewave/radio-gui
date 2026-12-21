@@ -6225,7 +6225,14 @@ const L=(n,f)=>h(n,d=>{lg('press '+n+(d&&d.seekTime!=null?' '+Math.round(d.seekT
 /* iPhone and iPad: the audio element pauses and plays with the radio, so iOS sees the same state as the controls */
 const el=play=>{if(!(IOS&&sil))return;const a=$('au');window.MSPAUSE=!play;window.MSPAUSET=Date.now();
  if(play)a.play().then(()=>lg('after play: element '+(a.paused?'paused':'playing'))).catch(e=>lg('after play: element refused '+e.name));else a.pause();};
-const sk=()=>L('seekto',d=>{if(d.seekTime>=0)act('seekto/'+d.seekTime,1);});
+/* where the song is, for the lock screen. It counts on by itself, so it is told only when that is off: telling it all the
+   time gets in the way of a finger on the bar. After a move there it hears the new place at once, not when the radio says so */
+let PS=null,PM=null;
+const posUp=()=>{const S=window.S||{},d=+S.dur,now=Date.now(),run=!P();let p=+S.pos;if(!ms.setPositionState||!(d>0)||!(p>=0)||S.dur==null||S.pos==null)return;
+ if(PM){const want=PM.p+(run?(now-PM.t)/1000:0);if(now-PM.t>4000||Math.abs(p-want)<2)PM=null;else p=want;}
+ p=Math.min(p,d);if(PS&&PS.d===d&&PS.run===run&&now-PS.t<15000&&Math.abs(PS.p+(run?(now-PS.t)/1000:0)-p)<1.5)return;
+ ms.setPositionState({duration:d,position:p,playbackRate:1});PS={d,p,run,t:now};};
+const sk=()=>L('seekto',d=>{if(!(d.seekTime>=0))return;PM={p:d.seekTime,t:Date.now()};PS=null;try{posUp();}catch(e){}act('seekto/'+d.seekTime,1);});
 window.msReg=()=>{L('play',()=>{el(true);act('pause');});L('pause',()=>{el(false);act('pause');});L('stop',()=>{if(!P())act('pause');});
 L('nexttrack',()=>act('next'));L('previoustrack',()=>act('prev'));
 sk();lg('handlers registered, element '+Math.round($('au').duration||0)+' s'+($('au').error?', error '+$('au').error.code:''));};msReg();
@@ -6233,16 +6240,16 @@ sk();lg('handlers registered, element '+Math.round($('au').duration||0)+' s'+($(
    track starts once more after it. iOS 27 also only looks again when the list of controls changes (WebKit bug 326021),
    so scrubbing is taken off and put back after that */
 if(IOS){let t1,t2,t3,at=0;const again=()=>{const a=$('au');if(!listening||a.paused||!actx||actx.state!=='running')return;at=Date.now();a.pause();
-  a.play().then(()=>{h('seekto',null);clearTimeout(t3);t3=setTimeout(()=>{sk();lg('scrubbing offered again, track '+(a.paused?'paused':'playing')+', sound '+actx.state);},700);}).catch(e=>lg('scrubbing: track refused '+e.name));};
+  a.play().then(()=>{h('seekto',null);clearTimeout(t3);t3=setTimeout(()=>{sk();PS=null;lg('scrubbing offered again, track '+(a.paused?'paused':'playing')+', sound '+actx.state);},700);}).catch(e=>lg('scrubbing: track refused '+e.name));};
  window.skSoon=()=>{clearTimeout(t1);clearTimeout(t2);t1=setTimeout(again,1500);t2=setTimeout(again,6000);};
  $('au').addEventListener('playing',()=>{if(Date.now()-at>1200)skSoon();});}
 let last='';setInterval(()=>{try{const t=$('title').textContent,a=$('artist').textContent,al=$('album').textContent,im=$('art').getAttribute('src')||'';const k=t+'|'+a+'|'+al+'|'+im;
-if(k!==last){last=k;ms.metadata=new MediaMetadata({title:t,artist:a,album:al,artwork:im?[{src:new URL(im,location.href).href,sizes:'600x600'}]:[]});msReg();}
+if(k!==last){last=k;PS=PM=null;ms.metadata=new MediaMetadata({title:t,artist:a,album:al,artwork:im?[{src:new URL(im,location.href).href,sizes:'600x600'}]:[]});msReg();}
 ms.playbackState=P()?'paused':'playing';
 /* paused from the lock screen, played again elsewhere (the page, another player): the feed starts the element again */
 if(window.MSPAUSE&&!P()&&Date.now()-(window.MSPAUSET||0)>3000)window.MSPAUSE=false;
 /* the song's length and position, so the lock screen shows the time like for any song */
-const S=window.S||{},d=+S.dur,p=+S.pos;if(ms.setPositionState&&d>0&&p>=0)ms.setPositionState({duration:d,position:Math.min(p,d),playbackRate:1});}catch(e){if(!window.MSERR){window.MSERR=1;lg('lock screen update failed: '+e.name+' '+String(e.message).slice(0,60));}}},1500);})();
+posUp();}catch(e){if(!window.MSERR){window.MSERR=1;lg('lock screen update failed: '+e.name+' '+String(e.message).slice(0,60));}}},1500);})();
 /* playlist list */const Q={lo:0,hi:0,pos:-1,cnt:0,busy:false,ord:false,lastD:null};
 function qRow(x){return '<button type="button" class="qr'+(x.i===Q.pos?' now':x.i<Q.pos?' past':'')+'" data-i="'+x.i+'"><i>'+(x.i+1)+'</i><span>'+esc(x.t)+'</span>'+(x.dj?'<em class="djt">DJ</em>':'')+'</button>';}
 function qRows(items,before){let h='',d=before?null:Q.lastD;items.forEach(x=>{if(Q.ord&&x.d!=null&&x.d!==d){h+='<div class="qh">'+esc(x.d)+'</div>';d=x.d;}h+=qRow(x);});if(!before&&items.length)Q.lastD=d;return h;}
