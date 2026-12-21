@@ -372,14 +372,12 @@ class Playing(Base):
         s = keys('d')  # closes the details; the player stays
         for _ in range(8):  # it is paused for a moment when the browser's output gets another sample rate
             s = s if '\u25cf Live' in s else keys('', 1)
-        for x in ('Long Song', 'Bea', '\u25cf Live', '[Stop]', 'FIP Jazz'):
+        for x in ('Long Song', 'Bea', '\u25cf Live', '[Previous] [Stop] [Next]', 'FIP Jazz'):
             self.assertIn(x, s)
         self.assertNotIn('Similar songs]', s)
         s = keys('t')  # the other pages have what plays in a bar at the bottom
         self.assertNotIn('\u25cf Live', s)
-        self.assertIn('[Stop]', s)
-        for x in ('[Previous]', '[Next]', 'Next up'):  # a radio station is not in a list
-            self.assertNotIn(x, s)
+        self.assertIn('[Previous] [Stop] [Next]', s)
         self.assertIn('Long Song  Bea', s)
         self.assertIn('\u25cf Live', click(s, 'Player]'))
         keys('/', .5)

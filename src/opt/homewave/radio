@@ -1168,16 +1168,10 @@ def queue_path():
     return 'queue' if QALL[0] is None else f'queue?n=200&start={QALL[0]}'
 
 
-def lone():
-    """Does an internet radio station play by itself? It is not in a list, so nothing comes before or after it."""
-    return bool(live() and on_live())
-
-
 def draw_queue(s, rows):
     """The Queue tab: what played before, what comes next, and songs that could not be played."""
-    if not lone():
-        s.row('Previous', rows.get('Previous'), '', 'prev')
-        s.row('Next up', rows.get('Next up'), '', 'next')
+    s.row('Previous', rows.get('Previous'), '', 'prev')
+    s.row('Next up', rows.get('Next up'), '', 'next')
     d = NET.get('queue') or {}
     pos = d.get('pos')
     items, cnt = d.get('items') or [], d.get('count') or 0
@@ -1504,8 +1498,7 @@ def draw_now(s, running, rows, note):
         seek_line(s, sb, [('  ' + t(sb[1]) + ' ', '')], [(' ' + t(sb[2]) + '   -' + t(sb[2] - sb[1]) + ' left', '')] + ([('   paused', 'yel')] if paused else []))
     s.gap()
     if live_:  # no song to wind through, repeat or rate, and nothing to pick others by
-        stop = [('Play' if paused else 'Stop', 'pause', paused)]
-        s.buttons(stop if lone() else [('Previous', 'prev', False), *stop, ('Next', 'next', False)])
+        s.buttons([('Previous', 'prev', False), ('Play' if paused else 'Stop', 'pause', paused), ('Next', 'next', False)])
     else:
         s.buttons([('Shuffle', 'shuffle', ST.get('shuf')), ('\u00ab 10 s', 'back10', False),
                    ('Previous', 'prev', False), ('Play' if paused else 'Pause', 'pause', paused),
@@ -1521,7 +1514,7 @@ def draw_now(s, running, rows, note):
               + ([] if no_plex else [('Similar albums', 'albumradio', False), ('Similar songs', 'trackradio', False)])
               + [('Details', 'details', UI['tab'] == 'details')])
     s.gap()
-    if UI['tab'] != 'queue' and not lone():
+    if UI['tab'] != 'queue':
         s.row('Next up', rows.get('Next up'), '', 'next')
         s.gap()
     if UI['tab'] in TABS:
@@ -1557,8 +1550,7 @@ def build(width, running, rows, note):
     bar.add([('\u2501' * k, 'on'), ('\u2500' * (width - k), 'dim')])
     by = rows.get('Artist')
     bar.add([('  ' + (rows.get('Title') or full(current())), 'b'), ('  ' + by if by and by != '-' else '', 'grey'), ('   paused' if paused and not live_ else '', 'yel')], 'now')
-    play = [('Play' if paused else 'Stop' if live_ else 'Pause', 'pause', paused)]
-    bar.buttons((play if live_ and lone() else [('Previous', 'prev', False), *play, ('Next', 'next', False)]) + [('', None, False),
+    bar.buttons([('Previous', 'prev', False), ('Play' if paused else 'Stop' if live_ else 'Pause', 'pause', paused), ('Next', 'next', False), ('', None, False),
                  ('Player', 'now', False), ('Queue', 'queue', False), (sname() + ', ' + (vol_text() or '-'), 'speakers', False)])
     return menu, s, bar
 
@@ -1681,7 +1673,7 @@ def act(a):
     elif a == 'pause':
         send(['cycle', 'pause'])
     elif a in ('prev', 'next'):
-        m = None if lone() else skip(1 if a == 'next' else -1)
+        m = skip(1 if a == 'next' else -1)
         if m:
             say(m)
     elif a in ('volup', 'voldown'):

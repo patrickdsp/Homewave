@@ -189,7 +189,6 @@ Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/p
 - Computer: the menu at the side opens your libraries, genres, styles, moods, internet radio and podcasts
 - Phone: the player bar has larger artwork and a round play button
 - Home: Recently played is now called History
-- Internet radio on its own has no Previous and Next any more. In a station with music, Next still goes on to the music
 - What you opened on a page is closed again when you come back to it
 
 **2.4.1** (2026-12-21)

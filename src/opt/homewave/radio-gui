@@ -4808,7 +4808,6 @@ body.live #livb{display:flex}
 #pbl{display:none}
 body.lon #pbl{display:block;flex:none;margin-left:auto;padding:2px 7px;border-radius:6px;background:color-mix(in srgb,var(--red,#df6f68) 18%,transparent);color:var(--red,#df6f68);font-size:12px;font-style:normal;font-weight:600;line-height:1.35}
 body.live :is(#seek,.times,#rate,#fav),body.live #pbk{display:none!important}
-body.lone :is(#pbp,#pbn,#prv,#nxt,#nx):not(#_h){display:none!important}  /* a radio station is not in a list: nothing before or after it */
 #liva{margin-left:auto}
 @media (max-width:360px){body .srch .seg>button{font-size:11px!important}}
 #nowc:not(#_h#_h#_h#_h#_h#_h#_h#_h) .ntabs>:disabled{color:var(--off)!important}
@@ -5604,7 +5603,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!SC.raf)S
 let pbK=null,volHold=0,pbD=false;
 /* internet radio: Live in place of the timeline, and what asks for a song from your own music is off */
 let LNOW='';
-function liveBar(s){const l=s.radio&&s.live,b=document.body.classList,k=l?(l.add||'')+l.name:'';if(k!==LNOW){LNOW=k;drawRfo();if(RF&&RF.rows)drawRad();}b.toggle('live',!!l);b.toggle('lone',!!l&&!l.mix);b.toggle('lon',!!l&&l.on&&!s.paused);b.toggle('lwait',!!l&&!l.on&&!s.paused);$('rep').disabled=!!l;
+function liveBar(s){const l=s.radio&&s.live,b=document.body.classList,k=l?(l.add||'')+l.name:'';if(k!==LNOW){LNOW=k;drawRfo();if(RF&&RF.rows)drawRad();}b.toggle('live',!!l);b.toggle('lon',!!l&&l.on&&!s.paused);b.toggle('lwait',!!l&&!l.on&&!s.paused);$('rep').disabled=!!l;
  $('ntabs').querySelectorAll('[data-p=queue],[data-p=lyrics]').forEach(x=>x.disabled=!!l&&!(l.mix&&x.dataset.p==='queue'));if(l&&(NTAB==='queue'&&!l.mix||NTAB==='lyrics'))nowTab('');
  if(!l)return;$('livt').textContent=s.paused?'Stopped':l.on?'Live':l.tries>2?'No answer, trying again':'Connecting…';$('liva').style.display=l.add?'':'none';}
 $('liva').onclick=()=>{const l=(window.S||{}).live;if(l&&l.add)radFollow(l.add,true);};
@@ -5796,7 +5795,7 @@ document.addEventListener('keydown',e=>{
   if(numT){numN=numN*10+d;numGo();return;}
   if(!d)return;numN=d;if(d*10<=c){$('msg').textContent=d+'\u2026';numT=setTimeout(numGo,1000);}else numGo();return;}
  if(numT)numGo();
- if(['a','d','arrowleft','arrowright'].includes(k)){e.preventDefault();if(!kh[k]&&!document.body.classList.contains('lone'))kh[k]=startHold(k==='d'||k==='arrowright');return;}
+ if(['a','d','arrowleft','arrowright'].includes(k)){e.preventDefault();if(!kh[k])kh[k]=startHold(k==='d'||k==='arrowright');return;}
  const a=KEYS[k];if(!a)return;e.preventDefault();
  if(a==='volup'||a==='voldown'){if(Date.now()-lastVol<120)return;lastVol=Date.now();act(a);}
  else if(!e.repeat)act(a);});
