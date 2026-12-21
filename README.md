@@ -50,26 +50,42 @@ The [wiki](https://github.com/patrickdsp/Homewave/wiki) is the manual, with ever
 <table>
   <tr>
     <td><img src="docs/images/player-light.png" alt="The web player in the light look" width="300"></td>
-    <td><img src="docs/images/home.png" alt="Home: the player, recent stations, where you left off and what played last" width="300"></td>
-    <td><img src="docs/images/stations.png" alt="Radio stations" width="300"></td>
-    <td><img src="docs/images/system.png" alt="Speaker management" width="300"></td>
-    <td><img src="docs/images/edit-stations.png" alt="Editing a station" width="300"></td>
-    <td><img src="docs/images/mix.png" alt="Search and the mix builder" width="300"></td>
-    <td><img src="docs/images/podcasts.png" alt="A podcast and its episodes" width="300"></td>
-    <td><img src="docs/images/terminal.png" alt="Terminal screen"></td>
-    <td><img src="docs/images/phone.png" alt="Phone display"></td>
-    <td><img src="docs/images/lock.png" alt="Lock screen controls"></td>
+    <td><img src="docs/images/home.png" alt="Home: recent stations, where you left off and what played last" width="300"></td>
+    <td><img src="docs/images/stations.png" alt="Stations, each with its own picture" width="300"></td>
   </tr>
   <tr>
     <td align="center">Light look</td>
     <td align="center">Home</td>
-    <td align="center">Radio stations</td>
-    <td align="center">Speaker management</td>
-    <td align="center">Editing a station</td>
-    <td align="center">Search and mix</td>
+    <td align="center">Stations</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/edit-stations.png" alt="Editing a station" width="300"></td>
+    <td><img src="docs/images/mix.png" alt="Search and the mix builder" width="300"></td>
+    <td><img src="docs/images/podcasts.png" alt="A podcast and its episodes" width="300"></td>
+  </tr>
+  <tr>
+    <td align="center">Station editor</td>
+    <td align="center">Search and mix builder</td>
     <td align="center">Podcasts</td>
-    <td align="center">Terminal screen</td>
-    <td align="center">Phone display</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/settings.png" alt="The Settings page" width="300"></td>
+    <td><img src="docs/images/system.png" alt="Speakers in Settings" width="300"></td>
+    <td><img src="docs/images/security.png" alt="The PIN lock and what it locks" width="300"></td>
+  </tr>
+  <tr>
+    <td align="center">Settings</td>
+    <td align="center">Speakers</td>
+    <td align="center">Security</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/terminal.png" alt="The terminal screen" width="300"></td>
+    <td><img src="docs/images/phone.png" alt="The player on a phone" width="300"></td>
+    <td><img src="docs/images/lock.png" alt="Lock screen controls" width="300"></td>
+  </tr>
+  <tr>
+    <td align="center">Terminal</td>
+    <td align="center">Phone</td>
     <td align="center">Lock screen</td>
   </tr>
 </table>
