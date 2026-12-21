@@ -107,7 +107,7 @@ class Adding(Base):
         r = self.find(q='fip')
         self.assertEqual(['FIP Jazz', 'FIP Rock'], [x['name'] for x in r['rows']])
         self.assertEqual('United States \u00b7 MP3 128 kbps', r['rows'][0]['about'])
-        self.assertFalse(r['rows'][0]['mine'] or r['more'])
+        self.assertFalse(r['rows'][0]['fol'] or r['more'])
         self.assertEqual(['FIP Jazz'], [x['name'] for x in self.find(q='jazz')['rows']])  # its name and its genre: once
         self.assertEqual(['KEXP 90.3', 'FIP Rock'], [x['name'] for x in self.find(c='us', g='Rock')['rows']])
         self.assertIn('countrycode=US', self.net.asked[-1])
@@ -138,65 +138,73 @@ class Adding(Base):
         self.assertEqual(['Forró', 'Hip-hop', 'MPB'], of('FORRO,hip-hop,Música Popular Brasileira,são paulo,98.5 FM,vagalume.fm'))
         self.assertEqual([], of('alaska,turku,world cup,norfolk'))
 
-    def test_added_to_a_group_of_its_own(self):
-        self.assertEqual('Added FIP Jazz to Internet Radio', self.web.post('liveadd?id=' + IDS[0])['status'])
-        self.assertIn('already', self.web.post('liveadd?id=' + IDS[0])['status'])
-        self.assertTrue(self.find(q='fip jazz')['rows'][0]['mine'])
+    def test_followed_is_not_in_a_group(self):
+        n = len(self.state()['groups'])
+        self.assertEqual('Following FIP Jazz', self.web.post('livefollow?id=' + IDS[0])['status'])
         s = self.state()
-        x = next(x for x in s['stations'] if x['k'] == 'fip jazz')
-        self.assertEqual(('FIP Jazz', False, True), (x['s'], x['e'], x['o']))  # its name as it writes it
-        self.assertEqual('Internet Radio', next(g['n'] for g in s['groups'] if g['i'] == x['g']))
-        self.web.post(f"groupname?i={x['g']}&n=Live")
-        self.assertEqual('Added KEXP 90.3 to Live', self.web.post('liveadd?id=' + IDS[1])['status'])
+        self.assertEqual(n, len(s['groups']))
+        x = next(x for x in s['stations'] if x['k'] == 'fip jazz')  # for the schedule and Home Assistant
+        self.assertEqual(('FIP Jazz', False, True), (x['s'], x['e'], x['r']))
+        self.assertFalse(any(x['r'] for x in s['stations'] if x['k'] != 'fip jazz'))
+        self.assertIn('fip jazz', [k for k, _ in json.loads(self.web.get('/api/schedule'))['stations']])
         kept = self.box.read('sources.json')['radio']['settings']['stations']
         self.assertTrue(all('visit' not in v['url'] for v in kept.values()))  # its own address, which lasts
 
-    def test_not_a_station(self):
-        self.assertIn('not there', self.web.post('liveadd?id=' + IDS[0][:-1] + '9')['status'])
-        self.assertIn('not there', self.web.post('liveadd?id=../../x')['status'])
-        self.assertEqual({'jazz'} & set(self.box.read('stations.json')), set(self.box.read('stations.json')) & {'jazz', 'radio'})
+    def test_added_before_is_followed_and_leaves_its_group(self):
+        self.web.post('livefollow?id=' + IDS[0])
+        self.web.post('groupadd?n=Internet%20Radio')
+        g = next(g['i'] for g in self.state()['groups'] if g['n'] == 'Internet Radio')
+        d = self.box.read('sources.json')
+        for v in d['radio']['settings']['stations'].values():
+            v.pop('fol')  # as 2.3.2 kept one that was added and not followed
+        self.box.write('sources.json', d)
+        st = self.box.read('stations.json')
+        st['my fip'] = st.pop('fip jazz')  # renamed by hand
+        self.box.write('stations.json', st)
+        self.box.write('config.json', dict(self.box.read('config.json'), st_groups={'my fip': g, 'jazz': 2}, schedule=[['12:00', 'my fip']]))
+        self.web.post('livefollow?id=' + IDS[1])  # as at a start
+        self.assertEqual({'FIP Jazz', 'KEXP 90.3'}, {x['name'] for x in json.loads(self.web.get('/api/radios'))})
+        self.assertNotIn('Internet Radio', [g['n'] for g in self.state()['groups']])
+        c = self.box.read('config.json')
+        self.assertEqual(([['12:00', 'my fip']], {'jazz': 2}), (c['schedule'], c['st_groups']))
+        self.assertIn('my fip', self.box.read('stations.json'))
 
-    def test_renamed_and_deleted(self):
-        self.web.post('liveadd?id=' + IDS[0])
-        self.assertEqual('Saved My Jazz', self.web.post('stopts', {'name': 'fip jazz', 'rename': 'My Jazz', 'opts': {}})['status'])
-        self.assertIn('cannot be duplicated', self.web.post('stcopy', {'name': 'my jazz'})['status'])
-        self.assertEqual('Deleted My Jazz', self.web.post('stdel', {'name': 'my jazz'})['status'])
-        self.assertEqual({}, self.box.read('sources.json')['radio']['settings']['stations'])
+    def test_not_a_station(self):
+        self.assertIn('not there', self.web.post('livefollow?id=' + IDS[0][:-1] + '9')['status'])
+        self.assertIn('not there', self.web.post('livefollow?id=../../x')['status'])
 
     def test_followed(self):
         mine = lambda: json.loads(self.web.get('/api/radios'))
         self.assertEqual([], mine())
         self.assertEqual('Following FIP Jazz', self.web.post('livefollow?id=' + IDS[0])['status'])
-        self.assertEqual([(IDS[0], 'FIP Jazz', False)], [(x['id'], x['name'], x['mine']) for x in mine()])
+        self.assertEqual([(IDS[0], 'FIP Jazz')], [(x['id'], x['name']) for x in mine()])
         x = self.find(q='fip jazz')['rows'][0]
-        self.assertEqual((True, False), (x['fol'], x['mine']))
-        self.assertNotIn('fip jazz', [x['k'] for x in self.state()['stations']])  # followed is not added
+        self.assertTrue(x['fol'])
         self.assertEqual(['FIP Jazz'], [x['title'] for x in json.loads(self.web.get('/api/station?name='))['radios']])  # it can be mixed in
         self.web.post('liveplay?id=' + IDS[1])  # trying another does not forget it
         self.assertEqual(1, len(mine()))
-        # added and taken away again: still followed
-        self.web.post('liveadd?id=' + IDS[0])
-        self.assertTrue(mine()[0]['mine'])
-        self.web.post('stdel', {'name': 'fip jazz'})
-        self.assertEqual([False], [x['mine'] for x in mine()])
         self.assertEqual('Stopped following FIP Jazz', self.web.post('liveunfollow?id=' + IDS[0])['status'])
         self.assertEqual([], mine())
+        self.assertNotIn('fip jazz', self.box.read('stations.json'))
         self.assertEqual(['KEXP 90.3'], [v['name'] for v in self.box.read('sources.json')['radio']['settings']['stations'].values()])
         self.assertIn('not there', self.web.post('liveunfollow?id=' + IDS[0])['status'])
         self.assertIn('not there', self.web.post('livefollow?id=../x')['status'])
 
-    def test_tried_then_added(self):
+    def test_tried_then_followed(self):
         self.assertEqual('FIP Jazz', self.web.post('liveplay?id=' + IDS[0])['status'])
         self.assertEqual('_radio', open(self.box.cfg + '/station').read())
         self.assertNotIn('_radio', [x['k'] for x in self.state()['stations']])
         self.web.post('liveplay?id=' + IDS[1])
         self.assertEqual(1, len(self.box.read('sources.json')['radio']['settings']['stations']))  # only the last one tried
-        self.web.post('liveadd?id=' + IDS[1])
+        self.web.post('livefollow?id=' + IDS[1])
         self.assertEqual('kexp 90.3', open(self.box.cfg + '/station').read().strip())  # it plays on as itself
         self.assertNotIn('_radio', self.box.read('stations.json'))
+        self.web.post('liveunfollow?id=' + IDS[1])  # and also when it is not followed any more
+        self.assertEqual('_radio', open(self.box.cfg + '/station').read().strip())
+        self.assertEqual(['_radio'], [k for k, v in self.box.read('stations.json').items() if v[0].startswith('live:')])
 
     def test_backup_takes_them_along(self):
-        self.web.post('liveadd?id=' + IDS[0])
+        self.web.post('livefollow?id=' + IDS[0])
         out = self.box.python('''
 import backup, json, sources
 d = backup.load(backup.text(backup.make()))
@@ -247,8 +255,8 @@ class Playing(Base):
         return p
 
     def test_live(self):
-        self.web.post('liveadd?id=' + IDS[0])
-        self.web.post('liveadd?id=' + IDS[1])
+        self.web.post('livefollow?id=' + IDS[0])
+        self.web.post('livefollow?id=' + IDS[1])
         p = self.play('fip jazz')
         on = lambda s: (s.get('live') or {}).get('on')
         s = self.until(lambda s: on(s) and s['title'] == 'Long Song')
@@ -284,18 +292,18 @@ class Playing(Base):
         for i in range(1, 7):
             subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', f'sine=440:duration={4 if i < 4 else 60}', '-metadata', f'title=Own {i}', f'{top}/{i}.mp3'], check=True)
         self.box.write('config.json', dict(self.box.read('config.json'), music_folders=[top]))
-        self.web.post('liveadd?id=' + IDS[0])
+        self.web.post('livefollow?id=' + IDS[0])
         rid = json.loads(self.web.get('/api/station?name='))['radios'][0]['id']
         fold = 'folder:' + json.loads(self.web.get('/api/folders'))['rows'][0][0]
         save = lambda spec, **o: self.web.post('stsave', {'name': 'mixed', 'old': 'mixed' if 'mixed' in self.box.read('stations.json') else '', 'spec': spec, 'opts': o})
-        self.assertIn('Add music', save(['source:' + rid])['status'])
+        self.assertEqual(1, save(['source:' + rid]).get('tracks'))  # only radio will do
         self.assertIn('not there', save([fold, 'source:radio~0123456789'])['status'])
-        j = save([fold, 'source:' + rid], every=3, mins=5, order='album')
+        j = save([fold, 'source:' + rid], every=3, order='album')
         self.assertEqual(6, j.get('tracks'), j)
-        self.assertEqual({'every': 3, 'mins': 5}, {k: self.box.read('station-opts.json')['mixed'][k] for k in ('every', 'mins')})
+        self.assertEqual(3, self.box.read('station-opts.json')['mixed']['every'])
         self.assertEqual(6, len(self.box.read('cache/mixed.json')['files']))
         # everything in Plex as well: each song once, and a folder that goes away takes only its own songs along
-        j = save(['*', fold, 'source:' + rid], every=3, mins=5)
+        j = save(['*', fold, 'source:' + rid], every=3)
         self.assertEqual((7, True, 'tags'), (j.get('tracks'), *(json.loads(self.web.get('/api/station?name=mixed'))[k] for k in ('editable', 'kind'))), j)
         self.assertEqual(['*', fold, 'source:' + rid], self.box.read('stations.json')['mixed'])
         os.rename(top, top + '-away')
@@ -303,25 +311,22 @@ class Playing(Base):
         self.assertEqual(1, j.get('tracks'), j)
         self.assertIn('folders not found', j['warn'])
         os.rename(top + '-away', top)
-        # deleting the radio station itself leaves the mixed one whole
-        self.web.post('stdel', {'name': 'fip jazz'})
+        # not following the radio station any more leaves the mixed one whole
+        self.web.post('liveunfollow?id=' + IDS[0])
         self.assertEqual(1, len(self.box.read('sources.json')['radio']['settings']['stations']))
         self.assertEqual([rid], [x['id'] for x in json.loads(self.web.get('/api/station?name=mixed'))['radios']])
-        save([fold, 'source:' + rid], every=3, mins=5, order='album')
-        p = self.box.app + '/radio.py'
-        s = open(p).read()
-        self.assertIn("most=OPT['mins'] * 60", s)
-        open(p, 'w').write(s.replace("most=OPT['mins'] * 60", 'most=6'))
+        save([fold, 'source:' + rid], every=3, order='album')
         n = len(self.net.opened)
         p = self.play('mixed')
         self.until(lambda s: s['title'] == 'Own 3' and s['pos'])
         self.assertEqual(n, len(self.net.opened))  # not opened before its turn
         s = self.until(lambda s: (s.get('live') or {}).get('on') and s['title'] == 'Long Song', 40)
-        t0 = time.time()
         self.assertEqual((True, ['FIP Jazz']), (s['live']['mix'], s['rows']['Album:']))
         self.assertIn('live', self.web.post('fwd10')['status'])
-        s = self.until(lambda s: s['title'] == 'Own 4' and not s.get('live'), 25)
-        self.assertGreater(time.time() - t0, 3)
+        time.sleep(8)
+        self.assertTrue(self.state().get('live'))  # it plays on, until Next
+        self.web.post('next')
+        self.until(lambda s: s['title'] == 'Own 4' and not s.get('live'), 25)
         # no answer: the music goes on
         self.net.up = False
         for _ in range(3):
@@ -331,7 +336,7 @@ class Playing(Base):
         self.assertIsNone(p.poll())
 
     def test_in_the_terminal(self):
-        self.web.post('liveadd?id=' + IDS[0])
+        self.web.post('livefollow?id=' + IDS[0])
         self.play('fip jazz')
         self.until(lambda s: (s.get('live') or {}).get('on') and s['title'] == 'Long Song')
         m, t = pty.openpty()
@@ -362,6 +367,8 @@ class Playing(Base):
         s = keys('d')
         self.assertIn('https://www.fip.example/jazz', s)
         s = keys('d')
+        for _ in range(8):  # it is paused for a moment when the browser's output gets another sample rate
+            s = s if '\u25cf Live' in s else keys('', 1)
         for x in ('Long Song', 'Bea', '\u25cf Live', '[Previous] [Stop] [Next]', 'FIP Jazz'):
             self.assertIn(x, s)
         self.assertNotIn('Similar songs]', s)
@@ -372,10 +379,9 @@ class Playing(Base):
         s = click(s, 'Follow')
         self.assertIn('Following KEXP', s)
         self.assertIn('Stop following', s)
-        s = click(s, 'Add to your stations')
-        self.assertIn('[Stations]', s)
+        self.assertNotIn('Add to your stations', s)
+        self.assertLess(s.count('\u25cf Live'), 2)  # only on the player
         self.assertIn('kexp 90.3', self.box.read('stations.json'))
-        self.assertIn('Added', s)
 
 
 class Sites(unittest.TestCase):

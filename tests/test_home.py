@@ -35,6 +35,16 @@ class Home(unittest.TestCase):
         self.assertEqual(h['stations'], ['jazz', 'tales'])
         self.assertEqual([x['t'] for x in h['recent']], ['Ann - song3'])
 
+    def test_scan_for_speakers(self):
+        self.box.stub('bluetoothctl', '#!/bin/sh\ncase "$*" in show) echo "Controller 00:11:22:33:44:55 (public)";; list) echo "Controller 00:11:22:33:44:55 x [default]";; devices) echo "Device AA:BB:CC:DD:EE:01 Kitchen";; esac\n')
+        web = WebPlayer(self.box)
+        self.addCleanup(web.close)
+        found = lambda: [x['name'] for x in json.loads(web.get('/api/bt'))['found']]
+        self.assertNotIn('Failed', web.post('btscan')['status'])
+        self.assertEqual(['Kitchen'], found())
+        web.post('bthide?mac=AA:BB:CC:DD:EE:01')
+        self.assertEqual([], found())
+
     def test_taken_out_until_played_again(self):
         self.box.write('resume-tales.json', {'station': 'tales', 'path': self.files[1], 'pos': 61.5, 'ts': 5})
         web = WebPlayer(self.box)

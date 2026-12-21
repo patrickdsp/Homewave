@@ -161,9 +161,13 @@ Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/p
 
 ## Changelog
 
-**2.3.3** (2026-12-20)
+**2.3.3** (2026-12-21)
 - The internet radio stations and podcasts you follow show at the bottom of the **Stations** page.
 - The menu keeps your page highlighted while the player is open.
+- Internet radio works as podcasts do: follow a station and it shows in its own area, not in a station group too.
+- Internet radio in a station plays until you press **Next**, without a time limit.
+- Live radio has no waveform, and the red **Live** marker is only on the player.
+- **Scan for speakers** works again.
 - A downloaded settings backup is named `homewave-settings-<date>.json` in every browser.
 
 **2.3.2** (2026-12-20)

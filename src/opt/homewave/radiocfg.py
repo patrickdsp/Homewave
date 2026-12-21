@@ -153,7 +153,6 @@ def listen():
 OPTS = CFG + '/station-opts.json'
 OPT_DEFAULT = {'libs': 'all', 'resume': False, 'order': 'shuffle'}
 EVERY = 10  # songs between two episodes, in a station with podcasts ('every' in its options)
-MINUTES = 15  # how long internet radio plays between the songs ('mins' in its options)
 
 
 def st_opts_all():
@@ -167,7 +166,7 @@ def st_opts_all():
 def st_opts(name):
     """A station's options: libs ("all" or a list of library ids), resume (True/False), order ("shuffle"
     or "album": album by album, track by track)."""
-    o = dict(OPT_DEFAULT, every=EVERY, mins=MINUTES)
+    o = dict(OPT_DEFAULT, every=EVERY)
     o.update(st_opts_all().get(name) or {})
     if o['libs'] != 'all':
         ids = {str(l['id']) for l in music()}

@@ -32,7 +32,13 @@ def full(k):
         return pretty(k)
 
 def names():
-    return sorted((k for k in json.load(open(CFG + '/stations.json')) if not k.startswith('_')), key=lambda k, c=radiocfg.fresh(): (radiocfg.st_group(k, c), k))
+    st, c = json.load(open(CFG + '/stations.json')), radiocfg.fresh()  # internet radio last: the pages show it apart from the groups
+    return sorted((k for k in st if not k.startswith('_')), key=lambda k: (bool(sources.live_id(st[k])), radiocfg.st_group(k, c), k))
+
+def radio_names():
+    """The stations that are internet radio."""
+    st = json.load(open(CFG + '/stations.json'))
+    return {k for k in st if sources.live_id(st[k])}
 
 def group(k):
     return radiocfg.st_group(k)
@@ -124,7 +130,7 @@ def skip(d):
         send(["playlist-next"] if d > 0 else ["playlist-prev"])
         return None
     k = live_near(d)
-    return switch(k) if k else 'No other internet radio station added'
+    return switch(k) if k else 'No other internet radio station followed'
 
 def do_start():
     subprocess.run(['systemctl', '--user', 'start', 'homewave'])
@@ -1030,16 +1036,14 @@ class Screen:
 
     def grid(self, cells):
         """Numbered stations in columns, row by row as on the web page. cells: (n, name, action, current)."""
-        tag = ' \u25cf Live' if airing() else ''  # on the station playing, when it is a live stream
-        cw = min(max(len(f"{n}  {name}") + (len(tag) if cur else 0) for n, name, _, cur in cells) + 3, max(12, self.w - 2))
+        cw = min(max(len(f"{n}  {name}") for n, name, _, cur in cells) + 3, max(12, self.w - 2))
         cols = max(1, (self.w - 2) // cw)
         for r in range(0, len(cells), cols):
             line, x = [('  ', '')], 2
             for n, name, action, cur in cells[r:r + cols]:
-                end = tag if cur else ''
-                room = cw - 6 - len(end)
+                room = cw - 6
                 txt = name if len(name) <= room else name[:room - 1] + '…'
-                line += [(f"{n:>2}", 'lab'), ('  ' + txt, 'on' if cur else ''), (end, 'bad'), (' ' * (cw - 4 - len(txt) - len(end)), '')]
+                line += [(f"{n:>2}", 'lab'), ('  ' + txt, 'on' if cur else ''), (' ' * (cw - 4 - len(txt)), '')]
                 self.hits.append((len(self.lines), x, x + cw - 1, action))
                 x += cw
             self.add(line)
@@ -1153,9 +1157,9 @@ def draw_lyrics(s, rows):
 
 def draw_stations(s):
     """Every group with its stations; a click on a group's name folds it."""
-    ns, cur = names(), current()
+    ns, cur, air = names(), current(), radio_names()
     for g, head in radiocfg.st_groups():
-        cells = [(i + 1, pretty(k), ('station', k), k == cur) for i, k in enumerate(ns) if group(k) == g]
+        cells = [(i + 1, pretty(k), ('station', k), k == cur) for i, k in enumerate(ns) if group(k) == g and k not in air]
         shut = g in UI['shut']
         s.head(('\u25b8 ' if shut else '\u25be ') + head + (f'  ({len(cells)})' if shut else ''), ('fold', g))
         if not shut:
@@ -1233,11 +1237,9 @@ def find_radio():
 def radio_row(s, x):
     """An internet radio station, with what can be done with it."""
     lv = airing() or {}
-    if lv and (lv['add'] == x['id'] if lv.get('add') else (x.get('mine') or x.get('fol')) and lv.get('name') == x['name']):
-        s.add([('  \u25cf Live', 'bad')])
-    s.item(x['name'], x['about'], ('web', 'liveplay?id=' + x['id']), mark='\u25b6')
-    s.buttons([('Play', ('web', 'liveplay?id=' + x['id']), False), ('Stop following' if x.get('fol') else 'Follow', ('livefollow', x['id'], not x.get('fol')), False),
-               ('Added' if x.get('mine') else 'Add to your stations', None if x.get('mine') else ('liveadd', x['id']), False)])
+    on = lv and (lv['add'] == x['id'] if lv.get('add') else x.get('fol') and lv.get('name') == x['name'])
+    s.item(x['name'], x['about'], ('web', 'liveplay?id=' + x['id']), 'on' if on else '', '\u25b6')
+    s.buttons([('Play', ('web', 'liveplay?id=' + x['id']), False), ('Stop following' if x.get('fol') else 'Follow', ('livefollow', x['id'], not x.get('fol')), False)])
 
 
 def draw_followed(s, empty=False):
@@ -1362,7 +1364,7 @@ def build(width, running, rows, status_auto):
             s.add([('  ' + ('Stopped' if paused else '\u25cf Live' if lv.get('on') else 'No answer, trying again' if lv.get('tries', 0) > 2 else 'Connecting\u2026'),
                     'yel' if paused or not lv.get('on') else 'bad'), ('   ' + lv.get('about', ''), 'dim')])
             if lv.get('add'):
-                s.buttons([('Add to your stations', ('liveadd', lv['add']), False)])
+                s.buttons([('Follow', ('livefollow', lv['add'], True), False)])
         sb = None if lv else seek_bar(width, q('time-pos'), q('duration'))
         if sb:
             bar, pos, dur = sb
@@ -1478,15 +1480,6 @@ def live_follow(uuid, on):
     return msg
 
 
-def live_add(uuid):
-    msg = web('liveadd?id=' + urllib.parse.quote(uuid))
-    if msg.startswith('Added ') or 'already' in msg:
-        for x in ((NET.get('search') or {}).get('radio') or {}).get('rows') or []:
-            if x['id'] == uuid:
-                x['mine'] = True
-    return msg
-
-
 def ask(prompt):
     """One typed line, at the foot of the screen. Empty when it was cancelled."""
     sys.stdout.write("\033[?2004l\033[?1006l\033[?1000l\033[?25h\033[%d;1H\033[J  %s" % (os.get_terminal_size(TTY.fileno()).lines, prompt))
@@ -1529,9 +1522,6 @@ def act(a):
         elif a[0] == 'livefollow':
             say('\u2026', 60)
             in_background(live_follow, a[1], a[2])
-        elif a[0] == 'liveadd':
-            say('Adding\u2026', 60)
-            in_background(live_add, a[1])
         return True
     if a in WEBACTS or a.startswith(('play/', 'spk/', 'qplay/')):
         say(BUSY.get(a.split('/')[0], '…'), 60)

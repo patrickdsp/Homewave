@@ -208,12 +208,11 @@ def book(key):
 
 ENTRY = 'source:'  # in a station: source:SOURCE~GROUP, a show whose items play between the songs
 EVERY = (3, 5, 10, 20)  # songs between two of them
-RADIO = ENTRY + 'radio~'  # in a station: source:radio~ID, an internet radio station that plays a while between the songs
-MINUTES = (5, 15, 30, 60)  # how long
+RADIO = ENTRY + 'radio~'  # in a station: source:radio~ID, an internet radio station that plays between the songs, until Next
 
 
 def breaks(eps, radios):
-    """What comes between the songs: an episode and a radio station in turn. Radio has no end, so it keeps coming back."""
+    """What comes between the songs: an episode and a radio station in turn. Radio has no end, so each keeps coming back."""
     eps, radios = iter(eps), itertools.cycle(radios)
     while True:
         e, r = next(eps, None), next(radios, None)

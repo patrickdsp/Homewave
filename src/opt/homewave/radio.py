@@ -104,9 +104,11 @@ def chosen(fn, msg):
         sys.exit(msg)
 
 spec = stations[name]
-RADIOS = [x[13:] for x in spec if x.startswith('source:radio~')]  # internet radio that plays a while between the songs
+RADIOS = [x[13:] for x in spec if x.startswith('source:radio~')]  # internet radio that plays between the songs
 SHOWS = [x[7:] for x in spec if x.startswith('source:') and not x.startswith('source:radio~')]  # shows of other sources, the same
 spec = [x for x in spec if not x.startswith('source:')]
+if len(RADIOS) == 1 and not SHOWS and not spec:
+    spec, RADIOS = ['live:' + RADIOS[0]], []  # one radio station and nothing else: just that stream
 genremode = spec == ['genre']
 if genremode:
     spec = [chosen('genre', "no genre selected")]
@@ -418,13 +420,13 @@ if FSONGS:
 if EPS:
     EPS = dict(list(EPS.items())[:max(1, len(files) // (OPT['every'] * (2 if AIR else 1)))]) if files else EPS
 if AIR and not files and not EPS:
-    sys.exit("no music for the radio to play between")
+    files = list(AIR)  # only internet radio, one after the other
 print("station", radiocfg.st_name(name), "-", len(files) + len(EPS), "tracks", flush=True)
 if (stylemode or moodmode) and not files:
     sys.exit("no tracks for " + tagname)
 if not ordered:
     random.shuffle(files)
-if AIR:
+if AIR and not set(files) <= set(AIR):
     files = sources.mix(files, sources.breaks(EPS, AIR), OPT['every'], ordered and not ONLYFOLD) if files else sources.mix(list(EPS), sources.breaks([], AIR), OPT['every'])
 elif EPS:
     files = sources.mix(files, EPS, OPT['every'], ordered and not ONLYFOLD)
@@ -868,5 +870,5 @@ if DECKS:
     import deck
     sys.exit(deck.run(SOCK, ['--no-video', SCRIPT, '--really-quiet', '--audio-device=' + SINK, '--audio-samplerate=%d' % RATE0], '/tmp/radio.m3u', files,
                       first, gain_cached, radiocfg.crossfade, skip=lambda p: p in SPOTSEEK, solo=lambda p: p.startswith('homewave://') and _talk(p),
-                      log=lambda m: print(m, flush=True), apart=bool(FOLDERS) and not ordered, timed=lambda p: p in AIR, most=OPT['mins'] * 60))
+                      log=lambda m: print(m, flush=True), apart=bool(FOLDERS) and not ordered, timed=lambda p: p in AIR))
 subprocess.run(['mpv', '--no-video', SCRIPT, '--really-quiet', '--audio-device=' + SINK, '--audio-samplerate=%d' % RATE0, '--input-ipc-server=' + SOCK, '--playlist=/tmp/radio.m3u', '--ytdl=no', '--loop-playlist=' + ('force' if LIVE else 'inf'), '--playlist-start=' + str(first), '--volume-gain=' + str(round(gain_cached(files[first]), 2))])

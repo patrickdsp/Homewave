@@ -146,13 +146,13 @@ def find(text='', country='', genre='', skip=0, place=''):
     cc = country.upper() if re.fullmatch(r'[A-Za-z]{2}', country or '') else ''
     if not (text or cc or genre):
         return {'rows': [], 'more': False}
-    mine, rows, seen = {s['uuid'] for g, s in stations().items() if g in sources.live_used()}, [], set()
+    rows, seen = [], set()
     fol = {s['uuid'] for s in stations().values() if s.get('fol')}
 
     def show(r, at):
         if r['name'] and at not in seen:
             seen.add(at)
-            rows.append(dict(r, about=about(r), mine=r['id'] in mine, fol=r['id'] in fol))
+            rows.append(dict(r, about=about(r), fol=r['id'] in fol))
     if cc and genre in radiogenres.GENRES:  # however the stations spell it
         want = radiogenres.fold(text)
         for r, gs, p, at in _country(cc):
@@ -245,9 +245,8 @@ def followed():
 
 
 def mine():
-    """The stations that are followed, for the Search page. They need not be among the stations of Homewave."""
-    used = sources.live_used()
-    return sorted(({'id': s['uuid'], 'name': s['name'], 'about': about(s), 'fol': True, 'mine': g in used, 'p': sources.live_address(g)}
+    """The stations that are followed, for the Search and Stations pages."""
+    return sorted(({'id': s['uuid'], 'name': s['name'], 'about': about(s), 'fol': True, 'p': sources.live_address(g)}
                    for g, s in stations().items() if s.get('fol')), key=lambda x: x['name'].lower())
 
 
