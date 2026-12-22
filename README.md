@@ -2,6 +2,8 @@
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Website](https://patrickdsp.github.io/Homewave/)** · **[Home Assistant](https://github.com/patrickdsp/homewave-ha)**
 
+*Music should be part of the home, not another task on someone's phone.*
+
 Homewave turns your Plex server into a radio for the whole house. Turn on a Bluetooth or AirPlay speaker and
 the music starts: stations built from your own genres, styles and decades, with no app to open and no Play
 button. Anyone at home can change the station from a phone or computer.
