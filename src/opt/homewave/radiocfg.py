@@ -1284,6 +1284,14 @@ class speaker_switch:
             self.f.close()  # closing releases the lock
 
 
+def bt_adapter():
+    """Has this server a Bluetooth adapter? Without one its Bluetooth service does not run, and bluetoothctl would wait for that."""
+    try:
+        return any(x.startswith('hci') for x in os.listdir('/sys/class/bluetooth'))
+    except OSError:
+        return False
+
+
 def bt_blocked(mac):
     """True when the server is refusing this Bluetooth speaker, None when that cannot be read."""
     try:

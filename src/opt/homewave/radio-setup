@@ -187,6 +187,8 @@ def setup_libraries():
 # ---------------------------------------------------------------- Bluetooth
 
 def bt(*a, timeout=20):
+    if not radiocfg.bt_adapter():
+        return ''
     try:
         return subprocess.run(['bluetoothctl', *a], capture_output=True, text=True, timeout=timeout).stdout
     except Exception:
@@ -201,7 +203,8 @@ def devices(kind='Paired'):
 def setup_speakers():
     head('Bluetooth speakers')
     if not shutil.which('bluetoothctl') or 'Controller' not in bt('list'):
-        print('  No Bluetooth adapter found, skipping. You can still listen in a browser.')
+        print('  This server has no Bluetooth adapter. Other speakers, such as AirPlay, are added in the web player:')
+        print('  Settings > Speakers. You can also listen in a browser.')
         return
     try:
         cur = json.load(open(CFG + '/speakers.json'))

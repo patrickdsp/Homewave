@@ -1,6 +1,6 @@
 """homewave-setup on a server that never had Homewave: Enter at every question gives a radio that is ready."""
-import json, os, re, subprocess, sys, unittest
-from harness import Plex, Sandbox, track
+import json, os, re, subprocess, sys, time, unittest
+from harness import Plex, Sandbox, WebPlayer, track
 
 
 class FirstRun(unittest.TestCase):
@@ -65,6 +65,20 @@ class FirstRun(unittest.TestCase):
             self.assertLess(out.index('All services running'), out.index('Voice control'))
             self.assertIn('Install it? Downloads about', out)
         self.assertFalse(os.path.exists(self.box.cfg + '/voice'))
+
+    def test_without_bluetooth_nothing_waits_for_it(self):
+        # no adapter: the Bluetooth service does not run then, and bluetoothctl waits for it until it is stopped
+        os.rmdir(self.box.dir + '/bluetooth/hci0')
+        self.box.stub('bluetoothctl', '#!/bin/sh\nexec sleep 60\n')
+        out = self.run_it(answers=[self.plex.url])
+        self.assertIn('no Bluetooth adapter', out)
+        self.assertNotIn('Set up Bluetooth speakers now?', out)
+        web = WebPlayer(self.box, again=True)
+        self.addCleanup(web.close)
+        t = time.time()
+        d = json.loads(web.get('/api/bt'))
+        self.assertLess(time.time() - t, 3)
+        self.assertEqual((False, []), (d['adapter'], d['speakers']))
 
     def test_a_single_section_asks_nothing_else(self):
         self.run_it(answers=[self.plex.url])

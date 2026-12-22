@@ -3521,6 +3521,8 @@ MACRX = re.compile(r'([0-9A-F]{2}:){5}[0-9A-F]{2}')
 
 
 def btctl(*a, timeout=10):
+    if not radiocfg.bt_adapter():
+        return ''
     try:
         return subprocess.run(['bluetoothctl', *a], capture_output=True, text=True, timeout=timeout).stdout
     except Exception:

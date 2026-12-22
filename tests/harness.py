@@ -147,8 +147,9 @@ class Sandbox:
                 if s.startswith('#!'):
                     os.chmod(p, 0o755)  # as the package does
                 open(p, 'w', encoding='utf-8').write(s.replace('/opt/homewave', self.app).replace('/tmp/radio', self.dir + '/radio')
-                                                       .replace('/etc/ufw/', self.dir + '/etc-ufw/'))
+                                                       .replace('/etc/ufw/', self.dir + '/etc-ufw/').replace('/sys/class/bluetooth', self.dir + '/bluetooth'))
         os.makedirs(self.cfg)
+        os.makedirs(self.dir + '/bluetooth/hci0')  # an adapter; a test may take it away
         os.makedirs(self.dir + '/bin')
         for s in STUBS:
             open(f'{self.dir}/bin/{s}', 'w').write('#!/bin/sh\nexit 1\n')
