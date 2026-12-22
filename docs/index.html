@@ -219,7 +219,7 @@ footer{margin:120px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
     <button class="st far" style="left:92%;top:94px" data-at="92" data-until="06:00">Chill/Ambient</button>
     <div class="needle"></div>
   </div>
-  <div class="now"><span>Stations built from your own genres, styles, moods and decades</span><span id="now"><b>Jazz/Blues</b> until 14:00</span></div>
+  <div class="now"><span>Stations built from your own genres, styles and moods</span><span id="now"><b>Jazz/Blues</b> until 14:00</span></div>
 </div>
 
 <section id="features">
@@ -227,7 +227,7 @@ footer{margin:120px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
   <p class="intro">No app to open and nothing to press. Point at a part to see it.</p>
   <div class="tiles">
     <button type="button" class="tile on" data-n="0"><b>Plays by itself</b><span>Starts with the speaker, follows a schedule</span></button>
-    <button type="button" class="tile" data-n="1"><b>Your stations</b><span>Genres, styles, moods, decades and playlists</span></button>
+    <button type="button" class="tile" data-n="1"><b>Your stations</b><span>Genres, styles, moods, years and playlists</span></button>
     <button type="button" class="tile" data-n="2"><b>Station editor</b><span>Plex, folders, podcasts and radio in one station</span></button>
     <button type="button" class="tile" data-n="3"><b>Discover</b><span>Guest DJ, mixes and Sonic Adventure</span></button>
     <button type="button" class="tile" data-n="4"><b>Search, podcasts and radio</b><span>Your music, podcasts and live radio in one search</span></button>
@@ -248,7 +248,7 @@ footer{margin:120px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
   <p class="run"><code>curl -fsSL https://patrickdsp.github.io/Homewave/install.sh | bash</code></p>
   <ol class="steps">
     <li><b>Install</b>That line installs Homewave with everything it needs. Run it again to update. <a href="https://github.com/patrickdsp/Homewave#download--installation">By hand</a> works too.</li>
-    <li><b>Answer the setup</b>It starts by itself, signs in to Plex, asks which libraries to use and builds your stations.</li>
+    <li><b>Answer the setup</b>It starts by itself, signs in to Plex and asks which libraries to use. Stations, Bluetooth speakers and voice control are set up now or later, as you like.</li>
     <li><b>Turn on a speaker</b>The music starts. Open the web player from any browser at home to change stations.</li>
   </ol>
   <p class="more">Ports, commands and every button are in the <a href="https://github.com/patrickdsp/Homewave/wiki">wiki</a>.</p>
@@ -259,7 +259,7 @@ footer{margin:120px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
   <p class="intro">Homewave works with a free Plex account. Plex Pass adds Plex's sonic analysis, which a few features use.</p>
   <div class="two">
     <div class="ppc"><h3>Without Plex Pass</h3><ul class="pp">
-      <li>Stations from genres, styles, moods, decades and ratings</li>
+      <li>Stations from genres, styles, moods, years and ratings</li>
       <li>Your Plex playlists, the schedule and night mode</li>
       <li>Every speaker, crossfade and line out rates</li>
       <li>Search, browse, star ratings and the mix builder</li>
@@ -287,7 +287,7 @@ footer{margin:120px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
 <section>
   <h2>Changelog</h2>
   <ul class="log">
-    <li><b>2.6</b>23 December 2026<div class="lg"><h4>Added</h4><ul><li>Google Cast speakers: the ones on your network are listed in Settings &gt; Speakers. Lossless, with the volume the same in Homewave and on the speaker. Not tested on a real speaker yet</li><li>One line installs Homewave with everything it needs and starts the setup. The same line updates it</li></ul></div><div class="lg"><h4>Changed</h4><ul><li>Play, pause, next and the other buttons act a tenth of a second sooner</li><li>Rebuilding stations and track lists takes less than half the time, and less memory</li><li>Artists, albums, genres, styles and moods open at once, also right after an update</li><li>Setup asks for your password once, for everything the radio needs on the server</li><li>As long as no speaker is set up, what you start plays in the browser you are using</li><li>Homewave's own Yacht Rock station no longer holds everything with the genre Funk, and Chill no longer the style Obscuro. Stations you changed stay as they are</li></ul></div><div class="lg"><h4>Fixed</h4><ul><li>On a new server, the radio starts without a station picked first, and setup builds the decade stations and all track lists</li><li>On a new server, the buttons of a Bluetooth speaker and the AES67 clock work without extra steps</li><li>Without a Bluetooth adapter, setup and the list of speakers no longer wait for Bluetooth</li><li>Rebuilding says again which genres and styles of a station are not in Plex</li></ul></div></li>
+    <li><b>2.6</b>23 December 2026<div class="lg"><h4>Added</h4><ul><li>Google Cast speakers: the ones on your network are listed in Settings &gt; Speakers. Lossless, with the volume the same in Homewave and on the speaker. Not tested on a real speaker yet</li><li>One line installs Homewave with everything it needs and starts the setup. The same line updates it</li></ul></div><div class="lg"><h4>Changed</h4><ul><li>Play, pause, next and the other buttons act a tenth of a second sooner</li><li>Rebuilding stations and track lists takes less than half the time, and less memory</li><li>Artists, albums, genres, styles and moods open at once, also right after an update</li><li>Setup is shorter: stations, Bluetooth speakers and voice control are "set up now or skip". What the web player needs is always done, with your password once, and setup checks at the end that the web player answers</li><li>Homewave no longer makes a station for each decade. The ones you have stay, and a year rule makes one of any years</li><li>As long as no speaker is set up, what you start plays in the browser you are using</li><li>Homewave's own Yacht Rock station no longer holds everything with the genre Funk, and Chill no longer the style Obscuro. Stations you changed stay as they are</li></ul></div><div class="lg"><h4>Fixed</h4><ul><li>Music plays on Ubuntu 24.04 and Debian 12, which have an older version of mpv</li><li>On a new server, the radio starts without a station picked first, setup builds all track lists, and AirPlay 2 and the nightly rebuild no longer wait for a restart of the server</li><li>On a new server, the buttons of a Bluetooth speaker and the AES67 clock work without extra steps</li><li>Without a Bluetooth adapter, setup and the list of speakers no longer wait for Bluetooth</li><li>Rebuilding says again which genres and styles of a station are not in Plex</li></ul></div></li>
     <li><b>2.5.6</b>22 December 2026<div class="lg"><h4>Added</h4><ul><li>Crossfade on / off in the speaker pop-up; the seconds stay as set in Settings &gt; Playback</li><li>On an iPhone or iPad, text, rows and buttons follow the text size chosen in Settings &gt; Accessibility, also while the page is open</li></ul></div><div class="lg"><h4>Changed</h4><ul><li>With crossfade on, every song crossfades, also songs of the same album; only audiobooks and spoken shows stay out. With crossfade off, songs play gapless</li><li>A button that is on is blue, without a dot under it</li><li>The button for the speaker and volume in the bar has a speaker as its icon on every screen</li></ul></div><div class="lg"><h4>Fixed</h4><ul><li>A Mac that asks whether to accept AirPlay is now told the name Homewave, instead of an empty name</li><li>A button that is on stays blue while the pointer is on it</li></ul></div></li>
     <li><b>2.5.5</b>22 December 2026<div class="lg"><h4>Changed</h4><ul><li>Listening in the browser: each of the two players has a stream of its own, so every song arrives at its own sample rate and the browser blends them in a crossfade</li><li>Chrome gets the sound uncompressed, as Safari does; it is still lossless, but can use more network data</li></ul></div><div class="lg"><h4>Fixed</h4><ul><li>Listening in the browser with crossfade on: no pause any more after a crossfade between songs of different sample rates</li><li>The first song in the browser after the server starts is no longer silent</li></ul></div></li>
     <li><b>2.5.4</b>22 December 2026<div class="lg"><h4>Fixed</h4><ul><li>The station editor shows the right number of songs: a song with several of the station's genres or styles was counted more than once</li></ul></div></li>
@@ -327,7 +327,7 @@ footer{margin:120px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
   /* what it does: the panel shows the tile pointed at */
   var SHOW=[
       {i:"images/home.png",j:"images/phone-home.png",c:"The Home page, on a computer and a phone",l:["Turn a speaker on and the music starts","Turn it off and it pauses; the same song carries on next time","A schedule changes stations, or switches off, at set times","Night mode lowers the bass at the times you set"]},
-      {i:"images/stations.png",c:"Your stations",l:["Built from your own genres, styles, moods, decades and ratings","Your Plex playlists play as stations too","Sort them into groups of your own, one for each person if you like","Save anything that plays, a mix or an album, as a station"]},
+      {i:"images/stations.png",c:"Your stations",l:["Built from your own genres, styles, moods, years and ratings","Your Plex playlists play as stations too","Sort them into groups of your own, one for each person if you like","Save anything that plays, a mix or an album, as a station"]},
       {i:"images/edit-stations.png",c:"Editing a station",l:["Mix Plex, folders on the server, podcasts and internet radio","Pick genres, styles, moods, artists and albums to include or leave out","Year and star rating rules, and which libraries it plays from","Shuffled, or in order with resume"]},
       {i:"images/mix.png",c:"Search and the mix builder",l:["Six Guest DJs slip songs between the station&#x27;s songs","Build a mix from artists and albums","Sonic Adventure: a path of songs from one to another","Similar albums and Similar songs from what is playing"]},
       {i:"images/podcasts.png",c:"A podcast and its episodes",l:["One search for artists, albums, songs, podcasts and internet radio","Follow podcasts and radio stations without an account","Podcast episodes keep their place, and can play between your songs","Browse each library by genre, style and mood"]},

@@ -632,39 +632,27 @@ def build(genres, styles, minimum):
     return keep, unmatched
 
 
-def decades(minimum):
-    try:
-        yr = json.load(open(CFG + '/years.json'))
-    except (OSError, ValueError):
-        return {}
-    count = {}
-    for _, y in yr.values():
-        if y:
-            d = max(1940, y // 10 * 10)
-            count[d] = count.get(d, 0) + 1
-    out = {}
-    for d in sorted(count):
-        if count[d] >= minimum:
-            lo = 0 if d == 1940 else d
-            out[f"{d}s"] = [f"years:{lo}-{d + 9}"]
-    return out
-
-
 def main():
     rebuild = '--rebuild' in sys.argv
     dry = '--dry-run' in sys.argv
     minimum = int(radiocfg.C.get('min_tracks', 30))
-    print('Reading genres and styles from Plex...', flush=True)
-    genres, styles = scan()
+    first = '--first' in sys.argv  # a new server: what plays an artist, an album or a genre, at once; the rest comes later
+    if not first:
+        print('Reading genres and styles from Plex...', flush=True)
+    genres, styles = ({}, {}) if first else scan()
     if genres or styles:
         json.dump({'genre': genres, 'style': styles}, open(CFG + '/tag-totals.json.tmp', 'w'), ensure_ascii=False)
         os.replace(CFG + '/tag-totals.json.tmp', CFG + '/tag-totals.json')
-    gen, unmatched = build(genres, styles, minimum)
-    gen.update(decades(minimum))
+    own = first or radiocfg.C.get('own_stations') is True  # skipped in the setup: this person makes their own
+    if own and '--make' in sys.argv:  # and now asks for these, on the web page or in the terminal
+        own = radiocfg.C['own_stations'] = False
+        radiocfg.save(radiocfg.C)
+    gen, unmatched = ({}, []) if own else build(genres, styles, minimum)
     # All Music is no longer made here: a station with every library and no genre does the same, made
     # in the station editor and pinned to the top if wanted. An All Music made before is kept as it is.
     # Favourites is no longer made here either: a station with Track rating is 5 stars does it. One made
-    # before (from a Plex playlist) is kept as it is.
+    # before (from a Plex playlist) is kept as it is. Nor are the decades: a year rule does it, and the ones
+    # made before are kept as they are.
     for l in radiocfg.listen():
         gen[radiocfg.listen_station(l)] = ['book']
     gen.update(SPECIAL)
@@ -687,7 +675,7 @@ def main():
                 new[name] = spec
                 if spec != gen[name]:
                     kept.append(name)
-        elif name not in ('all music', 'favourites') and (name in prev and prev[name] == spec and not name.startswith('_') or (rebuild and name in prev)):
+        elif not own and name not in ('all music', 'favourites') and not any(str(e).startswith('years:') for e in spec) and (name in prev and prev[name] == spec and not name.startswith('_') or (rebuild and name in prev)):
             dropped.append(name)
         else:
             new[name] = spec

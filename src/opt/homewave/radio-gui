@@ -1493,7 +1493,9 @@ def listen_on(lid=None):
     if radio_on():
         R['send'](['set_property', 'audio-device', 'pulse/' + WEB[0]])  # each deck takes its own (deck.py)
     else:
-        R['do_start']()
+        said = R['do_start']()
+        if said != 'Radio started':  # there is no station yet
+            return said
     return 'Playing in this browser'
 
 def listen_off(lid=None):
@@ -3432,7 +3434,7 @@ def do_restart_web():
 
 
 def do_update_stations():
-    return run_job('Update stations', ['python3', '-u', '/opt/homewave/radio-stations'])
+    return run_job('Update stations', ['python3', '-u', '/opt/homewave/radio-stations', '--make'])
 
 
 def refresh_state():
@@ -6126,12 +6128,12 @@ function drawHome(){const s=window.S;if(!HM||!s||!s.stations)return;
  const used=[...new Set([cur,...HM.stations.map(by)].filter(Boolean))].slice(0,12),st=[...new Set([...used,...s.stations])].slice(0,Math.max(4,used.length));  // 12 at most; a new Homewave starts with the first 4
  const lk=HM.like||{},sug=[['mx',HM.mixes||[],x=>'Play a mix of '+x.t+' and similar artists'],['lk',lk.albums||[],x=>'Play '+x.t+' by '+x.sub],['nw',HM.new||[],x=>'Play '+x.t+' by '+x.sub]];
  const k=JSON.stringify([goes,st,HM.recent,sug,s.picv]);if(k===hmK)return;hmK=k;
- $('h-go').classList.toggle('hid',!goes.length);$('h-st').classList.toggle('hid',!st.length);$('h-re').classList.toggle('hid',!HM.recent.length);
+ $('h-go').classList.toggle('hid',!goes.length);$('h-st').classList.remove('hid');$('h-re').classList.toggle('hid',!HM.recent.length);
  const gat=$('hgo').scrollLeft;$('hgo').innerHTML=goes.map((x,i)=>'<div class="hcw"><button type="button" class="hc" data-i="'+i+'"><span class="ha">'+artImg(x.rk,x.art)+'</span><span class="ht"><b>'+esc(x.title)+'</b><span>'+esc(x.sub||'')+'</span><span>'+(x.left?mins(x.left)+' left':'At '+hms(x.pos))+'</span></span></button><button type="button" class="hcx" data-i="'+i+'" aria-label="Take '+esc(x.title)+' out of this list">&times;</button></div>').join('');
  $('hgo').scrollLeft=gat;$('hgo').querySelectorAll('.hcx').forEach(b=>b.onclick=()=>act('homehide?k='+encodeURIComponent(goes[+b.dataset.i].id)).then(loadHome));
  $('hgo').querySelectorAll('.hc').forEach(b=>b.onclick=()=>{const x=goes[+b.dataset.i];act(x.station?'station/'+by(x.station).n:x.act);});
- const sat=$('hst').scrollLeft;$('hst').innerHTML=st.map(x=>{return '<button type="button" class="hr'+(x.cur?' on':'')+'" data-n="'+x.n+'" title="Play '+esc(x.name)+'"><span class="ha">'+stArt(x.k)+'</span><b>'+esc(x.name)+'</b></button>';}).join('');
- [...$('hst').children].forEach(b=>b.onclick=()=>act('station/'+b.dataset.n));$('hst').scrollLeft=sat;
+ const sat=$('hst').scrollLeft;$('hst').innerHTML=st.map(x=>{return '<button type="button" class="hr'+(x.cur?' on':'')+'" data-n="'+x.n+'" title="Play '+esc(x.name)+'"><span class="ha">'+stArt(x.k)+'</span><b>'+esc(x.name)+'</b></button>';}).join('')||'<button type="button" class="hs">Set up your stations</button>';
+ [...$('hst').children].forEach(b=>b.onclick=()=>b.dataset.n?act('station/'+b.dataset.n):go('stations'));$('hst').scrollLeft=sat;
  /* suggestions, worked out once a day from what was played */
  $('h-lk').querySelector('h2').textContent='More like '+(lk.of||'this');
  sug.forEach(([id,l,tip])=>{const r=$('h'+id),was=r.scrollLeft;$('h-'+id).classList.toggle('hid',!l.length);
@@ -6511,8 +6513,14 @@ if(L.air){const a=L.air;x+='<div class="chip btc air" title="AirPlay speaker on 
   sts.forEach(x=>{const box=bx[x.g]||bx[2],r=document.createElement('div');r.className='lrw'+(x.cur?' on':'');
    r.innerHTML='<button type="button" class="lrm" title="Play '+esc(x.s)+'"'+(x.cur?' aria-current="true"':'')+'><span class="ha">'+stArt(x.k)+'</span><span>'+(x.cur||x.s==='Favourites'?'<svg viewBox="0 0 24 24" aria-hidden="true"'+(x.cur?'':' class="fav"')+'><path d="'+(x.cur?ICV:ICH)+'"/></svg>':'')+esc(x.s).replace(/\//g,'/<wbr>')+'</span></button>'+(x.e||x.o?'<button type="button" class="lrd" aria-label="More for '+esc(x.s)+'" aria-haspopup="menu">'+DOTS+'</button>':'');
    r.firstChild.onclick=()=>act('station/'+x.n);if(r.children[1])r.children[1].onclick=()=>menu(r.children[1],[['Play',()=>act('station/'+x.n)],[x.e?'Edit station':'Station options',()=>openEd(x.k)]].concat(x.o?[['Duplicate',async()=>{const j=await edPost('stcopy',{name:x.k}).catch(()=>({status:'Failed'}));$('msg').textContent=j.status||'';clearTimeout(msgT);msgT=setTimeout(()=>{$('msg').textContent='';},4000);refresh();}]]:[]));box.appendChild(r);});
-  GN.forEach(g=>{const b=document.createElement('button');b.type='button';b.className='lrw lrn';b.innerHTML='<span>+ New '+(['Playlists','Decades'][g.i]===g.n?one(g.n):'station')+'</span>';b.onclick=()=>openEd(null,g.i===1?'decade':null,g.i);bx[g.i].appendChild(b);});}
+  GN.forEach(g=>{const b=document.createElement('button');b.type='button';b.className='lrw lrn';b.innerHTML='<span>+ New '+(['Playlists','Decades'][g.i]===g.n?one(g.n):'station')+'</span>';b.onclick=()=>openEd(null,g.i===1?'decade':null,g.i);bx[g.i].appendChild(b);});
+  if(!sts.length){$('stations').insertAdjacentHTML('afterbegin','<div class="ngn">No stations yet. Make your own here, or let Homewave make one for each kind of music you have.</div><div class="gadd"><button type="button" class="hs">Make them for me</button></div>');
+   $('stations').querySelector('.gadd .hs').onclick=e=>makeSt(e.currentTarget);}}
 }
+/* the stations that were skipped in the setup: made now */
+async function makeSt(b){b.disabled=true;b.textContent='Making them\u2026';const d=await act('updatestations');
+ for(let on=d&&/started/.test(d.status);on;){await new Promise(r=>setTimeout(r,1500));const j=await fetch('/api/job').then(r=>r.json()).catch(()=>null);on=!j||j.running;}
+ b.disabled=false;b.textContent='Make them for me';refresh();}
 let RFN=0;document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
 async function refresh(tick){if(tick===1&&document.hidden&&!want&&RFN++%10)return;if(tick===1&&refresh.busy&&Date.now()-refresh.busy<6000)return;refresh.busy=Date.now();try{const r=await fetch('/api/state');show(await r.json());}catch(e){}refresh.busy=0;}
 let msgT=null,skTs=null;

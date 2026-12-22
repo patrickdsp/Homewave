@@ -124,18 +124,20 @@ class Setup(unittest.TestCase):
 
     def test_network_not_clear(self):
         b = self.box([('eth0', '10.1.0.2', 24), ('eth1', '10.2.0.2', 24)], [])
-        out, log = self.setup_ports(b, '')
+        out, log = self.setup_ports(b, '', 'none', '')
         self.assertIn('could not tell', out)
+        self.assertIn('no other device can open the web page', out)  # asked again, but not for ever
+        self.assertIn('Firewall not changed', out)
         self.assertEqual(log, [])
+        out, log = self.setup_ports(b, '', '10.1.0.0/24')
+        self.assertEqual({l.split()[2] for l in log}, {'10.1.0.0/24'})
 
-    def test_declined_or_unreadable(self):
+    def test_unreadable(self):
         b = self.box(self.ONE, self.GW)
-        out, log = self.setup_ports(b, '', 'n')
-        self.assertIn('sudo ufw allow from 172.20.8.0/22', out)
-        self.assertEqual(log, [])
         b.stub('sudo', '#!/bin/sh\nexit 1\n')
-        out, log = self.setup_ports(b, '', '')
+        out, log = self.setup_ports(b, '')
         self.assertIn('nothing was changed', out)
+        self.assertIn('sudo ufw allow from 172.20.8.0/22', out)
         self.assertEqual(log, [])
 
     def test_old_rules_are_named_not_removed(self):

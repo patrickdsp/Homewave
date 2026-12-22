@@ -17,7 +17,7 @@ import urllib.request, wave
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORLD, CLEAN = 'homewave-world', 'homewave-clean'
-USER, PASSWORD = 'someone', 'only-for-this-test'
+USER, UID, PASSWORD = 'someone', 1234, 'only-for-this-test'  # some systems have a user 1000 already
 OUTSIDE = 'http://localhost:8000'
 SONGS = range(1, 81)
 SECONDS = 20
@@ -27,7 +27,7 @@ tone = lambda song: 200 + 10 * song  # Hz
 CLEAN_SYSTEM = f'''FROM IMAGE
 RUN rm -f /usr/sbin/policy-rc.d /etc/dpkg/dpkg.cfg.d/excludes /etc/dpkg/dpkg.cfg.d/docker* \\
  && apt-get -qq update && DEBIAN_FRONTEND=noninteractive apt-get -qq install -y --no-install-recommends systemd-sysv libpam-systemd sudo curl ca-certificates >/dev/null \\
- && rm -rf /var/lib/apt/lists/* && useradd -m -s /bin/bash -G sudo {USER} && echo {USER}:{PASSWORD} | chpasswd \\
+ && rm -rf /var/lib/apt/lists/* && useradd -m -u {UID} -s /bin/bash -G sudo {USER} && echo {USER}:{PASSWORD} | chpasswd \\
  && echo 'export HOMEWAVE_REPO={OUTSIDE} RADIO_PLEXTV={OUTSIDE}' >> /home/{USER}/.profile EXTRA
 CMD ["/sbin/init"]
 '''
@@ -126,7 +126,7 @@ def listen(airplay2):
     d = json.load(ask('/api/bt'))
     check(time.time() - t < 3 and d['adapter'] is False, f'the list of speakers comes at once without a Bluetooth adapter ({time.time() - t:.1f} s)')
     stations = {s['k']: s['n'] for s in state()['stations']}
-    check({'jazz/blues', 'reggae/ska', '1970s', '1990s'} <= set(stations), 'stations from the genres and years in Plex: ' + ', '.join(stations))
+    check(set(stations) == {'jazz/blues', 'reggae/ska'}, 'a station for each kind of music in Plex: ' + ', '.join(stations))
 
     heard, over = [None, None], threading.Event()
 
@@ -192,7 +192,7 @@ def listen(airplay2):
 
 def rights(after_restart):
     """Runs on the clean system as root: did all go well, and what may this user do?"""
-    log = sh('journalctl', '-b', '_UID=1000', '--no-pager', '-o', 'cat', capture_output=True).stdout
+    log = sh('journalctl', '-b', f'_UID={UID}', '--no-pager', '-o', 'cat', capture_output=True).stdout
     bad = [l for l in log.splitlines() if re.search(r'Traceback|command not found|No such file or directory: |ModuleNotFound', l)]
     check('homewave' in log.lower() and not bad, 'no errors in the log', '\n'.join(bad) + '\n' + log[-6000:])
     sudo = sh('sudo', '-l', '-U', USER, capture_output=True).stdout
@@ -265,7 +265,7 @@ def person(line, answers=()):
 
 
 def inside(*cmd, root=False, **kw):
-    who = [] if root else ['-u', USER, '-e', 'XDG_RUNTIME_DIR=/run/user/1000', '-e', 'HOME=/home/' + USER]
+    who = [] if root else ['-u', USER, '-e', f'XDG_RUNTIME_DIR=/run/user/{UID}', '-e', 'HOME=/home/' + USER]
     return sh('docker', 'exec', *who, CLEAN, *cmd, **kw)
 
 
@@ -359,7 +359,7 @@ def main(image, older=None):
         say(f'Everything works on {image}')
     except BaseException:
         say('What the clean system says')
-        for cmd in ('systemctl --failed --no-pager', 'journalctl -b --no-pager -n 150', f'runuser -u {USER} -- env XDG_RUNTIME_DIR=/run/user/1000 systemctl --user --failed --no-pager'):
+        for cmd in ('systemctl --failed --no-pager', 'journalctl -b --no-pager -n 150', f'runuser -u {USER} -- env XDG_RUNTIME_DIR=/run/user/{UID} systemctl --user --failed --no-pager'):
             subprocess.run(['docker', 'exec', CLEAN, *cmd.split()])
         subprocess.run(['docker', 'logs', '--tail', '30', WORLD])
         raise

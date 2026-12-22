@@ -10,6 +10,8 @@ ExecStop=-/opt/homewave/radio-save
 TimeoutStopSec=4
 Restart=always
 RestartSec=15
+# radio.py: there are no stations yet
+RestartPreventExitStatus=78
 
 [Install]
 WantedBy=default.target

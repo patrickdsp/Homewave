@@ -9,8 +9,8 @@ Conflicts: plex-radio-player
 Replaces: plex-radio-player
 Homepage: https://github.com/patrickdsp/Homewave
 Description: radio for your Plex music, with a web player and Bluetooth speakers
- Homewave turns your Plex music libraries into genre and decade
- stations built from your own tags, played through mpv on the server's
+ Homewave turns your Plex music libraries into stations built from
+ your own tags, played through mpv on the server's
  speakers or listened to in a browser. It has a web player, a terminal screen,
  podcasts, internet radio, a schedule, night mode, and libraries (audiobooks, DJ sets) that
  continue where you left off.

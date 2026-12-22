@@ -85,7 +85,8 @@ def picked():
     import sources
     n = min((k for k in stations if not k.startswith('_')), key=lambda k: (bool(sources.live_id(stations[k])), radiocfg.st_group(k), k), default='')
     if not n:
-        sys.exit("there are no stations yet")
+        print("there are no stations yet", flush=True)
+        sys.exit(78)  # the service does not try again (RestartPreventExitStatus)
     try:
         with open(CFG + '/station', 'x') as f:
             f.write(n)
@@ -875,12 +876,12 @@ def prefetch(path):
     for j in (i + 1, i - 1):
         gain_cached(files[j % len(files)])
 
-def normalize():
 def set_level(g):
     """What to tell the player to play this many dB louder or softer. (The decks know which mpv they have.)"""
     return ['set_property', 'volume-gain', g] if DECKS or deck.has_gain() else ['set_property', 'volume', deck.as_volume(g)]
 
 
+def normalize():
     while True:
         try:
             s = socket.socket(socket.AF_UNIX)

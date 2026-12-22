@@ -5,7 +5,7 @@
 *Music should be part of the home, not another task on someone's phone.*
 
 Homewave turns your Plex server into a radio for the whole house. Turn on a Bluetooth or AirPlay speaker and
-the music starts: stations built from your own genres, styles and decades, with no app to open and no Play
+the music starts: stations built from your own genres and styles, with no app to open and no Play
 button. Anyone at home can change the station from a phone or computer.
 
 <img src="docs/images/player.png" alt="The web player" width="600">
@@ -20,7 +20,7 @@ The [wiki](https://github.com/patrickdsp/Homewave/wiki) is the manual, with ever
 - Crossfades between songs, or gapless playback with crossfade off.
 
 ### Stations
-- Made from your own genres, styles, moods, artists, albums, decades and ratings, with rules like Plex's smart playlists.
+- Made from your own genres, styles, moods, artists, albums, years and ratings, with rules like Plex's smart playlists.
 - Mix music from Plex, [folders on the server](https://github.com/patrickdsp/Homewave/wiki/Folder-Stations), [podcasts](https://github.com/patrickdsp/Homewave/wiki/Podcasts) and
   [internet radio](https://github.com/patrickdsp/Homewave/wiki/Internet-Radio) in one station.
 - Play from [another Plex server](https://github.com/patrickdsp/Homewave/wiki/Another-Plex-Server) too, your own or one shared with you.
@@ -141,11 +141,12 @@ starts the setup. The [script](docs/install.sh) is short, if you want to read it
 </details>
 
 ### 2. Setup
-It signs in to Plex, asks which libraries to use, builds your stations and shows the address of the web player. Press
-Enter at any question to accept the suggested answer. `homewave-setup` runs it again.
+It signs in to Plex, asks which libraries to use, sets up the web player and shows its address. A first set of stations,
+Bluetooth speakers and voice control are **now or skip**: what you skip can be done later in the web player. Press Enter
+at any question to accept the suggested answer. `homewave-setup` runs it again.
 
 ### 3. Open the ports
-If UFW is enabled, setup offers to open the ports for your network. For another firewall, see the
+If UFW is enabled, setup opens the ports for your network. For another firewall, see the
 [list of ports](https://github.com/patrickdsp/Homewave/wiki/Installation#3-open-the-ports).
 
 ### 4. Add your speakers
@@ -179,7 +180,7 @@ Homewave works with a free Plex account. Plex Pass adds Plex's sonic analysis, w
 
 | without Plex Pass | with Plex Pass, also |
 |---|---|
-| stations from genres, styles, moods, decades and ratings | Similar songs and Similar albums |
+| stations from genres, styles, moods, years and ratings | Similar songs and Similar albums |
 | your Plex playlists, the schedule and night mode | Sonic Adventure |
 | every speaker, crossfade and the line out rates | Guest DJs Stretch, Freeze and Gemini |
 | search, browse, star ratings and the mix builder | sound-based picks for **With similar artists** |
@@ -214,13 +215,17 @@ Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/p
 - Play, pause, next and the other buttons act a tenth of a second sooner
 - Rebuilding stations and track lists takes less than half the time, and less memory
 - Artists, albums, genres, styles and moods open at once, also right after an update
-- Setup asks for your password once, for everything the radio needs on the server
+- Setup is shorter: stations, Bluetooth speakers and voice control are "set up now or skip". What the web player needs is
+  always done, with your password once, and setup checks at the end that the web player answers
+- Homewave no longer makes a station for each decade. The ones you have stay, and a year rule makes one of any years
 - As long as no speaker is set up, what you start plays in the browser you are using
 - Homewave's own Yacht Rock station no longer holds everything with the genre Funk, and Chill no longer the style Obscuro.
   Stations you changed stay as they are
 
 *Fixed*
-- On a new server, the radio starts without a station picked first, and setup builds the decade stations and all track lists
+- Music plays on Ubuntu 24.04 and Debian 12, which have an older version of mpv
+- On a new server, the radio starts without a station picked first, setup builds all track lists, and AirPlay 2 and the
+  nightly rebuild no longer wait for a restart of the server
 - On a new server, the buttons of a Bluetooth speaker and the AES67 clock work without extra steps
 - Without a Bluetooth adapter, setup and the list of speakers no longer wait for Bluetooth
 - Rebuilding says again which genres and styles of a station are not in Plex

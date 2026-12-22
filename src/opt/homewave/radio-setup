@@ -3,15 +3,17 @@
 
 Run it once after installing, and again whenever your libraries or speakers
 change. Every question shows the current answer in [brackets]; press Enter to
-keep it. Sections can be skipped, so an update only changes what you want.
+keep it. What the web page needs to work is always done: the sign-in to Plex,
+the libraries, the network, the ports and the services. The rest (stations,
+speakers, voice control) can be skipped and set up later.
 docs/install.sh starts it by itself on a new server.
 
-  radio-setup                 ask about everything
+  radio-setup                 everything
   radio-setup libraries       only one section (libraries, stations,
   radio-setup speakers          speakers, network, schedule, night)
   radio-setup folders         stations from folders of music on this server
 """
-import json, os, re, shutil, subprocess, sys, time, urllib.parse, urllib.request
+import errno, json, os, re, shutil, socket, ssl, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 sys.path.insert(0, '/opt/homewave')
 import folders, netports, radiocfg
@@ -21,6 +23,7 @@ CFG = radiocfg.CFG
 radiocfg.migrate_separate()  # 1.3: stations pick their libraries; Separate libraries become stations
 C = radiocfg.load()
 B, D, X = '\033[1m', '\033[2m', '\033[0m'
+WAIT = 20  # seconds the web page gets to answer
 
 
 def sysctl(*a, timeout=60):
@@ -47,6 +50,18 @@ def ask(q, default=''):
 def yes(q, default=True):
     a = ask(q + (' (Y/n)' if default else ' (y/N)'), '').lower()
     return default if not a else a.startswith('y')
+
+
+def now(default=True):
+    """The one question of a part that can wait."""
+    for _ in range(5):
+        a = ask('  Set up now or skip?', 'now' if default else 'skip').lower()
+        if a in ('now', 'y', 'yes'):
+            return True
+        if a in ('skip', 's', 'no', 'n'):
+            return False
+        print('    Type now or skip.')
+    return default
 
 
 def plex_get(path, timeout=30):
@@ -159,24 +174,28 @@ def setup_libraries():
     print('Pick the Plex music libraries to use. Only libraries marked as music in Plex are listed. Each station can then play from all of them or only some.')
     secs = [d for d in plex_get('/library/sections').iter('Directory') if d.get('type') == 'artist']
     if not secs:
-        print('  No music libraries found in Plex.')
+        print('  No music libraries found in Plex. Add one there, and then run: homewave-setup libraries')
         return
     old = {str(l['id']): l for l in C['libraries'] if l.get('type', 'section') == 'section'}
     first = not C['libraries']
     libs = []
-    for d in secs:
-        key, title = d.get('key'), d.get('title')
-        paths = [l.get('path').rstrip('/') + '/' for l in d.iter('Location') if l.get('path')]
-        prog = track_progress(key)
-        o = old.get(key)
-        print(f"\n  {B}{title}{X}   {D}{', '.join(paths) or 'no folders'}{X}")
-        if not yes('    Use this library?', default=bool(o) or first):
-            continue
-        if prog:
-            print(f"    {D}Plex stores track progress for this library: for audiobooks, make a station of it on the{X}")
-            print(f"    {D}player page with Play: In order and Resume: On.{X}")
-        name = ask('    Name in the player', (o or {}).get('title', title))
-        libs.append({'type': 'section', 'id': key, 'title': name, 'role': 'grouped', 'paths': paths})
+    while not libs:
+        for d in secs:
+            key, title = d.get('key'), d.get('title')
+            paths = [l.get('path').rstrip('/') + '/' for l in d.iter('Location') if l.get('path')]
+            prog = track_progress(key)
+            o = old.get(key)
+            print(f"\n  {B}{title}{X}   {D}{', '.join(paths) or 'no folders'}{X}")
+            if not yes('    Use this library?', default=bool(o) or first):
+                continue
+            if prog:
+                print(f"    {D}Plex stores track progress for this library: for audiobooks, make a station of it on the{X}")
+                print(f"    {D}player page with Play: In order and Resume: On.{X}")
+            name = ask('    Name in the player', (o or {}).get('title', title))
+            libs.append({'type': 'section', 'id': key, 'title': name, 'role': 'grouped', 'paths': paths})
+        if not libs:
+            print('\n  Pick at least one: the radio has nothing to play without it.')
+            first = True
     # playlists (separate lists and playlist stations) are picked on the web page;
     # keep the ones already chosen
     libs += [l for l in C['libraries'] if l.get('type') == 'playlist']
@@ -200,7 +219,7 @@ def devices(kind='Paired'):
     return [(m.group(1), m.group(2).strip()) for m in re.finditer(r'Device ([0-9A-F:]{17}) (.*)', out)]
 
 
-def setup_speakers():
+def setup_speakers(named=True):
     head('Bluetooth speakers')
     if not shutil.which('bluetoothctl') or 'Controller' not in bt('list'):
         print('  This server has no Bluetooth adapter. Other speakers, such as AirPlay, are added in the web player:')
@@ -210,11 +229,11 @@ def setup_speakers():
         cur = json.load(open(CFG + '/speakers.json'))
     except (OSError, ValueError):
         cur = {}
+    print('  Speakers that are paired with this server, or in pairing mode right now. The others, such as AirPlay, are added in')
+    print('  the web player: Settings > Speakers.')
     if cur:
         print('  Current speakers: ' + ', '.join(cur))
-        if not yes('  Change the speakers?', default=False):
-            return
-    elif not yes('  Set up Bluetooth speakers now?', default=True):
+    if not named and not now(not cur):
         return
     while True:
         pd = devices('Paired')
@@ -310,14 +329,18 @@ def ask_nets():
     if not dflt:
         print('  Homewave could not tell which one is your local network, so type it.')
     print(f"  {D}Only the networks you give here are let in. Add others, such as a VLAN with speakers or a VPN, with a comma.{X}")
-    while True:
-        a = ask('  Networks to let in (none to skip)', ', '.join(dflt))
+    left = 3
+    while left:
+        a = ask('  Networks to let in', ', '.join(dflt))
         if a.lower() in ('', 'none'):
-            return []
+            left -= 1
+            print('    Type at least one, such as 192.168.1.0/24, or no other device can open the web page.')
+            continue
         try:
             return list(dict.fromkeys(netports.parse_net(x) for x in a.split(',') if x.strip()))
         except ValueError as e:
             print(f"    {e}.")
+    return []
 
 
 def ports_note():
@@ -328,11 +351,12 @@ def ports_note():
         print(f"  {port + '/' + proto:<16}{what}")
     print(f"  {D}Bluetooth needs no ports. Outgoing traffic to the speakers must be allowed (it is by default).{X}")
     if not ufw_on():
+        print('  This server has no firewall (ufw) of its own that is on. If something else guards it, open these there.')
         return
-    print('  The firewall (ufw) is on.')
+    print('  The firewall (ufw) is on: other devices can open the web page only when these ports are open.')
     nets = ask_nets()
     if not nets:
-        print('  Firewall not changed.')
+        print('  Firewall not changed. When you know your network, run: homewave-setup ports')
         return
     C['lan_nets'] = nets  # Check ports on the web page looks at these too
     radiocfg.save(C)
@@ -346,9 +370,7 @@ def ports_note():
         for n in nets:
             for c in every(n):
                 print('    sudo ' + ' '.join(c))
-    if not yes('  Check the firewall and open what is missing? It asks for your password.', True):
-        by_hand()
-        return
+    print('  Opening what is missing. This asks for your password.')
     fw = ufw_status()
     if not fw:
         print('  The firewall could not be read, so nothing was changed.')
@@ -395,39 +417,79 @@ def ufw_ipv6():
         return True
 
 
-def setup_network():
+def taken(host, port):
+    """Does another program have this port? The web page itself may be there already."""
+    if port == radiocfg.CAST_PORT:
+        return True  # where Google Cast speakers fetch the music
+    with socket.socket() as s:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            s.bind((host, port))
+        except OSError as e:
+            if e.errno == errno.EADDRINUSE:
+                mine = port == radiocfg.load()['web']['port'] and sysctl('is-active', '--quiet', 'homewave-gui', timeout=10)
+                return not mine or mine.returncode != 0
+    return False
+
+
+def setup_network(named=True):
     head('Web page')
     ads = addresses()
     w = C['web']
-
-    def show():
-        h = w['host'] if w['host'] != '0.0.0.0' else (ads[0][1] if ads else 'this-server')
-        print(f"  Player page:   https://{h}:{w['port']}")
-    show()
-    if not yes('  Change the web page settings (network, ports)?', default=False):
-        return
-    print("    Which of this server's network connections should accept the pages?")
-    print('      1  All of them (recommended)')
+    print('  The player is a web page on this server, for every phone, tablet and computer at home.')
+    print("  Which of this server's network connections should accept it?")
+    print('    1  All of them (recommended)')
     for i, (dev, ip) in enumerate(ads, 2):
-        print(f"      {i}  Only {dev}, address {ip}")
+        print(f"    {i}  Only {dev}, address {ip}")
     cur = next((str(i) for i, (_, ip) in enumerate(ads, 2) if ip == w['host']), '1')
     while True:
-        a = ask('    Choose', cur)
+        a = ask('  Choose', cur)
         if a.isdigit() and 1 <= int(a) <= len(ads) + 1:
             break
-        print(f"      Type a number from 1 to {len(ads) + 1}.")
+        print(f"    Type a number from 1 to {len(ads) + 1}.")
     w['host'] = '0.0.0.0' if a == '1' else ads[int(a) - 2][1]
+    dflt = w['port']
     while True:
         try:
-            w['port'] = int(ask('    Port for the player page', w['port']))
+            port = int(ask('  Its port', dflt))
         except ValueError:
-            print('      Type a number.')
+            print('    Type a number.')
             continue
-        if 1024 <= w['port'] <= 65535:
+        if not 1024 <= port <= 65535:
+            print('    A port from 1024 to 65535.')
+        elif taken(w['host'], port):
+            print(f"    Port {port} is in use: {'Homewave needs it for Google Cast speakers' if port == radiocfg.CAST_PORT else 'another program on this server has it'}.")
+            dflt = next((p for p in range(port + 1, 65536) if not taken(w['host'], p)), dflt)
+        else:
             break
-        print('      A port from 1024 to 65535.')
-    C['iface'] = ask('    Network card to measure data use on (Enter for automatic)', C.get('iface') or '')
-    show()
+    w['port'] = port
+    if named:
+        C['iface'] = ask('  Network card to measure data use on (Enter for automatic)', C.get('iface') or '')
+    print(f"  The player:  {player()}")
+
+
+def player():
+    """The address of the web player, for the other devices at home."""
+    h = C['web']['host']
+    if h in ('0.0.0.0', ''):
+        h = next((n['ip'] for n in netports.networks() if n['main']), None) or (addresses() or [('', 'this-server')])[0][1]
+    return f"https://{h}:{C['web']['port']}"
+
+
+def web_up():
+    """Does the web page answer?"""
+    h, end = C['web']['host'], time.time() + WAIT
+    while True:
+        try:
+            url = f"https://{'127.0.0.1' if h in ('0.0.0.0', '') else h}:{C['web']['port']}/api/colours"
+            urllib.request.urlopen(url, timeout=5, context=ssl._create_unverified_context()).close()
+            return True
+        except urllib.error.HTTPError:
+            return True
+        except OSError:
+            if time.time() > end:
+                return False
+            time.sleep(.3)
 
 
 # ---------------------------------------------------------------- schedule and night mode
@@ -650,7 +712,7 @@ def setup_servers():
         print(f'  That did not work ({type(e).__name__}).')
 
 
-def setup_voice():
+def setup_voice(named=True):
     head('Voice control')
     import voice, voiceparts
     print('  Hold the microphone on the web page, or a button on your Bluetooth speaker, and say what you want, in English.')
@@ -666,7 +728,8 @@ def setup_voice():
         print('  It is not available for this system.')
         return
     size, done = voiceparts.missing(), [0]
-    if not yes(f'  Install it? Downloads about {(size + 63e6) / 1e6:.0f} MB: whisper.cpp, Piper and a voice, all free', False):
+    print(f'  It is an extra of about {(size + 63e6) / 1e6:.0f} MB to download: whisper.cpp, Piper and a voice, all free.')
+    if not now(named):
         return
 
     def tell(n):
@@ -716,18 +779,44 @@ def prepare():
         r = subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '3650', '-subj',
                             '/CN=' + os.uname().nodename, '-keyout', CFG + '/tls/key.pem', '-out', CFG + '/tls/cert.pem'],
                            capture_output=True)
-        if r.returncode == 0:
-            os.chmod(CFG + '/tls/key.pem', 0o600)
-            print(f"{D}Created a certificate for the web page (your browser will ask you to accept it once).{X}")
+        if r.returncode:
+            sys.exit('  The web page needs a certificate, and it could not be made: ' + r.stderr.decode(errors='replace').strip()[-300:])
+        os.chmod(CFG + '/tls/key.pem', 0o600)
+        print(f"{D}Created a certificate for the web page (your browser will ask you to accept it once).{X}")
 
 
-def lists_missing():
-    """Has no station a track list yet? The folder says nothing: the web page keeps its own lists there from its first minute."""
+def stations():
+    """The names of the stations there are."""
     try:
-        names = json.load(open(CFG + '/stations.json'))
+        return [n for n in json.load(open(CFG + '/stations.json')) if not n.startswith('_')]
     except (OSError, ValueError):
-        return False
-    return bool(names) and not any(os.path.exists(f'{CFG}/cache/{radiocfg.st_slug(n)}.json') for n in names)
+        return []
+
+
+def setup_stations(named=True):
+    """True: they are to be made now."""
+    head('Stations')
+    have = stations()
+    if have:
+        print('  Adds a station for each kind of music that is new in your libraries. The ones you made or changed stay as they are.')
+    else:
+        print('  Homewave can make a station for each kind of music you have, such as Jazz/Blues or Pop. In the web player you can')
+        print('  change those and make your own.')
+    go = named or now()
+    if go:
+        C['own_stations'] = False
+    elif not have:
+        C['own_stations'] = True
+    return go
+
+
+def make_stations():
+    """The stations, and on a new server everything they play too. (The folder of the lists says nothing: the web page keeps
+    its own there from its first minute.)"""
+    if any(os.path.exists(f'{CFG}/cache/{radiocfg.st_slug(n)}.json') for n in stations()):
+        subprocess.run([sys.executable, '/opt/homewave/radio-stations'])
+    else:
+        subprocess.run([radiocfg.APP + '/recache'])
 
 
 def start_services():
@@ -749,8 +838,6 @@ def start_services():
     sysctl('enable', *SERVICES)
     step('Restarting the web page and speaker watcher...')
     restart_all()
-    # turned on is not started yet; reconnecting speakers and the AirPlay 2 engine can take a while: don't wait
-    sysctl('start', '--no-block', 'homewave-refresh.timer', 'homewave-bt-reconnect', *['homewave-airplay2'] * (C.get('output_mode') != 'aes67'))
     try:
         lin = subprocess.run(['loginctl', 'show-user', os.environ.get('USER', ''), '-p', 'Linger'],
                              capture_output=True, text=True, timeout=10).stdout
@@ -777,16 +864,13 @@ def rights(boots):
         return False
     print('  Homewave needs a few things from this server, once: to start with it and keep playing when nobody is logged in,')
     print('  to put the sound before other programs (such as Plex), and to use its audio outputs, AES67 and the signal of')
-    print('  Bluetooth speakers.')
+    print('  Bluetooth speakers. This asks for your password.')
     cmd = [radiocfg.APP + '/homewave-user', name, '--start-at-boot']
-    if not yes('  Allow that now (needs your password)?', True):
-        print('  Later: sudo ' + ' '.join(cmd))
-        return False
     try:
         ok = subprocess.run(['sudo', *cmd], stdout=subprocess.DEVNULL).returncode == 0
     except OSError:
         ok = False
-    print('  Done.' if ok else '  That did not work. As root, run: ' + ' '.join(cmd))
+    print('  Done.' if ok else '  That did not work, and without it the web page stops when you log out. As root, run: ' + ' '.join(cmd))
     return ok
 
 
@@ -799,6 +883,8 @@ def restart_all():
         pass
     sysctl('restart', 'homewave-gui', 'homewave-bt-watch')
     sysctl('try-restart', 'homewave')
+    # turned on is not started yet; reconnecting speakers and the AirPlay 2 engine can take a while: don't wait
+    sysctl('start', '--no-block', 'homewave-refresh.timer', 'homewave-bt-reconnect', *['homewave-airplay2'] * (radiocfg.output_mode() != 'aes67'))
 
 
 SECTIONS = {'libraries': setup_libraries, 'speakers': setup_speakers, 'network': setup_network,
@@ -815,7 +901,6 @@ def migrate():
     write_units()
     sysctl('enable', *SERVICES)
     restart_all()
-    sysctl('start', '--no-block', 'homewave-bt-reconnect')
     up = subprocess.run([sys.executable, radiocfg.APP + '/radio-speaker', '--up'], capture_output=True).returncode == 0
     if up and not os.path.exists(CFG + '/bt-off'):
         sysctl('start', '--no-block', 'homewave')
@@ -840,26 +925,23 @@ def main():
     bad = [a for a in only if a not in ('libraries', 'stations', *SECTIONS)]
     if bad:
         sys.exit(f"Unknown section: {', '.join(bad)}. Sections: libraries, stations, {', '.join(SECTIONS)}")
-    quick = bool(only) and all(a in QUICK for a in only)
+    full, quick = not only, bool(only) and all(a in QUICK for a in only)
     print(f"{B}Homewave setup{X}  {D}(Enter keeps the answer in brackets){X}")
+    if not os.path.exists(radiocfg.PATH):
+        C['groups'] = ['', None, '']  # someone new starts without the group Decades
     prepare()
     if not quick and not setup_plex():
         sys.exit(1)
-    if not only or 'libraries' in only:
+    if full or 'libraries' in only:
         setup_libraries()
+    make = bool(C['libraries']) and (full or 'stations' in only or 'libraries' in only) and setup_stations('stations' in only)
     radiocfg.save(C)
     radiocfg.C.update(C)
-    if not only or 'stations' in only or 'libraries' in only:
-        head('Stations')
-        if not C['libraries']:
-            print('  No libraries picked, skipping.')
-        elif yes('  Build or update the stations now? (reads every genre and style; can take a few minutes)', True):
-            subprocess.run([sys.executable, '/opt/homewave/radio-stations'])
     # schedule and night mode are set on the web page; their sections still run when asked for by name
-    for name in ('speakers', 'network', 'schedule', 'night', 'ports', 'folders', 'voice', 'servers'):
-        if (not only and name in ('speakers', 'network')) or name in only:
+    for name in ('speakers', 'network', 'ports', 'schedule', 'night', 'folders', 'voice', 'servers'):
+        if (full and name in ('speakers', 'network', 'ports')) or name in only:
             try:
-                SECTIONS[name]()
+                SECTIONS[name](*[False] * (full and name in ('speakers', 'network')))
             except (KeyboardInterrupt, EOFError):
                 raise
             except Exception as e:  # one broken section should not stop the rest of setup
@@ -869,26 +951,28 @@ def main():
     print(f"\n{B}Saved.{X} Settings are in {radiocfg.PATH}")
     if quick:
         return  # speakers, schedule and night mode are read live; nothing to restart
+    if not os.path.exists(CFG + '/stations.json'):  # the web page reads it from its first minute
+        subprocess.run([sys.executable, '/opt/homewave/radio-stations', '--first'], stdout=subprocess.DEVNULL)
     restart = start_services()
-    if C['libraries'] and lists_missing():
-        if yes('Build the station track lists now? (first time; takes a few minutes)', True):
-            subprocess.run([radiocfg.APP + '/recache'])
-    if not only:  # the one part that is not in the package: it is large, and not everyone wants it
+    if full:  # the one part that is not in the package: it is large, and not everyone wants it
         import voiceparts
         if voiceparts.possible() and not voiceparts.installed():
             try:
-                setup_voice()
+                setup_voice(False)
             except Exception as e:
                 print(f"  voice: something went wrong ({type(e).__name__}: {e}); skipped.")
-    h = C['web']['host'] if C['web']['host'] not in ('0.0.0.0', '') else (addresses() or [('', 'this-server')])[0][1]
-    print(f"\n{B}Done.{X}")
-    print(f"  Player:    https://{h}:{C['web']['port']}")
+    if make:
+        print(f"\n{B}Making the stations{X}  {D}(a few minutes with a large library; the player works already: {player()}){X}", flush=True)
+        make_stations()
+    elif C['libraries'] and not os.path.exists(CFG + '/years.json'):
+        sysctl('start', '--no-block', 'homewave-refresh')  # the genres and years to pick from, for a station of your own
+    up = web_up()
+    print(f"\n{B}Done.{X}" if up else f"\n{B}The web page does not answer.{X} To see why: journalctl --user -u homewave-gui -n 30")
+    print(f"  Player:    {player()}")
     print(f"  Settings:  {radiocfg.PATH}")
     print('  Schedule, night mode, Plex playlists, speakers and tools: Settings on the player page.')
-    if not only:
-        ports_note()
-        if not folders.roots():
-            print(f"\n  {D}Music in folders, outside Plex? Run homewave-setup folders to make stations from it.{X}")
+    if full and not folders.roots():
+        print(f"\n  {D}Music in folders, outside Plex? Run homewave-setup folders to make stations from it.{X}")
     if restart:
         print(f"\n  Restart this server once when it suits you (sudo reboot): only then can the radio use its own audio outputs,\n"
               "  and does the sound go before other programs. Everything else works now.")
