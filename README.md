@@ -1,4 +1,4 @@
-# Homewave 2.5.4
+# Homewave 2.5.5
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Website](https://patrickdsp.github.io/Homewave/)** · **[Home Assistant](https://github.com/patrickdsp/homewave-ha)**
 
@@ -185,6 +185,14 @@ Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/p
 [Troubleshooting](https://github.com/patrickdsp/Homewave/wiki/Troubleshooting) when something does not work.
 
 ## Changelog
+
+**2.5.5** (2026-12-22)
+
+*Changed*
+- With crossfade on, the browser gets the highest sample rate of the next 200 songs, so hi-res songs still play in full; a station with hi-res songs uses more network data
+
+*Fixed*
+- Listening in the browser with crossfade on: no pause any more after a crossfade between songs of different sample rates
 
 **2.5.4** (2026-12-22)
 
