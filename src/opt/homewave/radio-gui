@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HOME = os.path.expanduser('~')
 import sys
 sys.path.insert(0, '/opt/homewave')
-import backup, folders, netports, radiocfg, sources
+import backup, cleanup, folders, netports, radiocfg, sources
 import base64, hashlib, pinlock, stationart, suggest, voice
 PLEX = radiocfg.plex()
 HEAD = open('/opt/homewave/radio').read().split('\nif len(sys.argv) > 1:')[0]
@@ -3046,6 +3046,28 @@ def do_rebuild_caches():
     return 'Rebuilding years, stations and caches. This takes a few minutes.' if r and r.returncode == 0 else 'Could not start the rebuild'
 
 
+def do_clear_cache():
+    """Take away the lists and leftovers, then make the lists again. Not while Plex is away: they could not be made."""
+    if refresh_state()['state'] in ('activating', 'active', 'reloading'):
+        return 'Still rebuilding, try again when that is done'
+    try:
+        _plex('/library/sections', 5)
+    except Exception:
+        return 'Plex does not answer, so nothing was cleared'
+    n = cleanup.clear(R['current'](), {s['id'] for s in pod().mine()})
+    CACHE.clear()
+    VNAMES.clear()
+
+    def index():  # what search uses: replaced once the new one is there
+        try:
+            lib_index()
+        except Exception as e:
+            print('library index:', type(e).__name__, flush=True)
+    threading.Thread(target=index, daemon=True).start()
+    r = do_rebuild_caches()
+    return f'Cleared {n / 1e6:.0f} MB. ' + (r if r.startswith('Could') else 'The lists are being made again, which takes a few minutes')
+
+
 RESTORE = threading.Lock()
 
 
@@ -3492,6 +3514,7 @@ ACTIONS = {
     'restartweb': do_restart_web,
     'updatestations': do_update_stations,
     'rebuildcaches': do_rebuild_caches,
+    'clearcache': do_clear_cache,
     'btscan': do_bt_scan,
     'backupkeep': backup_keep,
 }
@@ -5474,7 +5497,7 @@ body #vlan{margin-left:auto;flex:none;width:auto;height:var(--h-in);padding:0 34
 <div id="pnal"></div>
 </div></details>
 <details data-k="tls"><summary><span class="an">Maintenance</span><span class="as" id="sum-tls"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab" id="tlp">
-<div class="tlg"><button type="button" data-a="restartradio" title="Stop and start the radio, keeping your place">Restart radio</button><button type="button" data-a="restartweb" title="Restart this web page's server">Restart web page</button><button type="button" data-a="updatestations" title="Read genres and styles from Plex and update the stations you have not edited">Update stations</button><button type="button" data-a="rebuildcaches" title="Read years, update stations and rebuild every station's track list (also runs daily at 05:00)">Rebuild caches</button></div>
+<div class="tlg"><button type="button" data-a="restartradio" title="Stop and start the radio, keeping your place">Restart radio</button><button type="button" data-a="restartweb" title="Restart this web page's server">Restart web page</button><button type="button" data-a="updatestations" title="Read genres and styles from Plex and update the stations you have not edited">Update stations</button><button type="button" data-a="rebuildcaches" title="Read years, update stations and rebuild every station's track list (also runs daily at 05:00)">Rebuild caches</button><button type="button" data-a="clearcache" title="Remove song lists, old podcast pictures and temporary files, then make the lists again. Your stations, pictures, places and settings stay">Clear cache</button></div>
 <div class="bkr"><span class="bkt">Settings backup</span><div class="btng"><button type="button" id="bkd">Back up</button><button type="button" id="bkf">Restore…</button><button type="button" id="bku" class="hid" title="Put the settings back as they were before the last restore">Undo</button></div><input type="file" id="bki" class="hid" aria-label="Backup file"></div>
 <div id="bko" class="hid"><p id="bkw"></p><div class="btng"><button type="button" id="bkn">Cancel</button><button type="button" id="bky">Restore</button></div></div>
 <div class="ngn" id="bkh">Stations, groups, schedule, playback, speakers, podcasts, internet radio and your colours. Passwords and the Plex sign-in are never in a backup.</div>
@@ -6416,7 +6439,7 @@ async function pollJob(){clearTimeout(jobT);let d;try{d=await (await fetch('/api
  else if(!bt&&d.name){$('jobh').textContent=d.name+(d.running?'...':d.rc===0?': done':': finished with errors');$('jobl').textContent=d.lines.join('\n');}
  $('sum-tls').textContent=rb?'Rebuilding caches...':(!bt&&d.running?d.name+'...':'');
  const bx=$('jobl');bx.scrollTop=bx.scrollHeight;
- document.querySelectorAll('.tlg button').forEach(b=>{if(b.dataset.a==='updatestations')b.disabled=d.running;if(b.dataset.a==='rebuildcaches')b.disabled=rb;});
+ document.querySelectorAll('.tlg button').forEach(b=>{if(b.dataset.a==='updatestations')b.disabled=d.running;if(b.dataset.a==='rebuildcaches'||b.dataset.a==='clearcache')b.disabled=rb;});
  $('btsc').disabled=d.running;
  if(d.running&&d.name==='Scan for speakers')loadBt(true);
  if(d.running||rb)jobT=setTimeout(pollJob,1500);else if((window.JOBWAS||window.BTJOB)&&!d.running){window.BTJOB=false;loadBt();}
