@@ -10,7 +10,7 @@ it was asked on.
 While someone speaks, or the answer is spoken on the speaker, the music goes down by 18 dB, on the player's own volume, which nothing else in Homewave uses:
 the volume of the speaker stays what it was.
 """
-import collections, difflib, hashlib, json, mmap, os, re, secrets, shutil, socket, struct, subprocess, sys, threading, time, unicodedata, urllib.parse, urllib.request
+import collections, difflib, hashlib, json, mmap, os, queue, re, secrets, shutil, socket, struct, subprocess, sys, threading, time, unicodedata, urllib.parse, urllib.request
 import radiocfg
 
 MODEL = radiocfg.CFG + '/voice/ggml-base-q5_1.bin'
@@ -165,7 +165,7 @@ def hear(rec, hint=''):
                         return ''
         # whisper always looks at 30 seconds; for a short request a third of that is three times as fast
         ctx = max(512, int((n / 32000 + 1) * 50))
-        t = rec.run(['nice', '-n', '10', shutil.which('whisper-cli'), '-m', MODEL, '-l', 'en', '-t', str(max(1, min(4, (os.cpu_count() or 2) - 1))),
+        t = rec.run(['nice', '-n', '10', shutil.which('whisper-cli'), '-m', MODEL, '-l', 'en', '-t', str(min(8, os.cpu_count() or 2)),
                      '-ac', str(ctx if ctx < 1500 else 0), '-bs', '1', '-bo', '1', '-nf', '-nt', '-np', *(['--prompt', hint] if hint else []),
                      '-f', f'/proc/self/fd/{wav}'], (wav,), 25, subprocess.PIPE).decode('utf-8', 'replace')
         t = re.sub(r'\[[^\]]*\]|\([^)]*\)|\*[^*]*\*', ' ', t)  # [BLANK_AUDIO], (music), *sigh*
@@ -558,12 +558,17 @@ def pick(v, then=None):
     return f'Downloading {VOICES[v].name}' + (', then you hear it' if then else '')
 
 
+picked = None  # what else to do when another voice was picked (radio-gui)
+
+
 def _use(v):
     c = radiocfg.load()
     c['voice'] = v
     radiocfg.save(c)
     radiocfg.fresh()
     answers.renew()
+    if picked:
+        picked()
 
 
 def _fetch(v, then):
@@ -608,24 +613,109 @@ def where():
     return 'off' if c.get('voice_answers', True) is False else 'device' if c.get('voice_where') == 'device' else 'speaker'
 
 
+SAID = radiocfg.CFG + '/cache/voice'  # answers made before, so they are there at once the next time
+COMMON = ['Next', 'Previous', 'Paused', 'Playing', 'Playing already', 'Nothing is playing', 'Radio on', 'Radio off', 'Shuffle on', 'Shuffle off',
+          'Repeating this song', 'Repeat off', 'Night mode on', 'Night mode off', 'Added to your favourites', 'Already a favourite',
+          "I didn't understand that", "I didn't hear anything", "That didn't work"] + [f'Volume {n} percent' for n in range(5, 101, 5)]
+
+
+def pieces(text):
+    """A long answer in parts, at its commas, so it can begin while the rest is still being made."""
+    out = []
+    for p in re.split(r'(?<=,) ', ' '.join(text.split())[:300]):
+        if out and (len(out[-1]) < 12 or len(p) < 12):
+            out[-1] += ' ' + p
+        else:
+            out.append(p)
+    return out
+
+
+def _said(v, text):
+    return f"{SAID}/{hashlib.sha256((v + '|' + text).encode()).hexdigest()[:32]}.s16"
+
+
+class Making:
+    """An answer being made, in the background, part by part."""
+
+    def __init__(self, text, v, proc):
+        self.text, self.v, self.proc, self.parts, self.at = text, v, proc, queue.Queue(), 0
+        self.count = len(pieces(text))
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _run(self):
+        try:
+            for p in pieces(self.text):
+                self.parts.put(make(self.v, p, self))
+        except (OSError, ValueError, struct.error) as e:
+            print('voice: answer:', type(e).__name__, file=sys.stderr, flush=True)
+        finally:
+            self.parts.put(None)
+            stop(self.proc)
+
+    def next(self):
+        """(sound, samples a second) of the next part, or None after the last."""
+        self.at += 1
+        try:
+            return self.parts.get(timeout=30) if self.at <= self.count else None
+        except queue.Empty:
+            return None
+
+
+def make(v, text, by):
+    """One sentence: from the ones made before, or by the program that speaks (by.proc, started when it is needed)."""
+    f = _said(v, text)
+    try:
+        with open(f, 'rb') as h:
+            d = h.read()
+        os.utime(f)
+        return d[4:], struct.unpack('<I', d[:4])[0]
+    except (OSError, struct.error):
+        pass
+    if not by.proc or by.proc.poll() is not None:
+        by.proc = start(v)
+    by.proc.stdin.write(text.encode() + b'\n')
+    by.proc.stdin.flush()
+    rate, n = struct.unpack('<II', by.proc.stdout.read(8))
+    sound = by.proc.stdout.read(n)
+    if n and len(sound) == n:
+        os.makedirs(SAID, exist_ok=True)
+        tmp = f'{f}.{threading.get_ident()}.tmp'
+        with open(tmp, 'wb') as h:
+            h.write(struct.pack('<I', rate) + sound)
+        os.replace(tmp, f)
+        old = sorted((os.path.join(SAID, x) for x in os.listdir(SAID) if x.endswith('.s16')), key=os.path.getmtime)
+        for x in old[:-400]:
+            os.remove(x)
+    return sound, rate
+
+
+def start(v, nice=5):
+    p = subprocess.Popen(['nice', '-n', str(nice), PIPER, '-B', os.path.dirname(os.path.realpath(__file__)) + '/speak.py', DIR, v],
+                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    if nice < 19:
+        t = threading.Timer(60, p.kill)  # nothing to say after all
+        t.daemon = True
+        t.start()
+    return p
+
+
+def stop(p):
+    if p:
+        try:
+            p.stdin.close()  # it ends by itself then
+        except OSError:
+            p.kill()
+
+
 class Answers:
     def __init__(self):
-        self.lock, self.turn, self.waiting, self.playing, self.kept = threading.Lock(), threading.Lock(), None, None, {}
+        self.lock, self.turn, self.waiting, self.playing, self.kept, self.ahead = threading.Lock(), threading.Lock(), None, None, {}, threading.Lock()
 
     def renew(self):
         """Another voice was picked: the one that was made ready is not needed."""
         with self.lock:
-            if self.waiting:
-                self.waiting.kill()
+            stop(self.waiting)
             self.waiting = None
-
-    def _start(self, v=None):
-        p = subprocess.Popen(['nice', '-n', '5', PIPER, '-B', os.path.dirname(os.path.realpath(__file__)) + '/speak.py', DIR, v or current()],
-                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-        t = threading.Timer(60, p.kill)  # nothing to say after all
-        t.daemon = True
-        t.start()
-        return p
 
     def prepare(self):
         """Someone begins to speak: be quiet, and load the voice for the answer."""
@@ -633,64 +723,91 @@ class Answers:
             if self.playing and self.playing.poll() is None:
                 self.playing.kill()
             if wanted() and (not self.waiting or self.waiting.poll() is not None):
-                self.waiting = self._start()
+                self.waiting = start(current())
+
+    def begin(self, text, v=None):
+        """Start making an answer. v: another voice than the one in use, to hear how it sounds."""
+        p, v = None, v or current()
+        if v == current():
+            with self.lock:
+                p, self.waiting = self.waiting, None
+        return Making(text, v, p)
 
     def keep(self, text):
-        """The page asks for an answer by its number, once it is done: it cannot make the speaker say just anything."""
+        """The page asks for an answer by its number, once what was asked for is done; meanwhile it is being made. So the page
+        cannot make the speaker say just anything."""
+        return self._put(self.begin(text) if wanted() else None)
+
+    def _put(self, m):
         with self.lock:
             while len(self.kept) > 20:
                 self.kept.pop(next(iter(self.kept)))
             k = secrets.token_urlsafe(9)
-            self.kept[k] = text
+            self.kept[k] = m
             return k
 
     def take(self, k):
         with self.lock:
             return self.kept.pop(k, None)
 
-    def make(self, text, v=None):
-        """(the sound of a sentence, samples a second). v: another voice than the one in use, to hear how it sounds."""
-        p, v = None, v or current()
-        if v == current():
-            with self.lock:
-                p, self.waiting = self.waiting, None
-        if not p or p.poll() is not None:
-            p = self._start(v)
-        try:
-            sound = p.communicate((' '.join(text.split())[:300] + '\n').encode(), timeout=30)[0]
-        except subprocess.TimeoutExpired:
-            p.kill()
-            sound = b''
-        return sound[4:], struct.unpack('<I', sound[:4])[0] if len(sound) > 4 else 1
-
-    def wav(self, text, v=None, same=False):
-        """The sentence as a sound file, for the page to play where someone spoke. The speakers stay as they are; only music that
-        plays on that same device (same) goes down for as long as it lasts."""
-        sound, rate = self.make(text, v)
-        if not sound:
-            return b''
+    def wav(self, m, same=False):
+        """The next part of an answer as a sound file, for the page to play where someone spoke, and the number of the rest
+        ('' after the last). The speakers stay as they are; only music that plays on that same device (same) goes down."""
+        x = m.next()
+        if not x or not x[0]:
+            return b'', ''
+        sound, rate = x
         if same:
             duck.down(len(sound) / 2 / rate + 1)
-        return struct.pack('<4sI4s4sIHHIIHH4sI', b'RIFF', 36 + len(sound), b'WAVE', b'fmt ', 16, 1, 1, rate, 2 * rate, 2, 16, b'data', len(sound)) + sound
+        return (struct.pack('<4sI4s4sIHHIIHH4sI', b'RIFF', 36 + len(sound), b'WAVE', b'fmt ', 16, 1, 1, rate, 2 * rate, 2, 16, b'data', len(sound)) + sound,
+                self._put(m) if m.at < m.count else '')
 
-    def say(self, text, sink, v=None):
+    def say(self, m, sink):
         """Speak on this output, with the music down only for as long as that takes."""
-        sound, rate = self.make(text, v)
+        x = m.next()
         with self.turn:
-            if not sound:
+            if not x or not x[0]:
                 return
+            rate, q = x[1], None
             try:
-                duck.down(len(sound) / 2 / rate + 6)  # at most; up() below is when it is over
+                duck.down(40)  # at most; up() below is when it is over
                 q = subprocess.Popen(['pacat', '--playback', '--device=' + sink, '--rate=%d' % rate, '--format=s16le', '--channels=1',
                                       '--latency-msec=150', '--client-name=homewave-voice', '--stream-name=Answer'], stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
                 with self.lock:
                     self.playing = q
-                # a moment of silence first: the music goes down, and a speaker that slept wakes up
-                q.communicate(bytes(2 * int(rate * .4)) + sound, timeout=len(sound) / 2 / rate + 15)
+                q.stdin.write(bytes(2 * int(rate * .25)))  # the music goes down, and a speaker that slept wakes up
+                while x and x[0]:
+                    q.stdin.write(x[0])
+                    q.stdin.flush()
+                    x = m.next()
+                q.stdin.close()
+                q.wait(timeout=30)
+            except OSError:  # stopped: someone speaks again
+                pass
             except subprocess.TimeoutExpired:
                 q.kill()
             finally:
                 duck.up()
+
+    def make_ahead(self, more=()):
+        """Make the answers that come up often, with time to spare: they are there at once then."""
+        v = current()
+        if not wanted() or not self.ahead.acquire(blocking=False):
+            return
+        by = type('By', (), {'proc': None})()
+        try:
+            for text in [*COMMON, *more]:
+                for p in pieces(text):
+                    if v != current():
+                        return
+                    if not os.path.exists(_said(v, p)):
+                        by.proc = by.proc or start(v, 19)
+                        make(v, p, by)
+        except (OSError, struct.error):
+            pass
+        finally:
+            stop(by.proc)
+            self.ahead.release()
 
 
 answers = Answers()

@@ -1,6 +1,6 @@
-"""Says one sentence: reads it from standard input; writes the samples a second (4 bytes), then the sound (16 bit, one channel).
-Runs in Piper's own Python (voice.py). It is started when someone begins to speak, so the voice is loaded by the time there is
-something to answer, and ends after the one sentence, so nothing stays in memory.
+"""Says sentences: reads one a line from standard input; for each it writes the samples a second and the length (4 bytes each),
+then the sound (16 bit, one channel). Runs in Piper's own Python (voice.py). It is started when someone begins to speak, so the
+voice is loaded by the time there is something to answer, and ends with its input, so nothing stays in memory.
 
 speak.py FOLDER VOICE. Two kinds of voices: Piper's (fast), and Kokoro's (natural), which share one model."""
 import json, struct, sys
@@ -51,10 +51,11 @@ def kokoro(folder, voice):
 
 
 say = (kokoro if sys.argv[2].startswith('kokoro-') else piper)(*sys.argv[1:3])
-text = sys.stdin.readline().strip()
-if text:
-    s, rate = say(text)
+for text in sys.stdin:
+    s, rate = say(text.strip()) if text.strip() else (np.zeros(0, np.float32), 1)
     on = s[np.abs(s) > .02]
     if len(on):  # every voice equally loud, and as loud as the music (about -19 LUFS)
         s = s * min(.107 / np.sqrt(np.mean(on ** 2)), .95 / np.abs(s).max())
-    sys.stdout.buffer.write(struct.pack('<I', rate) + (s * 32767).astype('<i2').tobytes())
+    s = (s * 32767).astype('<i2').tobytes()
+    sys.stdout.buffer.write(struct.pack('<II', rate, len(s)) + s)
+    sys.stdout.buffer.flush()

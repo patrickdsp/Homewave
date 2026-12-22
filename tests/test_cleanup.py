@@ -27,7 +27,7 @@ class Clear(unittest.TestCase):
 
     def goes(self):
         c = self.box.cfg
-        return [c + x for x in ('/cache/jazz.json', '/cache/album.json', '/cache/gone-station.json', '/cache/suggest.json', '/cache/podcasts/a-1.img', '/cache/podcasts/a.json',
+        return [c + x for x in ('/cache/jazz.json', '/cache/album.json', '/cache/gone-station.json', '/cache/suggest.json', '/cache/podcasts/a-1.img', '/cache/voice/0a.s16', '/cache/podcasts/a.json',
                                 '/cache/old.json.tmp', '/voice/voices/two.part')] + [self.box.dir + '/radio-rest.m3u', self.box.dir + '/radio-names.json.tmp']
 
     def test_what_goes_and_what_stays(self):

@@ -13,6 +13,15 @@ print('\\n ' + open(os.environ['HOME'] + '/say').read())
 '''
 
 
+# a stand-in for speak.py: 1000 samples for every letter
+PIPER = '''import struct, sys
+for t in sys.stdin:
+    b = b"xy" * 1000 * len(t.strip())
+    sys.stdout.buffer.write(struct.pack("<II", 22050, len(b)) + b)
+    sys.stdout.buffer.flush()
+'''
+
+
 class Now:
     on, paused, shuffled, looped, night, fav, volume = True, False, False, False, False, False, 40
     title, artist, album, speakers = 'So What', 'Miles Davis', 'Kind of Blue', ['Bose', 'BH100', 'Studio', 'Line']
@@ -214,10 +223,11 @@ class Spoken(Music):
     def setUp(self):
         super().setUp()
         d = self.dir.name
-        self.keep = voice.PIPER, voice.DIR, voice.duck, os.environ['PATH']
+        self.keep = voice.PIPER, voice.DIR, voice.duck, os.environ['PATH'], voice.SAID
+        voice.SAID = d + '/said'
         voice.PIPER, voice.DIR, voice.duck = d + '/python', d, voice.Duck()
         os.environ['PATH'] = d + ':' + os.environ['PATH']
-        for name, text in (('python', 'import sys\nt = sys.stdin.readline()\nsys.stdout.buffer.write((22050).to_bytes(4, "little") + b"xy" * 1000 * len(t))'),
+        for name, text in (('python', PIPER),
                            ('pacat', f'import sys, time\nn = len(sys.stdin.buffer.read())\ntime.sleep(.6)\nopen({d + "/played"!r}, "a").write(sys.argv[2] + " " + str(n) + "\\n")')):
             open(f'{d}/{name}', 'w').write('#!/usr/bin/python3\n' + text)
             os.chmod(f'{d}/{name}', 0o755)
@@ -225,7 +235,7 @@ class Spoken(Music):
         open(d + '/en_GB-alba-medium.onnx.json', 'w').write('{"audio": {"sample_rate": 22050}}')
 
     def tearDown(self):
-        voice.PIPER, voice.DIR, voice.duck, os.environ['PATH'] = self.keep
+        voice.PIPER, voice.DIR, voice.duck, os.environ['PATH'], voice.SAID = self.keep
         super().tearDown()
 
     def test_music_is_down_only_while_it_speaks(self):
@@ -233,25 +243,25 @@ class Spoken(Music):
         a.prepare()
         time.sleep(.4)
         self.assertEqual(self.p[0].seen, [])  # getting ready does not touch the music
-        t = threading.Thread(target=a.say, args=('Playing Funk', 'my_sink'))
+        t = threading.Thread(target=a.say, args=(a.begin('Playing Funk'), 'my_sink'))
         t.start()
         self.wait(lambda: self.p[0].volume < 50.2)
         t.join(10)
         self.wait(lambda: voice.duck.thread is None and self.p[0].volume == 100)
-        self.assertEqual(open(self.dir.name + '/played').read(), f'--device=my_sink {2 * int(22050 * .4) + 2 * 1000 * 13}\n')
+        self.assertEqual(open(self.dir.name + '/played').read(), f'--device=my_sink {2 * int(22050 * .25) + 2 * 1000 * 12}\n')
 
     def test_on_the_device_the_speakers_stay_as_they_are(self):
         a = voice.Answers()
-        self.assertEqual(a.wav('Playing Funk')[:4], b'RIFF')
+        self.assertEqual(a.wav(a.begin('Playing Funk'))[0][:4], b'RIFF')
         time.sleep(.5)
         self.assertEqual(self.p[0].seen, [])
-        a.wav('Playing Funk', same=True)  # the music plays there too
+        a.wav(a.begin('Playing Funk'), same=True)  # the music plays there too
         self.wait(lambda: self.p[0].volume < 50.2)
         self.wait(lambda: voice.duck.thread is None and self.p[0].volume == 100)
 
     def test_speaking_again_stops_the_answer(self):
         a = voice.Answers()
-        t = threading.Thread(target=a.say, args=('A long answer', 'my_sink'))
+        t = threading.Thread(target=a.say, args=(a.begin('A long answer'), 'my_sink'))
         t.start()
         self.wait(lambda: a.playing is not None)
         a.prepare()
@@ -263,7 +273,35 @@ class Spoken(Music):
     def test_an_answer_is_taken_once(self):
         a = voice.Answers()
         k = a.keep('Paused')
-        self.assertEqual((a.take(k), a.take(k), a.take('x')), ('Paused', None, None))
+        self.assertEqual((a.take(k).text, a.take(k), a.take('x')), ('Paused', None, None))
+
+    def test_a_long_answer_comes_in_parts(self):
+        text = 'This is So What by Miles Davis, from Kind of Blue'
+        self.assertEqual(voice.pieces(text), ['This is So What by Miles Davis,', 'from Kind of Blue'])
+        self.assertEqual(voice.pieces('Oh, no, stop it'), ['Oh, no, stop it'])
+        a = voice.Answers()
+        one, k = a.wav(a.begin(text))
+        two, end = a.wav(a.take(k))
+        self.assertEqual((len(one) - 44, len(two) - 44, end), (2000 * 31, 2000 * 17, ''))
+
+    def test_an_answer_made_before_is_there_at_once(self):
+        a = voice.Answers()
+        a.wav(a.begin('Playing Funk'))
+        voice.PIPER = '/bin/false'  # no need for it any more
+        t = time.time()
+        self.assertEqual(len(a.wav(a.begin('Playing Funk'))[0]), 44 + 2000 * 12)
+        self.assertLess(time.time() - t, .2)
+
+    def test_common_answers_are_made_ahead(self):
+        a = voice.Answers()
+        a.make_ahead(['Playing House'])
+        self.assertEqual(len(os.listdir(voice.SAID)), len(voice.COMMON) + 1)
+        voice.PIPER = '/bin/false'
+        self.assertTrue(a.wav(a.begin('Playing House'))[0])
+
+    def test_a_program_that_fails_is_no_answer(self):
+        voice.PIPER = '/bin/false'
+        self.assertEqual(voice.Answers().wav(voice.Answers().begin('Something new')), (b'', ''))
 
 
 class Voices(unittest.TestCase):
@@ -420,7 +458,7 @@ class Page(unittest.TestCase):
         d = self.box.cfg + '/voice'
         os.makedirs(d + '/piper/bin', exist_ok=True)
         os.makedirs(d + '/voices', exist_ok=True)
-        open(d + '/piper/bin/python', 'w').write('#!/usr/bin/python3\nimport sys\nsys.stdout.buffer.write((22050).to_bytes(4, "little") + b"xy" * 1000 * len(sys.stdin.readline().strip()))')
+        open(d + '/piper/bin/python', 'w').write('#!/usr/bin/python3\n' + PIPER)
         os.chmod(d + '/piper/bin/python', 0o755)
         open(d + '/voices/en_GB-alba-medium.onnx', 'w').close()
         open(d + '/voices/en_GB-alba-medium.onnx.json', 'w').write('{"audio": {"sample_rate": 22050}}')

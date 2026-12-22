@@ -340,6 +340,8 @@ def voice_warm(wait=0):
                     print('voice names:', kind, type(e).__name__, flush=True)
     finally:
         VWARM.release()
+    if wait:
+        voice_ahead()
 
 
 QCACHE = {'t': 0, 'cnt': None, 'files': []}
@@ -2745,6 +2747,25 @@ def ha_set(on):
     return 'Home Assistant can find Homewave' if on == '1' else 'Homewave is no longer announced to Home Assistant'
 
 
+def voice_sound(m):
+    """The next part of an answer, for the page; 'more' is what to ask for the part after it."""
+    b, more = voice.answers.wav(m, os.path.exists(LISTEN))
+    return {'sound': base64.b64encode(b).decode(), 'more': more}
+
+
+def voice_ahead():
+    """The answers about your own stations and speakers, made in quiet moments."""
+    try:
+        with LOCK:
+            d = state()
+        voice.answers.make_ahead(['Playing ' + x['name'] for x in d['stations']] + ['Playing on ' + n for n in d['spks']])
+    except Exception as e:
+        print('voice answers:', type(e).__name__, flush=True)
+
+
+voice.picked = lambda: threading.Thread(target=voice_ahead, daemon=True).start()
+
+
 def voice_try(v):
     """Voice control: how a voice sounds, where answers are spoken: on the speaker in use or on the page. A voice that is
     not here yet is downloaded first."""
@@ -2754,14 +2775,14 @@ def voice_try(v):
         return {'status': 'Unknown voice'}
     text = f'Hello, I am {voice.VOICES[v].name}. Playing something by Miles Davis.'
     if voice.where() == 'device':  # the page asks again when the download is done
-        return {'status': '', 'sound': base64.b64encode(voice.answers.wav(text, v, os.path.exists(LISTEN))).decode()} if voice.have(v) else {'status': voice.pick(v, lambda v: None), 'again': True}
+        return {'status': '', **voice_sound(voice.answers.begin(text, v))} if voice.have(v) else {'status': voice.pick(v, lambda v: None), 'again': True}
     if not R['sink_name']():
         return {'status': 'No speaker to play it on'}
 
     def hear(v):
         sink = R['sink_name']()
         if sink:
-            threading.Thread(target=voice.answers.say, args=(text, sink, v), daemon=True).start()
+            threading.Thread(target=voice.answers.say, args=(voice.answers.begin(text, v), sink), daemon=True).start()
     return {'status': voice.pick(v, hear)}
 
 
@@ -4784,7 +4805,7 @@ body{max-width:760px}
 }
 /* the bar under the menu: what plays, in view on every page */
 .pbar{position:sticky;z-index:8;top:calc(8px + env(safe-area-inset-top));margin:0 0 14px;display:flex;align-items:center;gap:2px;padding:8px;background:var(--card2);border:1px solid var(--line);border-radius:16px;box-shadow:0 8px 26px rgba(var(--shade),.35);overflow:hidden}
-body[data-view=now] .pbar{display:none}
+@media (max-width:600px){body[data-view=now] .pbar{display:none}}
 .pbar a{color:inherit;text-decoration:none}
 .pbi{display:flex;align-items:center;gap:11px;flex:1;min-width:0;border-radius:10px}
 .pba,.ha{position:relative;display:block;flex:none;border-radius:8px;overflow:hidden;background:var(--ctl)}
@@ -5313,14 +5334,13 @@ body:is([data-view=stations],[data-view=library]) .rfw .hr{padding-top:4px;paddi
   .nav a:not(.brand),.nav .ns{height:33px;min-height:33px}
   .nav .nh{margin:9px 12px 2px}
 }
-/* voice control: the button in the player's top right corner and in the bar, and what it says, which looks like the other messages */
+/* voice control: the button after Repeat in the player and in the bar, and what it says, which looks like the other messages */
 .vob{display:grid;place-items:center;border-radius:10px;color:var(--lab);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .vob svg{width:22px;height:22px;fill:currentColor;pointer-events:none}
-#vob{width:40px;height:36px;margin-right:-8px}
+#vob{position:relative;color:var(--hi)}
 #vob::after{content:"";position:absolute;inset:-6px -8px}  /* easier to hit with a thumb */
 #pbvo{flex:none;width:42px;height:44px}
 .vob.hid,#vop.hid,#vop:not(.rec) #vol5,#vos:empty,#sayr.hid,#vlanr.hid,#setl>.hid{display:none!important}
-.nhead:has(#vob:not(.hid)) #nst{margin-right:0}
 .vob:is(.wait,.rec):not(#_h){color:var(--acc)}
 .vob.rec{background:var(--ctl)}
 @media (max-width:600px){#pbvo{order:1;width:40px;margin:0 -4px 0 0}}
@@ -5356,7 +5376,75 @@ body #vlan{margin-left:auto;flex:none;width:auto;height:var(--h-in);padding:0 34
 /* rows of settings under each other */
 #setl .ab :is(.tlr,.btr,.srcr):has(+:is(.tlr,.btr,.srcr):not(.hid)):not(#_h#_h){border-bottom-left-radius:0!important;border-bottom-right-radius:0!important}
 #setl .ab :is(.tlr,.btr,.srcr)+:is(.tlr,.btr,.srcr):not(#_h#_h){margin-top:0!important;border-top:1px solid rgba(var(--ink),.1)!important;border-top-left-radius:0!important;border-top-right-radius:0!important}
-#setl #btl:not(#_h){gap:0!important}
+#setl :is(#btl,#schl,#ngl):not(#_h){gap:0!important}
+/* schedule: the time, the station and the cross are sections of a row, and the row to add one is the last of the block */
+#setl{--ln:1px solid rgba(var(--ink),.1)}
+#setl .schr:not(#_h#_h){gap:0;padding:0 0 0 14px!important;min-height:42px!important;border-radius:0!important;overflow:hidden}
+#setl .schr+.schr:not(#_h#_h){border-top:var(--ln)!important}
+#setl #schl .schr:not(#_h#_h){padding:0!important}
+#setl #schl .schr .t:not(#_h){flex:none;box-sizing:border-box;width:76px;min-width:0;height:auto;margin:0;padding:0;align-self:stretch;display:grid;place-items:center;text-align:center;border-radius:0;border-right:var(--ln)}
+#setl #schl .schr .s{padding:0 14px}
+#setl .schr .schx:not(#_h),#setl .btr .schx:not(#_h){flex:none;align-self:stretch;width:48px;height:auto;margin:0 0 0 auto;border-radius:0;border-left:var(--ln)}
+/* speakers: one block, a group's speakers set in under it, and each action a section of its row */
+#setl #btl:has(.btr){overflow:hidden;border-radius:var(--r);background:var(--ctl)}
+#setl .btr:not(#_h#_h){gap:0;padding:0 0 0 14px!important;min-height:42px!important;overflow:hidden}
+#setl #btl .btr:not(#_h#_h){border-radius:0!important;background:none!important}
+#setl #btl .btr.drag:not(#_h#_h){background:var(--card2)!important}
+#setl #btl>:not(:first-child):not(#_h#_h),#setl #btl .grpk>:not(#_h#_h){border-top:var(--ln)!important}
+#setl #btl .grpk>:first-child:not(#_h#_h){border-top:0!important}
+#setl #btl .grpk:not(#_h){gap:0;padding:0!important;background:var(--trk2)}
+#setl #btl .grpk .btr:not(#_h#_h){margin:0!important;padding-left:44px!important}
+#setl #btl .grpe{margin:8px 14px 8px 44px}
+#setl .btr>.hdl{margin:0 10px 0 -6px}
+#setl .btr>.dot{margin-right:14px}
+#setl .btr>.kic{margin-right:12px}
+#setl .btr>.mac{margin:0 14px}
+#setl .btr>.why{margin:-4px 14px 8px 0;padding-left:46px;box-sizing:border-box}
+#setl .btr>:is(button,select):not(.hdl):not(#_h#_h#_h){flex:none;align-self:stretch;width:auto;min-width:48px;height:auto!important;min-height:42px;margin:0!important;border:0!important;border-left:var(--ln)!important;border-radius:0!important;background-color:transparent!important;box-shadow:none!important;transform:none!important}
+#setl .btr>button:not(.schx):not(.hdl):not(#_h#_h#_h){padding:0 16px!important}
+#setl .btr>select:not(#_h#_h#_h){min-width:104px;padding:0 34px 0 16px!important}
+#setl .btr .schx.disc:not(#_h) svg{display:block;margin:auto;vertical-align:0}
+#setl .btr>.apair:not(.hid){gap:0;flex:0 0 calc(100% - 14px);margin:2px 14px 10px 0;padding-left:46px;box-sizing:border-box}
+#setl .btr>.apair>:not(#_h#_h#_h){height:var(--h)!important;margin:0!important;border-radius:0!important;box-shadow:none!important;background-color:var(--btn)!important}
+#setl .btr>.apair>button:not(#_h#_h#_h){border-left:var(--ln)!important}
+#setl .btr>.apair>:first-child:not(#_h#_h#_h){padding-left:12px!important;border-radius:var(--r) 0 0 var(--r)!important;background-color:var(--inp)!important}
+#setl .btr>.apair>:last-child:not(#_h#_h#_h){border-radius:0 var(--r) var(--r) 0!important}
+#setl #btf{gap:0;margin:0}
+#setl #btf .btf-h:not(#_h){margin:16px 2px 6px}
+#setl #btf .btf-n:not(#_h){margin:0 2px 8px}
+#setl #btf .btr+.btf-h:not(#_h){margin-top:18px}
+#setl .scha:has(>#grpo){gap:0;width:fit-content;max-width:100%;flex-wrap:wrap}
+#setl #grpo:not(#_h){border-radius:var(--r) 0 0 var(--r)!important}
+#setl #btsc:not(#_h){border-radius:0 var(--r) var(--r) 0!important;border-left:var(--ln)!important}
+#setl .scha:has(>#btsc[style*=none]) #grpo:not(#_h#_h){border-radius:var(--r)!important}
+#setl .scha:has(>#grpo) .ngn{flex-basis:100%;margin:8px 2px 0}
+@media (max-width:600px){
+  #setl .btr>.nm:not(#_h){min-width:2.6em}
+  #setl .btr>.apair>input:not(#_h#_h#_h){flex:1 1 0;width:0;min-width:0}
+  #setl .btr>.apair>button:not(#_h#_h#_h){padding:0 10px!important}
+  #setl .btr>select:not(#_h#_h#_h){order:0;min-width:0!important;width:78px!important;padding:0 24px 0 10px!important;background-position:right 5px center!important}
+  #setl #btl .grpk .btr:not(#_h#_h){padding-left:30px!important}
+  #setl .btr>.mac.air:not(#_h){order:8;flex:1 1 55%;align-self:center;margin:0;padding:0 8px 8px 46px}
+  #setl .btr>[data-pw]:not(#_h#_h#_h){order:8;min-height:36px;border-top:var(--ln)!important;border-top-left-radius:var(--r)!important}
+  #setl .btr>.apair:not(.hid),#setl .btr>.why{padding-left:0}
+}
+#setl #schl .schr:first-child:not(#_h#_h){border-radius:var(--r) var(--r) 0 0!important}
+#setl #schl:has(.schr)+.scha{margin-top:0!important;border-top:var(--ln)}
+#setl #schl:has(.schr)+.scha #scht:not(#_h){border-top-left-radius:0!important}
+#setl #schl:has(.schr)+.scha #schb:not(#_h){border-top-right-radius:0!important}
+#setl .scha #scht:not(#_h){width:76px;box-sizing:border-box}
+#setl .scha :is(#scht,#schs,#schb):not(#_h#_h){height:42px!important}
+#setl .scha #schb:not(#_h){width:62px;padding:0!important}
+#setl #ngp .tlr:has(+#ngl .schr):not(#_h#_h){border-bottom-left-radius:0!important;border-bottom-right-radius:0!important}
+#setl #ngl:has(.schr):not(#_h){margin:0;border-top:var(--ln);border-bottom:var(--ln)}
+#setl #ngl .schr>svg{margin-right:10px}
+#setl #ngl .schr>.ngd{margin:0 7px}
+#setl #ngl .schr>.s{padding-left:12px}
+#setl #ngl:has(.schr)+.tlr:not(#_h#_h){margin-top:0!important;border-top-left-radius:0!important;border-top-right-radius:0!important}
+@media (min-width:601px){
+#setl .tlr:has(>#ngb):not(#_h#_h){overflow:hidden;padding-top:0!important;padding-bottom:0!important;padding-right:0!important;min-height:42px}
+#setl .tlr>#ngb:not(#_h#_h){align-self:stretch;width:62px;height:42px!important;margin:0 0 0 4px;padding:0!important;border-radius:0!important;border-left:var(--ln)!important;box-shadow:none!important}
+}
 #setl.acc:not(#_h){gap:0}
 #setl.acc>details:not(#_h#_h){border-radius:0!important;margin:0}
 #setl.acc>details+details{box-shadow:inset 0 1px 0 var(--line)}
@@ -5396,10 +5484,21 @@ body #vlan{margin-left:auto;flex:none;width:auto;height:var(--h-in);padding:0 34
   .nowc .tr #nxt:not(#_h){margin-left:-40px;padding-left:40px;-webkit-mask-image:radial-gradient(circle at 0 50%,transparent 39.5px,#000 40px);mask-image:radial-gradient(circle at 0 50%,transparent 39.5px,#000 40px)}
   .nowc .tr #shf:not(#_h){border-radius:var(--r) 0 0 var(--r)}
   .nowc .tr #rep:not(#_h){border-radius:0 var(--r) var(--r) 0}
+  .nowc .tr:has(#vob:not(.hid)) #rep:not(#_h#_h){border-radius:0}
+  .nowc .tr #vob:not(#_h){border-radius:0 var(--r) var(--r) 0}
   #nowc .ntabs#ntabs:not(#_h#_h#_h#_h#_h#_h#_h#_h#_h)>button{border-radius:0!important}
   #nowc .ntabs#ntabs:not(#_h#_h#_h#_h#_h#_h#_h#_h#_h)>button:first-child{border-radius:var(--r) 0 0 var(--r)!important}
   #nowc .ntabs#ntabs:not(#_h#_h#_h#_h#_h#_h#_h#_h#_h)>button:last-child{border-radius:0 var(--r) var(--r) 0!important}
 }
+/* with the player open, the bar stays where it is on a computer or tablet; its arrow then closes the player */
+@media (min-width:601px){
+  body[data-view=now]{padding-bottom:calc(var(--nav) + var(--bar) + 12px)}
+  body[data-view=now] .nav{display:flex;bottom:0}
+  body[data-view=now] #msg{bottom:calc(var(--nav) + var(--bar) + 12px)!important}
+  body[data-view=now] #vop:not(#_h){top:auto;bottom:calc(var(--nav) + var(--bar) + 12px)}
+  body[data-view=now] .pbar :is(.pbu,.pbo){transform:rotate(180deg)}
+}
+@media (min-width:900px){body[data-view=now] .nav{bottom:var(--bar)}}
 </style><link rel="stylesheet" id="colcss" href="/colours.css"></head><body>
 <script>/* the look (Light, Dark, Auto), kept per device; Auto follows the device */
 (function(){let v="auto";try{v=localStorage.getItem("hw-look")||"auto";}catch(e){}const m=window.matchMedia("(prefers-color-scheme: light)");
@@ -5409,7 +5508,7 @@ body #vlan{margin-left:auto;flex:none;width:auto;height:var(--h-in);padding:0 34
 <b class="nh n1">Stations</b><a class="ns n1" href="#stations/radio" data-sub="stations/radio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/></svg><span>Internet radio</span></a><a class="ns n1" href="#stations/podcasts" data-sub="stations/podcasts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z"/></svg><span>Podcasts</span></a><b class="nh n3">Browse</b><a class="ns n3" href="#library/ged" data-sub="library/ged"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11.99 18.54l-7.37-5.73L3 14.07l9 7 9-7-1.63-1.27-7.38 5.74zM12 16l7.36-5.73L21 9l-9-7-9 7 1.63 1.27L12 16z"/></svg><span>Genres</span></a><a class="ns n3" href="#library/syd" data-sub="library/syd"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.41 11.58l-9-9C12.05 2.22 11.55 2 11 2H4c-1.1 0-2 .9-2 2v7c0 .55.22 1.05.59 1.42l9 9c.36.36.86.58 1.41.58.55 0 1.05-.22 1.41-.59l7-7c.37-.36.59-.86.59-1.41 0-.55-.23-1.06-.59-1.42zM5.5 7C4.67 7 4 6.33 4 5.5S4.67 4 5.5 4 7 4.67 7 5.5 6.33 7 5.5 7z"/></svg><span>Styles</span></a><a class="ns n3" href="#library/mod" data-sub="library/mod"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.6C7.6 17 2.9 13.3 2.9 8.9 2.9 6.2 5 4.3 7.4 4.3 9.3 4.3 11 5.3 12 7.1 13 5.3 14.7 4.3 16.6 4.3 19 4.3 21.1 6.2 21.1 8.9 21.1 13.3 16.4 17 12 20.6Z"/></svg><span>Moods</span></a><b class="nh n2" id="nlh">Libraries</b></nav>
 <div class="pbar" id="pbar"><a class="pbi" href="#now" title="Open the player"><span class="pba"><i class="wvm" aria-hidden="true"><svg viewBox="1.15 1.15 29.7 29.7"><path d="M-11.5 21.2C-9.5 21.2 -8 10.8 -6 10.8C-4 10.8 -2.5 21.2 -0.5 21.2C1.5 21.2 3 10.8 5 10.8C7 10.8 8.5 21.2 10.5 21.2C12.5 21.2 14 10.8 16 10.8C18 10.8 19.5 21.2 21.5 21.2C23.5 21.2 25 10.8 27 10.8C29 10.8 30.5 21.2 32.5 21.2C34.5 21.2 36 10.8 38 10.8C40 10.8 41.5 21.2 43.5 21.2"/><circle cx="16" cy="16" r="14"/></svg></i><img id="pba" alt=""><i class="pbu" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41 15.41 12 10.83l4.59 4.58L18 14l-6-6-6 6z"/></svg></i><svg class="pbo" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41 15.41 12 10.83l4.59 4.58L18 14l-6-6-6 6z"/></svg></span><span class="pbt"><b id="pbt">-</b><span id="pbs"></span><span id="pbal"></span></span><em id="pbl">Live</em></a><span class="btng pbg"><button type="button" id="pbsh" class="pbx" aria-label="Shuffle" title="Shuffle on / off"><svg viewBox="0 0 24 24"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg></button><button type="button" id="pbp" aria-label="Previous track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button><button type="button" id="pbm" aria-label="Play or pause"><svg viewBox="0 0 24 24" id="pbpp"></svg></button><button type="button" id="pbn" aria-label="Next track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button><button type="button" id="pbrp" class="pbx" aria-label="Repeat song" title="Repeat this song on / off"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4zm-4-2V9h-1l-2 1v1h1.5v4H13z"/></svg></button><button type="button" id="pbdj" class="pbx" aria-label="Guest DJ" title="Guest DJ: picks songs to play between the station’s songs"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v12h16V6H4zM10 7.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zm0 3.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM17 7h1.5v5.2l-3.2 3.3-1.05-1.05 2.75-2.85V7z"/></svg></button><button type="button" id="pbng" class="pbx" aria-label="Night mode" title="Night mode on / off: gently cuts the bass on the speakers"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.3 2a9.9 9.9 0 1 0 9.7 12.2A7.9 7.9 0 0 1 12.3 2z"/></svg></button></span><div class="pbw"><span id="pbps"></span><div id="pbk" title="Click or drag to move through the song"><canvas id="pbwv"></canvas><i id="pbf"></i></div><span id="pbdr"></span></div><div class="srate" id="pbst" title="Your rating, saved in Plex"><div class="stars" role="slider" tabindex="0" aria-label="Your rating" aria-valuemin="0" aria-valuemax="5"></div></div><button type="button" id="pbvo" class="vob hid" aria-label="Hold and speak"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg></button><button type="button" class="pbv" id="pbs2" title="Speaker and volume" aria-label="Speaker and volume" aria-haspopup="dialog"><svg class="sb" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zm-5 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm0 16a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-8a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg><svg class="sv" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg><span id="pbv"></span></button><input type="range" id="pbvr" class="vrl" min="0" max="100" step="1" aria-label="Volume"><button type="button" id="pbmo" title="More" aria-label="More" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg></button></div>
 <div class="card nowc" data-page="now" id="nowc">
- <div class="nhead" ><button type="button" id="nback" title="Close the player" aria-label="Close the player"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg></button><span id="nst"></span><button type="button" id="vob" class="vob hid" aria-label="Hold and speak"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg></button></div>
+ <div class="nhead" ><button type="button" id="nback" title="Close the player" aria-label="Close the player"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg></button><span id="nst"></span></div>
  <div class="head"><div class="art"><i class="wvm" aria-hidden="true"><svg viewBox="1.15 1.15 29.7 29.7"><path d="M-11.5 21.2C-9.5 21.2 -8 10.8 -6 10.8C-4 10.8 -2.5 21.2 -0.5 21.2C1.5 21.2 3 10.8 5 10.8C7 10.8 8.5 21.2 10.5 21.2C12.5 21.2 14 10.8 16 10.8C18 10.8 19.5 21.2 21.5 21.2C23.5 21.2 25 10.8 27 10.8C29 10.8 30.5 21.2 32.5 21.2C34.5 21.2 36 10.8 38 10.8C40 10.8 41.5 21.2 43.5 21.2"/><circle cx="16" cy="16" r="14"/></svg></i><img id="art" alt="" onload="this.style.visibility='visible';this.parentNode.classList.add('has')" onerror="this.style.visibility='hidden';this.parentNode.classList.remove('has')"></div>
  <div class="meta"><div id="title">-</div><div id="artist"></div><div id="album"></div><div class="mline"><span id="year"></span><span id="genre" class="gl"></span><span id="label"></span></div><div class="rline"><div class="rate srate" id="rate"></div><button id="fav" onclick="act('fav')" aria-label="Favourite"><svg viewBox="0 0 24 24"><path d="M12 20.6C7.6 17 2.9 13.3 2.9 8.9 2.9 6.2 5 4.3 7.4 4.3 9.3 4.3 11 5.3 12 7.1 13 5.3 14.7 4.3 16.6 4.3 19 4.3 21.1 6.2 21.1 8.9 21.1 13.3 16.4 17 12 20.6Z"/></svg></button></div><span id="srcb" class="srcb"></span></div></div>
  <div class="seek" id="seek"><canvas id="wave"></canvas><div class="bar"><div id="fill"></div></div><div id="knob"></div></div>
@@ -5423,6 +5522,7 @@ body #vlan{margin-left:auto;flex:none;width:auto;height:var(--h-in);padding:0 34
   <button class="rb" id="nxt" aria-label="Next track, hold to fast forward"><svg viewBox="0 0 24 24"><path d="M12.5 6.5v11l8-5.5zM3.5 6.5v11l8-5.5z"/></svg></button>
   <button class="rb sm" id="ff" aria-label="Scrub forward"><svg viewBox="0 0 24 24"><path d="M13 6v12l8-6zM3 6v12l8-6z"/></svg></button>
   <button class="rb sm" id="rep" onclick="act('repeat')" aria-label="Repeat song"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4zm-4-2V9h-1l-2 1v1h1.5v4H13z"/></svg></button>
+  <button type="button" id="vob" class="rb sm vob hid" aria-label="Hold and speak"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg></button>
  </div>
  <div class="seg ntabs" id="ntabs"><button type="button" data-p="more"><svg class="hi" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 10.5h2V17h-2zM11 7h2v2h-2zM12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16z"/></svg><span>Details</span></button><button type="button" data-p="queue"><svg class="hi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h12v2H4zM4 11h12v2H4zM4 16h8v2H4zM15 14.5v6l5-3z"/></svg><span>Queue</span></button><button type="button" data-p="lyrics"><svg class="hi" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 3H4a2 2 0 0 0-2 2v16l4-4h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 12H5.2L4 16.2V5h16v10zM7 7h10v2H7zM7 11h7v2H7z"/></svg><span>Lyrics</span></button><button type="button" data-p="dj"><svg class="hi" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v12h16V6H4zM10 7.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zm0 3.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM17 7h1.5v5.2l-3.2 3.3-1.05-1.05 2.75-2.85V7z"/></svg><span id="djn">DJ</span></button><button type="button" id="nsng" onclick="busy(this,'trackradio')"><svg class="hi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg><span>Similar songs</span></button><button type="button" id="nalb" onclick="busy(this,'albumradio')"><svg class="hi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 14.5c-2.49 0-4.5-2.01-4.5-4.5S9.51 7.5 12 7.5s4.5 2.01 4.5 4.5-2.01 4.5-4.5 4.5zm0-5.5c-.55 0-1 .45-1 1s.45 1 1 1 1-.45 1-1-.45-1-1-1z"/></svg><span>Similar albums</span></button><button type="button" id="nsp" aria-haspopup="dialog"><svg class="hi" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zm-5 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm0 16a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-8a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg><span id="nspn">Speaker</span></button></div>
  <div class="nx" id="nx"></div>
@@ -5464,7 +5564,7 @@ body #vlan{margin-left:auto;flex:none;width:auto;height:var(--h-in);padding:0 34
 <div class="tlr" id="sayr"><div class="stseg" id="sayon"><button type="button" data-v="off">Off</button><button type="button" data-v="device">This device</button><button type="button" data-v="speaker">Speaker</button></div><span class="tlk">Speak the answers on</span></div>
 <div class="tlr" id="vlanr"><select id="vlan" aria-label="Language"></select><span class="tlk">Language</span></div>
 <div id="vocl"></div>
-<div class="ngn">Tap a voice to use it, or the speaker sign to hear it. One with a size is downloaded first.</div>
+<div class="ngn">Tap a voice to use it, or tap the speaker icon to hear a sample. If a size is shown, the voice will be downloaded first.</div>
 </div></details>
 <details data-k="sch"><summary><span class="an">Schedule and night</span><span class="as" id="sum-sch"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab" id="sch">
 <div id="schl"></div><div class="scha"><input type="text" id="scht" placeholder="06:30" inputmode="numeric" maxlength="5" autocomplete="off" aria-label="Start time, 24-hour"><select id="schs"></select><button type="button" id="schb">Add</button></div>
@@ -5628,7 +5728,7 @@ function navOn(){const tab=VIEW==='now'?VPREV:VIEW,o=VIEW==='library'&&[...docum
  document.querySelectorAll('.nav .ns').forEach(a=>{a.classList.toggle('on',a===s);if(a===s)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
  document.querySelectorAll('.nav a[data-go]').forEach(a=>{const on=a.dataset.go===tab;a.classList.toggle('on',on);a.classList.toggle('in',on&&!!s);if(on&&!s)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});}
 function setView(){let [v,k]=location.hash.slice(1).split('/');if(!VIEWS.includes(v))v='home';const was=NSUB;NSUB=decodeURIComponent(k||'');
- if(v===VIEW){if(was!==NSUB||NSUB){if(!NSUB){window.scrollTo(0,0);if(v==='library'){document.querySelectorAll('.brw .tabs button').forEach(b=>{const d=$(b.dataset.d);if(d)d.open=false;});if(SM!=='all')setSM('all');}}subView();}return;}if(VIEW&&VIEW!=='now')VPREV=VIEW;VIEW=v;document.body.dataset.view=v;window.scrollTo(0,0);
+ if(v===VIEW){if(was!==NSUB||NSUB){if(!NSUB){window.scrollTo(0,0);if(v==='library'){document.querySelectorAll('.brw .tabs button').forEach(b=>{const d=$(b.dataset.d);if(d)d.open=false;});if(SM!=='all')setSM('all');}}subView();}return;}if(VIEW&&VIEW!=='now')VPREV=VIEW;VIEW=v;document.body.dataset.view=v;{const o=v==='now'?'Close the player':'Open the player',l=document.querySelector('.pbi');l.title=o;l.setAttribute('aria-label',o);}window.scrollTo(0,0);
  document.querySelectorAll('[data-page]').forEach(e=>e.classList.toggle('off-v',!e.dataset.page.split(' ').includes(v)));
  document.querySelectorAll('.off-v details[open]').forEach(d=>{d.open=false;});  // what was open on the page just left: it is closed on coming back
  navOn();  // the player has no tab of its own: the page it was opened from stays lit
@@ -6593,7 +6693,7 @@ $('sayon').addEventListener('click',async e=>{const b=e.target.closest('button')
 let vocT=0,vocG='',vocL='';  // vocL: the voice to hear when its download is done
 const sayDraw=v=>[...$('sayon').children].forEach(b=>b.classList.toggle('on',b.dataset.v===v));
 $('vlan').onchange=()=>{vocG=$('vlan').value;loadVoc();};
-async function vocTry(v){voOpen();vocL='';try{const j=await (await fetch('/api/voicetry?v='+v,{method:'POST'})).json();if(j.again)vocL=v;if(j.sound)voPlay(j.sound);if(j.status)say(j.status);}catch(e){say('Failed');}loadVoc();}
+async function vocTry(v){voOpen();vocL='';try{const j=await (await fetch('/api/voicetry?v='+v,{method:'POST'})).json();if(j.again)vocL=v;if(j.sound)voPlay(j.sound,j.more);if(j.status)say(j.status);}catch(e){say('Failed');}loadVoc();}
 async function loadVoc(){clearTimeout(vocT);let d;try{d=await (await fetch('/api/voices')).json();}catch(e){return;}
  sayDraw(d.say);$('sayr').classList.toggle('hid',!d.speaks);const c=d.voices.find(v=>v.cur);$('sum-voc').textContent=!d.speaks?'':d.say==='off'?'answers only shown':(c?c.name:'')+(d.say==='device'?' \u00b7 on this device':' \u00b7 on the speaker');
  /* the language: the one of the voice in use, until another is picked to look at its voices */
@@ -6789,15 +6889,19 @@ function libExtra(inp,box,mode){const q=$(inp).value.toLowerCase().trim();if(q.l
    box.appendChild(e);});});}
 $('ntabs').onclick=e=>{const b=e.target.closest('[data-p]');if(b)nowTab(b.dataset.p);};
 document.querySelector('.nhead').onclick=()=>go(VPREV);
+document.querySelector('.pbi').addEventListener('click',e=>{if(VIEW==='now'){e.preventDefault();go(VPREV);}});
 /* voice control: hold, speak, let go. The recording goes to this server and nowhere else; what was meant comes back as
    actions of this page, which are then done as if they were tapped */
 const VOB=[$('vob'),$('pbvo')],voCl=(on,...c)=>VOB.forEach(b=>c.forEach(x=>b.classList.toggle(x,on)));
-const VO={held:false,busy:false,st:null,cx:null,rec:null,raf:0,max:0,hide:0,ses:null,out:null,src:null};
+const VO={held:false,busy:false,st:null,cx:null,rec:null,raf:0,max:0,hide:0,ses:null,out:null,src:null,run:null,all:[]};
 /* an answer spoken by this device: a browser only plays what a tap has allowed, so the player is opened when the button is touched */
 function voOpen(){try{if(!VO.out)VO.out=new (window.AudioContext||window.webkitAudioContext)();if(VO.out.state!=='running')VO.out.resume().catch(()=>{});}catch(e){}}
-function voQuiet(){if(VO.src){const s=VO.src;VO.src=null;try{s.stop();}catch(e){}}}
-async function voPlay(b64){voOpen();voQuiet();try{const b=await VO.out.decodeAudioData(Uint8Array.from(atob(b64),c=>c.charCodeAt(0)).buffer);const s=VO.src=VO.out.createBufferSource();s.buffer=b;s.connect(VO.out.destination);
-  s.onended=()=>{if(VO.src===s)VO.src=null;};s.start();}catch(e){VO.src=null;}}
+function voQuiet(){VO.run=null;VO.src=null;VO.all.splice(0).forEach(s=>{try{s.stop();}catch(e){}});}
+async function voPlay(b64,more){voOpen();voQuiet();let end=0;const run=VO.run={};try{while(b64&&VO.run===run){
+  const rest=more?fetch('/api/voicesay?k='+encodeURIComponent(more),{method:'POST'}).then(r=>r.json()).catch(()=>({})):null;  // the next part, while this one is heard
+  const b=await VO.out.decodeAudioData(Uint8Array.from(atob(b64),c=>c.charCodeAt(0)).buffer);if(VO.run!==run)return;
+  const s=VO.src=VO.out.createBufferSource();s.buffer=b;s.connect(VO.out.destination);s.onended=()=>{if(VO.src===s)VO.src=null;};
+  const at=Math.max(VO.out.currentTime,end);s.start(at);end=at+b.duration;VO.all.push(s);const j=rest?await rest:{};b64=j.sound;more=j.more;}}catch(e){VO.src=null;}}
 function voSay(t,said,keep){clearTimeout(VO.hide);$('vop').classList.remove('hid','rec');$('vos').textContent=said?'You said: '+said:'';$('vot').textContent=t;if(!keep)VO.hide=setTimeout(()=>$('vop').classList.add('hid'),said?7000:5000);}
 const voMusic=on=>fetch('/api/voice'+(on?'on':'off'),{method:'POST'}).catch(()=>{});
 function voEnd(){clearTimeout(VO.max);cancelAnimationFrame(VO.raf);if(VO.st)VO.st.getTracks().forEach(t=>t.stop());VO.st=null;if(VO.cx)VO.cx.close().catch(()=>{});VO.cx=null;VO.rec=null;voCl(false,'rec','wait');
@@ -6822,7 +6926,7 @@ async function voDown(){if(VO.held||VO.busy)return;voOpen();voQuiet();
 function voUp(){voOpen();if(!VO.held)return;VO.held=false;if(VO.rec&&VO.rec.state==='recording')VO.rec.stop();}
 async function voSend(b){try{const j=await (await fetch('/api/voice',{method:'POST',body:b})).json();let t=j.say||j.status||'Failed',ok=1;
   for(const a of j.acts||[]){voSay(t+'\u2026',j.said,true);const m=(await (await fetch('/api/'+a,{method:'POST'})).json()).status||'';if(/fail|\bnot?\b|cannot|can't|unknown|nothing|still|unavailable|lock|PIN/i.test(m)){t=m;ok=0;break;}}
-  voSay(t,j.said);if(j.k)fetch('/api/voicesay?ok='+ok+'&k='+encodeURIComponent(j.k),{method:'POST'}).then(r=>r.json()).then(a=>{if(a.sound&&!VO.held)voPlay(a.sound);}).catch(()=>{});}
+  voSay(t,j.said);if(j.k)fetch('/api/voicesay?ok='+ok+'&k='+encodeURIComponent(j.k),{method:'POST'}).then(r=>r.json()).then(a=>{if(a.sound&&!VO.held)voPlay(a.sound,a.more);}).catch(()=>{});}
  catch(e){voSay('Homewave did not answer');}refresh();}
 /* the side menu: which items are the first and last of their group, in the order they are shown */
 function navEnds(){const it=[...document.querySelectorAll('.nav>:not(.brand)')].filter(x=>x.offsetParent||x.getClientRects().length).sort((a,b)=>a.offsetTop-b.offsetTop);
@@ -7321,11 +7425,12 @@ class H(BaseHTTPRequestHandler):
             if a.startswith('voicesay?'):  # what was asked for is done (or not): say so on the speaker
                 qs = urllib.parse.parse_qs(a.split('?', 1)[1])
                 text = voice.answers.take(qs.get('k', [''])[0])
-                if text and qs.get('ok', ['1'])[0] != '1':
-                    text = "That didn't work"
-                d, on = {'spoken': False}, voice.where() if text and voice.wanted() else 'off'
+                on = voice.where() if text and voice.wanted() else 'off'
+                if on != 'off' and qs.get('ok', ['1'])[0] != '1':
+                    text = voice.answers.begin("That didn't work")
+                d = {'spoken': False}
                 if on == 'device':
-                    d['sound'] = base64.b64encode(voice.answers.wav(text, same=os.path.exists(LISTEN))).decode()
+                    d = voice_sound(text)
                 sink = R['sink_name']() if on == 'speaker' and radio_on(False) else None
                 if sink:
                     threading.Thread(target=voice.answers.say, args=(text, sink), daemon=True).start()
@@ -7338,6 +7443,8 @@ class H(BaseHTTPRequestHandler):
             if a == 'voice':
                 n = int(self.headers.get('Content-Length') or 0)
                 if not voice.ready() or not 0 < n <= voice.LIMIT:
+                    if 0 < n <= voice.LIMIT:
+                        self.rfile.read(n)  # taken in first, or the browser never sees the answer
                     self.close_connection = True
                     r = {'say': 'This recording is too large' if voice.ready() else 'Voice control is not installed', 'acts': []}
                 else:

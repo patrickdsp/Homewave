@@ -23,7 +23,8 @@ def what(current, followed):
     out = [p for p in glob.glob(CACHE + '/*.json') if os.path.basename(p)[:-5] not in KEEP | {playing}]
     # podcasts: pictures, which come back when they are shown, and what is left of shows no longer followed
     out += [p for p in glob.glob(CACHE + '/podcasts/*') if p.endswith('.img') or p.endswith('.json') and os.path.basename(p)[:-5] not in followed]
-    out += [p for d in (CACHE, CACHE + '/podcasts', CACHE + '/art', radiocfg.CFG, radiocfg.CFG + '/voice/voices') for x in ('tmp', 'part') for p in glob.glob(f'{d}/*.{x}') if _old(p)]
+    out += glob.glob(CACHE + '/voice/*.s16')  # spoken answers, made again when they are needed
+    out += [p for d in (CACHE, CACHE + '/voice', CACHE + '/podcasts', CACHE + '/art', radiocfg.CFG, radiocfg.CFG + '/voice/voices') for x in ('tmp', 'part') for p in glob.glob(f'{d}/*.{x}') if _old(p)]
     out += [p for p in ('/tmp/radio-sorted.m3u', '/tmp/radio-rest.m3u', '/tmp/radio-deck.m3u', '/tmp/radio-skipped', *glob.glob('/tmp/radio*.tmp')) if _old(p)]
     return [p for p in out if os.path.isfile(p) and not os.path.islink(p)]
 
