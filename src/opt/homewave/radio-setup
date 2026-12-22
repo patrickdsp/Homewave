@@ -155,7 +155,7 @@ def track_progress(key):
 
 def setup_libraries():
     head('Libraries')
-    print('Pick the Plex music libraries to use. Each station can then play from all of them or only some.')
+    print('Pick the Plex music libraries to use. Only libraries marked as music in Plex are listed. Each station can then play from all of them or only some.')
     secs = [d for d in plex_get('/library/sections').iter('Directory') if d.get('type') == 'artist']
     if not secs:
         print('  No music libraries found in Plex.')
