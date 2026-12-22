@@ -240,6 +240,15 @@ class Spoken(Music):
         self.wait(lambda: voice.duck.thread is None and self.p[0].volume == 100)
         self.assertEqual(open(self.dir.name + '/played').read(), f'--device=my_sink {2 * int(22050 * .4) + 2 * 1000 * 13}\n')
 
+    def test_on_the_device_the_speakers_stay_as_they_are(self):
+        a = voice.Answers()
+        self.assertEqual(a.wav('Playing Funk')[:4], b'RIFF')
+        time.sleep(.5)
+        self.assertEqual(self.p[0].seen, [])
+        a.wav('Playing Funk', same=True)  # the music plays there too
+        self.wait(lambda: self.p[0].volume < 50.2)
+        self.wait(lambda: voice.duck.thread is None and self.p[0].volume == 100)
+
     def test_speaking_again_stops_the_answer(self):
         a = voice.Answers()
         t = threading.Thread(target=a.say, args=('A long answer', 'my_sink'))

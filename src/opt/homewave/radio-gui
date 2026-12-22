@@ -2754,7 +2754,7 @@ def voice_try(v):
         return {'status': 'Unknown voice'}
     text = f'Hello, I am {voice.VOICES[v].name}. Playing something by Miles Davis.'
     if voice.where() == 'device':  # the page asks again when the download is done
-        return {'status': '', 'sound': base64.b64encode(voice.answers.wav(text, v)).decode()} if voice.have(v) else {'status': voice.pick(v, lambda v: None), 'again': True}
+        return {'status': '', 'sound': base64.b64encode(voice.answers.wav(text, v, os.path.exists(LISTEN))).decode()} if voice.have(v) else {'status': voice.pick(v, lambda v: None), 'again': True}
     if not R['sink_name']():
         return {'status': 'No speaker to play it on'}
 
@@ -6795,9 +6795,9 @@ const VOB=[$('vob'),$('pbvo')],voCl=(on,...c)=>VOB.forEach(b=>c.forEach(x=>b.cla
 const VO={held:false,busy:false,st:null,cx:null,rec:null,raf:0,max:0,hide:0,ses:null,out:null,src:null};
 /* an answer spoken by this device: a browser only plays what a tap has allowed, so the player is opened when the button is touched */
 function voOpen(){try{if(!VO.out)VO.out=new (window.AudioContext||window.webkitAudioContext)();if(VO.out.state!=='running')VO.out.resume().catch(()=>{});}catch(e){}}
-function voQuiet(){if(VO.src){const s=VO.src;VO.src=null;try{s.stop();}catch(e){}voMusic(false);}}
+function voQuiet(){if(VO.src){const s=VO.src;VO.src=null;try{s.stop();}catch(e){}}}
 async function voPlay(b64){voOpen();voQuiet();try{const b=await VO.out.decodeAudioData(Uint8Array.from(atob(b64),c=>c.charCodeAt(0)).buffer);const s=VO.src=VO.out.createBufferSource();s.buffer=b;s.connect(VO.out.destination);
-  s.onended=()=>{if(VO.src===s){VO.src=null;voMusic(false);}};s.start();}catch(e){VO.src=null;voMusic(false);}}
+  s.onended=()=>{if(VO.src===s)VO.src=null;};s.start();}catch(e){VO.src=null;}}
 function voSay(t,said,keep){clearTimeout(VO.hide);$('vop').classList.remove('hid','rec');$('vos').textContent=said?'You said: '+said:'';$('vot').textContent=t;if(!keep)VO.hide=setTimeout(()=>$('vop').classList.add('hid'),said?7000:5000);}
 const voMusic=on=>fetch('/api/voice'+(on?'on':'off'),{method:'POST'}).catch(()=>{});
 function voEnd(){clearTimeout(VO.max);cancelAnimationFrame(VO.raf);if(VO.st)VO.st.getTracks().forEach(t=>t.stop());VO.st=null;if(VO.cx)VO.cx.close().catch(()=>{});VO.cx=null;VO.rec=null;voCl(false,'rec','wait');
@@ -7325,7 +7325,7 @@ class H(BaseHTTPRequestHandler):
                     text = "That didn't work"
                 d, on = {'spoken': False}, voice.where() if text and voice.wanted() else 'off'
                 if on == 'device':
-                    d['sound'] = base64.b64encode(voice.answers.wav(text)).decode()
+                    d['sound'] = base64.b64encode(voice.answers.wav(text, same=os.path.exists(LISTEN))).decode()
                 sink = R['sink_name']() if on == 'speaker' and radio_on(False) else None
                 if sink:
                     threading.Thread(target=voice.answers.say, args=(text, sink), daemon=True).start()

@@ -7,7 +7,7 @@ out, so a voice can do nothing that a tap could not, and the PIN lock holds for 
 The answer is spoken by Piper (speak.py), when that is installed and switched on: on the speaker in use, or by the page
 it was asked on.
 
-While someone speaks, or the answer is spoken, the music goes down by 18 dB, on the player's own volume, which nothing else in Homewave uses:
+While someone speaks, or the answer is spoken on the speaker, the music goes down by 18 dB, on the player's own volume, which nothing else in Homewave uses:
 the volume of the speaker stays what it was.
 """
 import collections, difflib, hashlib, json, mmap, os, re, secrets, shutil, socket, struct, subprocess, sys, threading, time, unicodedata, urllib.parse, urllib.request
@@ -663,12 +663,14 @@ class Answers:
             sound = b''
         return sound[4:], struct.unpack('<I', sound[:4])[0] if len(sound) > 4 else 1
 
-    def wav(self, text, v=None):
-        """The sentence as a sound file, for the page to play where someone spoke. The music goes down for as long as it lasts."""
+    def wav(self, text, v=None, same=False):
+        """The sentence as a sound file, for the page to play where someone spoke. The speakers stay as they are; only music that
+        plays on that same device (same) goes down for as long as it lasts."""
         sound, rate = self.make(text, v)
         if not sound:
             return b''
-        duck.down(len(sound) / 2 / rate + 1)
+        if same:
+            duck.down(len(sound) / 2 / rate + 1)
         return struct.pack('<4sI4s4sIHHIIHH4sI', b'RIFF', 36 + len(sound), b'WAVE', b'fmt ', 16, 1, 1, rate, 2 * rate, 2, 16, b'data', len(sound)) + sound
 
     def say(self, text, sink, v=None):
