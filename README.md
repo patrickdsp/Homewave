@@ -1,4 +1,4 @@
-# Homewave 2.5.6
+# Homewave 2.6
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Website](https://patrickdsp.github.io/Homewave/)** · **[Home Assistant](https://github.com/patrickdsp/homewave-ha)**
 
@@ -49,6 +49,7 @@ The [wiki](https://github.com/patrickdsp/Homewave/wiki) is the manual, with ever
 - **AirPlay 2**, with pairing, and groups that play in sync.
 - **[AES67](https://github.com/patrickdsp/Homewave/wiki/AES67)** and RAVENNA gear, at 44.1 to 192 kHz.
 - **Line out:** the server's own outputs, at each song's rate or one you pick.
+- **Google Cast** (new, not tested on a real speaker yet): Chromecast, Nest and other speakers with Cast built in, lossless.
 
 ### Use it anywhere
 - The web player works in any browser at home, phones included, in a light, dark or automatic look with colours you can
@@ -152,6 +153,9 @@ program. `sudo apt remove homewave` removes only the program.
 - Homewave plays to one speaker, or one group of AirPlay 2 speakers in sync, at a time.
 - AirPlay 2 comes with the packages for Ubuntu 26.04 and Debian 13. It is tested with a Mac's AirPlay Receiver; other
   AirPlay 2 speakers are expected to work. AES67 is tested on a RAVENNA network.
+- Google Cast is new and was only tested with a simulated speaker so far. Songs are sent as 24-bit FLAC at 44.1 kHz; pausing
+  is immediate, and other changes are heard after the few seconds a Cast speaker keeps ready. The speaker fetches the music
+  from port 7683, which `homewave-setup ports` opens once a Cast speaker is added.
 - AirPlay 2 and AES67 both use the PTP ports, so one of them runs at a time.
 - Homewave talks to your Plex server and your speakers. It contacts plex.tv to sign in, to show your account's name and for
   another Plex server you connect, and
@@ -187,6 +191,12 @@ Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/p
 [Troubleshooting](https://github.com/patrickdsp/Homewave/wiki/Troubleshooting) when something does not work.
 
 ## Changelog
+
+**2.6**
+
+*Added*
+- Google Cast speakers: the ones on your network are listed in Settings > Speakers. Lossless, with the volume the same in
+  Homewave and on the speaker. Not tested on a real speaker yet
 
 **2.5.6** (2026-12-22)
 

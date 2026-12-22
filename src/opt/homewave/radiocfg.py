@@ -1400,6 +1400,8 @@ def speaker_up(dev):
         return aes67_sink() is not None
     if is_line(dev):
         return line_sink(dev[5:]) is not None
+    if is_cast(dev):
+        return cast_sink(dev[5:]) is not None
     try:
         r = subprocess.run(['bluetoothctl', 'info', dev], capture_output=True, text=True, timeout=5)
         return 'Connected: yes' in r.stdout
@@ -1414,9 +1416,24 @@ def is_line(dev):
     return str(dev).startswith('line:')
 
 
+# ---- Google Cast speakers: in speakers.json as 'cast:<the device's id>' (googlecast.py) ----
+
+CAST_SINK = 'cast_sink.'
+CAST_PORT = 7683  # where a Cast speaker gets the music
+
+
+def is_cast(dev):
+    return str(dev).startswith('cast:')
+
+
+def cast_sink(key):
+    """The output of a Cast speaker; it is there while the speaker is on the network."""
+    return line_sink(CAST_SINK + key)
+
+
 def not_bt(dev):
     """A speaker that is not Bluetooth: nothing to pair or connect."""
-    return is_airplay(dev) or is_aes67(dev) or is_line(dev)
+    return is_airplay(dev) or is_aes67(dev) or is_line(dev) or is_cast(dev)
 
 
 def line_outputs():
@@ -2120,12 +2137,16 @@ def iface():
     return _IFACE[1]
 
 
+def speakers():
+    try:
+        return json.load(open(CFG + '/speakers.json'))
+    except (OSError, ValueError):
+        return {}
+
+
 def speaker_dev():
     """The picked speaker: a Bluetooth address, 'airplay:<name>', or 'web' when none is set up."""
-    try:
-        sp = json.load(open(CFG + '/speakers.json'))
-    except (OSError, ValueError):
-        sp = {}
+    sp = speakers()
     try:
         return sp[open(CFG + '/speaker').read().strip()]
     except (OSError, KeyError):

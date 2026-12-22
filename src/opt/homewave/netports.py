@@ -2,7 +2,7 @@
 
 Used by homewave-setup, the web player and, as root, homewave-aes67. It only reads; nothing here changes
 the firewall."""
-import ipaddress, json, os, re, subprocess
+import ipaddress, json, os, pwd, re, subprocess
 
 A2 = '/opt/homewave/airplay2/bin/pw-airplayd'
 # addresses meant for home and office networks, and the range VPNs such as Tailscale use
@@ -20,7 +20,20 @@ def needed(web=None):
              ('9875', 'udp', 'AES67 stream announcements (SAP)')]
     if os.path.exists(A2):
         rows.append(('6011-6012', 'udp', 'AirPlay 2 control and timing'))
+    if has_cast():
+        rows.append(('7683', 'tcp', 'Google Cast speakers fetching the music'))
     return rows
+
+
+def has_cast():
+    """Whether there is a Google Cast speaker in the speaker list; only then its port is used."""
+    try:
+        who = os.environ.get('SUDO_USER') if os.geteuid() == 0 else None
+        home = pwd.getpwnam(who).pw_dir if who else os.path.expanduser('~')
+        with open(home + '/Homewave/speakers.json') as f:
+            return any(str(v).startswith('cast:') for v in json.load(f).values())
+    except (OSError, ValueError, KeyError, AttributeError):
+        return False
 
 
 # ---------------------------------------------------------------- networks
