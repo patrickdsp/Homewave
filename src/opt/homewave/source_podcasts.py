@@ -3,7 +3,7 @@
 Shows are found by name in Apple's podcast directory, which only gets the words searched for, or by the address
 of their feed. What a feed says is kept in ~/Homewave/cache/podcasts, so lists open at once and work while a
 feed is out of reach. Episodes play straight from the podcast's own server."""
-import email.utils, hashlib, html, ipaddress, json, os, re, socket, threading, time, urllib.error, urllib.parse, urllib.request
+import email.utils, hashlib, html, ipaddress, json, math, os, re, socket, subprocess, threading, time, urllib.error, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 import radiocfg, sources
 
@@ -318,3 +318,74 @@ def refresh_watch():
                 print('podcast feed:', type(e).__name__, flush=True)
             time.sleep(2)
         time.sleep(600)
+
+
+# ---------------------------------------------------------------- loudness
+LEVEL = -18    # LUFS, where Plex brings songs to
+UNKNOWN = -16  # what most podcasts are made at: used until an episode has been measured
+LOUD = CACHE + '-loudness.json'  # show -> episode -> [LUFS, loudest peak in dB]
+
+
+def _loudness():
+    try:
+        return json.load(open(LOUD))
+    except (OSError, ValueError):
+        return {}
+
+
+def _hear(link, at):
+    """(LUFS, peak) of half a minute from this second on, or None."""
+    try:
+        r = subprocess.run(['ffmpeg', '-hide_banner', '-nostdin'] + (['-user_agent', AGENT, '-rw_timeout', '15000000'] if link.startswith('http') else [])
+                           + ['-ss', str(at), '-t', '30', '-i', link, '-vn', '-af', 'ebur128=peak=true', '-f', 'null', '-'],
+                           capture_output=True, text=True, errors='replace', timeout=60).stderr.rpartition('Summary:')[2]
+    except (OSError, subprocess.SubprocessError):
+        return None
+    v, p = re.search(r'I:\s+(-?[\d.]+) LUFS', r), re.search(r'Peak:\s+(-?[\d.]+) dBFS', r)
+    return (float(v[1]), float(p[1]) if p else 0.0) if v and -45 < float(v[1]) < 0 else None
+
+
+def loudness(link, dur):
+    """[LUFS, peak] of an episode, from two pieces well inside it, where there is no opening music."""
+    got = [x for x in (_hear(link, int(dur * f)) for f in ((.25, .6) if dur and dur > 120 else (0,))) if x]
+    if not got:
+        return None
+    return [round(10 * math.log10(sum(10 ** (v / 10) for v, _ in got) / len(got)), 1), max(p for _, p in got)]
+
+
+def level(l):
+    """How much to turn an episode up or down, so it is as loud as the music: up by 6 dB at most, and never into clipping."""
+    return round(max(-15, min(6, LEVEL - l[0], max(0, -1.5 - l[1]))), 1)
+
+
+def gain(gid, item):
+    """(how much to turn it up or down, whether that was measured). Until it is measured: like the show's other episodes."""
+    d = _loudness().get(gid) or {}
+    if item in d:
+        return level(d[item]), True
+    if d:
+        return level([sum(x[0] for x in d.values()) / len(d), max(x[1] for x in d.values())]), False
+    return float(LEVEL - UNKNOWN), False
+
+
+def measure(gid, item):
+    """Listen to an episode on the side and keep how loud it is; how much to turn it up or down, or None."""
+    settings = (sources.load().get(SID) or {}).get('settings') or {}
+    d, e = _episode(settings, gid, item)
+    l = loudness(_checked(e['link'], d.get('home')), e.get('dur'))
+    if not l:
+        return None
+    with _loud:
+        a = _loudness()
+        s = a.setdefault(gid, {})
+        s[item] = l
+        while len(s) > 50:
+            s.pop(next(iter(s)))
+        os.makedirs(os.path.dirname(LOUD), exist_ok=True)
+        with open(LOUD + '.tmp', 'w') as f:
+            json.dump(a, f)
+        os.replace(LOUD + '.tmp', LOUD)
+    return level(l)
+
+
+_loud = threading.Lock()

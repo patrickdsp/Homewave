@@ -293,8 +293,8 @@ def prune():
 
 # ---------------------------------------------------------------- loudness
 
-def measure(gid):
-    """Listen to half a minute of a station, on the side, and keep how loud it is."""
+def measure(gid, item=None):
+    """Listen to half a minute of a station, on the side, and keep how loud it is; how much to turn it down, or None."""
     s = stations().get(gid)
     if not s or s.get('lufs') is not None:
         return
@@ -311,9 +311,15 @@ def measure(gid):
         if gid in st:
             st[gid]['lufs'] = float(v[-1])
     sources._change(put)
+    return level(float(v[-1]))
 
 
-def gain(gid):
-    """How much to turn a station down, so it is as loud as the music. It is never turned up."""
+def level(v):
+    return round(max(-15, min(0, LEVEL - v)), 1)
+
+
+def gain(gid, item=None):
+    """(how much to turn a station down, so it is as loud as the music, whether that was measured). It is never turned up:
+    what comes next on it is not known."""
     v = (stations().get(gid) or {}).get('lufs')
-    return round(max(-15, min(0, LEVEL - (UNKNOWN if v is None else v))), 1)
+    return level(UNKNOWN if v is None else v), v is not None

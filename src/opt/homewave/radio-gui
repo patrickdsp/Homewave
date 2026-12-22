@@ -5317,6 +5317,66 @@ body #vlan{margin-left:auto;flex:none;width:auto;height:var(--h-in);padding:0 34
 #vot a{color:var(--acc)}
 #vol5{display:flex;align-items:center;justify-content:center;gap:3px;height:26px;margin-top:4px}
 #vol5 i{width:3px;height:3px;border-radius:2px;background:var(--acc)}
+/* ---- neighbours are one block: what you point at lights up as a part of it, round only at the ends of the block.
+   The play button stays a circle, and what is beside it goes around that ---- */
+.lrw .lrm:not(:last-child),.rfw .hr:not(:last-child){border-radius:var(--r) 0 0 var(--r)}
+.lrw .lrd,body:is([data-view=stations],[data-view=library]) .rfw .lrd{align-self:stretch;height:auto;border-radius:0}
+.lrw .lrd:last-child,body:is([data-view=stations],[data-view=library]) .rfw .lrd:last-child{border-radius:0 var(--r) var(--r) 0}
+#vocl .lrd+.lrd{border-radius:0}
+#vocl .lrd[aria-label^=Listen]{border-radius:0 var(--r) var(--r) 0}
+.vgrp{overflow:hidden;border-radius:var(--r);background:var(--ctl)}
+.vgrp .lrw{border-bottom:0;padding:0!important}
+.vgrp .lrw+.lrw{border-top:1px solid rgba(var(--ink),.1)}
+.vgrp .lrw>*:not(#_h){border-radius:0}
+.vgrp .lrm{padding-left:14px}
+.vgrp .lrd{border-left:1px solid rgba(var(--ink),.1);width:48px}
+/* rows of settings under each other */
+#setl .ab :is(.tlr,.btr,.srcr):has(+:is(.tlr,.btr,.srcr):not(.hid)):not(#_h#_h){border-bottom-left-radius:0!important;border-bottom-right-radius:0!important}
+#setl .ab :is(.tlr,.btr,.srcr)+:is(.tlr,.btr,.srcr):not(#_h#_h){margin-top:0!important;border-top:1px solid rgba(var(--ink),.1)!important;border-top-left-radius:0!important;border-top-right-radius:0!important}
+#setl #btl:not(#_h){gap:0!important}
+#setl.acc:not(#_h){gap:0}
+#setl.acc>details:not(#_h#_h){border-radius:0!important;margin:0}
+#setl.acc>details+details{box-shadow:inset 0 1px 0 var(--line)}
+#setl.acc>details:not(#_h#_h)>summary{border-radius:0!important}
+#setl.acc>details:first-child:not(#_h#_h),#setl.acc>details:first-child:not(#_h#_h)>summary{border-radius:var(--r) var(--r) 0 0!important}
+#setl.acc>details:last-of-type:not(#_h#_h),#setl.acc>details:last-of-type:not([open]):not(#_h#_h)>summary{border-radius:0 0 var(--r) var(--r)!important}
+#scht:not(#_h),#schs:not(#_h),#schb:not(#_h){margin:0!important;height:var(--h)!important}
+.scha:has(#scht){gap:1px!important}
+#scht:not(#_h){border-radius:var(--r) 0 0 var(--r)!important}
+#schs:not(#_h){border-radius:0!important}
+#schb:not(#_h){border-radius:0 var(--r) var(--r) 0!important}
+@media (min-width:601px){
+  #pbar .pbg:not(#_h#_h#_h#_h#_h#_h#_h#_h#_h#_h)>button{height:44px;border-radius:0!important}
+  #pbar .pbg:not(#_h#_h#_h#_h#_h#_h#_h#_h#_h#_h)>#pbm{position:relative;z-index:1;height:40px;border-radius:50%!important}
+  #pbar .pbg:not(#_h#_h#_h#_h#_h#_h#_h#_h#_h#_h)>#pbp{width:65px;margin-right:-23px;padding:0 23px 0 0!important;border-radius:var(--r) 0 0 var(--r)!important;-webkit-mask-image:radial-gradient(circle at 100% 50%,transparent 22.5px,#000 23px);mask-image:radial-gradient(circle at 100% 50%,transparent 22.5px,#000 23px)}
+  #pbar .pbg:not(#_h#_h#_h#_h#_h#_h#_h#_h#_h#_h)>#pbn{width:65px;margin-left:-23px;padding:0 0 0 23px!important;border-radius:0 var(--r) var(--r) 0!important;-webkit-mask-image:radial-gradient(circle at 0 50%,transparent 22.5px,#000 23px);mask-image:radial-gradient(circle at 0 50%,transparent 22.5px,#000 23px)}
+}
+@media (min-width:1040px){
+  #pbar .pbg:not(#_h#_h#_h#_h#_h#_h#_h#_h#_h#_h)>:is(#pbp,#pbn){border-radius:0!important}
+  #pbar .pbg:not(#_h#_h#_h#_h#_h#_h#_h#_h#_h#_h)>#pbsh{border-radius:var(--r) 0 0 var(--r)!important}
+  #pbar .pbg:not(#_h#_h#_h#_h#_h#_h#_h#_h#_h#_h)>#pbng{border-radius:0 var(--r) var(--r) 0!important}
+}
+@media (min-width:1150px){
+  #pbar{--g:10px}
+  #pbar #pbvo:not(.hid){margin-right:calc(-1*var(--g));border-radius:var(--r) 0 0 var(--r)}
+  #pbar #pbvo:not(.hid)+.pbv:not(#_h#_h#_h#_h#_h#_h#_h#_h#_h#_h){height:44px;border-radius:0 var(--r) var(--r) 0!important}
+}
+@media (min-width:900px){
+  .nav{gap:0}
+  .nav a:not(.brand),.nav .ns{height:34px;min-height:34px;border-radius:0}
+  .nav a.jt:not(.brand):not(#_h){border-top-left-radius:var(--r);border-top-right-radius:var(--r)}
+  .nav a.jb:not(.brand):not(#_h){border-bottom-left-radius:var(--r);border-bottom-right-radius:var(--r)}
+  .nowc .tr{gap:0}
+  .nowc .tr .rb:not(#_h){flex:1 1 0;width:auto;height:58px;border-radius:0}
+  .nowc .tr .rb.main:not(#_h){position:relative;z-index:1;flex:none;width:72px;height:72px;margin:0 4px;border-radius:50%}
+  .nowc .tr #prv:not(#_h){margin-right:-40px;padding-right:40px;-webkit-mask-image:radial-gradient(circle at 100% 50%,transparent 39.5px,#000 40px);mask-image:radial-gradient(circle at 100% 50%,transparent 39.5px,#000 40px)}
+  .nowc .tr #nxt:not(#_h){margin-left:-40px;padding-left:40px;-webkit-mask-image:radial-gradient(circle at 0 50%,transparent 39.5px,#000 40px);mask-image:radial-gradient(circle at 0 50%,transparent 39.5px,#000 40px)}
+  .nowc .tr #shf:not(#_h){border-radius:var(--r) 0 0 var(--r)}
+  .nowc .tr #rep:not(#_h){border-radius:0 var(--r) var(--r) 0}
+  #nowc .ntabs#ntabs:not(#_h#_h#_h#_h#_h#_h#_h#_h#_h)>button{border-radius:0!important}
+  #nowc .ntabs#ntabs:not(#_h#_h#_h#_h#_h#_h#_h#_h#_h)>button:first-child{border-radius:var(--r) 0 0 var(--r)!important}
+  #nowc .ntabs#ntabs:not(#_h#_h#_h#_h#_h#_h#_h#_h#_h)>button:last-child{border-radius:0 var(--r) var(--r) 0!important}
+}
 </style><link rel="stylesheet" id="colcss" href="/colours.css"></head><body>
 <script>/* the look (Light, Dark, Auto), kept per device; Auto follows the device */
 (function(){let v="auto";try{v=localStorage.getItem("hw-look")||"auto";}catch(e){}const m=window.matchMedia("(prefers-color-scheme: light)");
@@ -6516,11 +6576,11 @@ async function loadVoc(){clearTimeout(vocT);let d;try{d=await (await fetch('/api
  /* the language: the one of the voice in use, until another is picked to look at its voices */
  const langs=[...new Set(d.voices.map(v=>v.lang))].sort(),sel=$('vlan'),lang=langs.includes(vocG)?vocG:c?c.lang:langs[0];$('vlanr').classList.toggle('hid',!langs.length);
  if([...sel.options].map(o=>o.value).join()!==langs.join())sel.innerHTML=langs.map(l=>'<option>'+esc(l)+'</option>').join('');sel.value=lang;
- $('vocl').innerHTML='';let kind=null;for(const v of d.voices){if(v.lang!==lang)continue;if(v.natural!==kind){kind=v.natural;$('vocl').insertAdjacentHTML('beforeend','<div class="ngh">'+(kind?'Natural':'Fast')+'</div><div class="ngn">'+(kind?'Sound best. An answer takes a second or more.':'Answer right away.')+'</div>');}const r=document.createElement('div');r.className='lrw'+(v.cur?' on':'');r.innerHTML='<button type="button" class="lrm"><span><b></b><small></small></span></button><button type="button" class="lrd" title="Listen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+ICV+'"/></svg></button>'+(v.have&&!v.cur?'<button type="button" class="lrd" aria-label="More" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M6 10c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm12 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg></button>':'');
+ $('vocl').innerHTML='';let kind=null;for(const v of d.voices){if(v.lang!==lang)continue;if(v.natural!==kind){kind=v.natural;$('vocl').insertAdjacentHTML('beforeend','<div class="ngh">'+(kind?'Natural':'Fast')+'</div><div class="ngn">'+(kind?'Sound best. An answer takes a second or more.':'Answer right away.')+'</div><div class="vgrp"></div>');}const r=document.createElement('div');r.className='lrw'+(v.cur?' on':'');r.innerHTML='<button type="button" class="lrm"><span><b></b><small></small></span></button><button type="button" class="lrd" title="Listen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+ICV+'"/></svg></button>'+(v.have&&!v.cur?'<button type="button" class="lrd" aria-label="More" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M6 10c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm12 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg></button>':'');
   r.querySelector('b').textContent=v.name;r.querySelector('small').textContent=[(v.about.split(', ')[1]||'').replace(/^./,x=>x.toUpperCase()),v.pct!=null?'downloading, '+v.pct+'%':v.cur?'in use':v.have?'':v.mb+' MB'].filter(Boolean).join(' \u00b7 ');
   const pick=async()=>{await act('voicepick?v='+v.id);loadVoc();};r.firstChild.onclick=pick;
   const l=r.children[1],m=r.children[2];l.setAttribute('aria-label','Listen to '+v.name);l.onclick=()=>vocTry(v.id);if(m)m.onclick=()=>menu(m,[['Use',pick],['Remove',async()=>{await act('voicedel?v='+v.id);loadVoc();}]]);
-  $('vocl').append(r);}
+  $('vocl').lastChild.append(r);}
  if(d.error)$('vocl').insertAdjacentHTML('beforeend','<div class="ngn">'+esc(d.error)+'</div>');
  if(vocL&&d.voices.some(v=>v.id===vocL&&v.have))return vocTry(vocL);
  if(d.voices.some(v=>v.pct!=null))vocT=setTimeout(loadVoc,1000);}
@@ -6741,6 +6801,10 @@ async function voSend(b){try{const j=await (await fetch('/api/voice',{method:'PO
   for(const a of j.acts||[]){voSay(t+'\u2026',j.said,true);const m=(await (await fetch('/api/'+a,{method:'POST'})).json()).status||'';if(/fail|\bnot?\b|cannot|can't|unknown|nothing|still|unavailable|lock|PIN/i.test(m)){t=m;ok=0;break;}}
   voSay(t,j.said);if(j.k)fetch('/api/voicesay?ok='+ok+'&k='+encodeURIComponent(j.k),{method:'POST'}).then(r=>r.json()).then(a=>{if(a.sound&&!VO.held)voPlay(a.sound);}).catch(()=>{});}
  catch(e){voSay('Homewave did not answer');}refresh();}
+/* the side menu: which items are the first and last of their group, in the order they are shown */
+function navEnds(){const it=[...document.querySelectorAll('.nav>:not(.brand)')].filter(x=>x.offsetParent||x.getClientRects().length).sort((a,b)=>a.offsetTop-b.offsetTop);
+ it.forEach((x,i)=>{const h=y=>!y||y.classList.contains('nh');if(h(x))return;x.classList.toggle('jt',h(it[i-1]));x.classList.toggle('jb',h(it[i+1]));});}
+addEventListener('resize',navEnds);new MutationObserver(navEnds).observe(document.querySelector('.nav'),{childList:true});navEnds();
 $('vop').onclick=e=>{if(!VO.busy&&e.target.tagName!=='A')$('vop').classList.add('hid');};
 VOB.forEach(b=>{b.onclick=e=>e.stopPropagation();b.oncontextmenu=e=>e.preventDefault();
  b.addEventListener('pointerdown',e=>{if(e.button)return;e.preventDefault();try{b.setPointerCapture(e.pointerId);}catch(x){}voDown();});

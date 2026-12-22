@@ -55,6 +55,6 @@ text = sys.stdin.readline().strip()
 if text:
     s, rate = say(text)
     on = s[np.abs(s) > .02]
-    if len(on):  # every voice equally loud
-        s = s * min(.16 / np.sqrt(np.mean(on ** 2)), .95 / np.abs(s).max())
+    if len(on):  # every voice equally loud, and as loud as the music (about -19 LUFS)
+        s = s * min(.107 / np.sqrt(np.mean(on ** 2)), .95 / np.abs(s).max())
     sys.stdout.buffer.write(struct.pack('<I', rate) + (s * 32767).astype('<i2').tobytes())

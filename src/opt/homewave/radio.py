@@ -639,10 +639,43 @@ def listen():
 
 PREAMP = 0.0
 
+def gain_elsewhere(path):
+    """How much to turn a podcast or internet radio up or down, so it is as loud as the music. One not measured yet starts
+    with a guess; it is measured in the background, and set right while it plays."""
+    import sources
+    src, gid, item = sources.parts(path)
+    m = sources.kinds()[src]
+    g, known = m.gain(gid, item)
+
+    def work():
+        try:
+            new = m.measure(gid, item)
+        except Exception as e:
+            return print('loudness:', type(e).__name__, flush=True)
+        if new is None:
+            return
+        _gains[path] = new
+        for i in range(1, 21):  # over two seconds, if it is on now
+            try:
+                if (ask(['get_property', 'path']) or {}).get('data') != path:
+                    return
+                send(['set_property', 'volume-gain', round(g + (new - g) * i / 20, 2)])
+            except OSError:
+                return
+            time.sleep(.1)
+        print('measured: gain', new, 'dB', flush=True)
+    if not known and not os.environ.get('RADIO_WARM'):
+        threading.Thread(target=work, daemon=True).start()
+    return g
+
+
 def gain_for(path):
-    if path.startswith('homewave://radio/'):
-        import sources
-        return sources.kinds()['radio'].gain(sources.parts(path)[1])
+    if path.startswith(('homewave://podcasts/', 'homewave://radio/')):
+        try:
+            return gain_elsewhere(path)
+        except Exception as e:
+            print('loudness:', type(e).__name__, flush=True)
+            return -2.0
     k = rk_cache.get(path)
     if not k:
         try:
