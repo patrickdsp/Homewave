@@ -1,8 +1,8 @@
-"""Two decks: songs of different albums crossfade, like a DJ mixing two players.
+"""Two decks: songs crossfade, like a DJ mixing two players.
 
 Each song plays from start to end on one player (deck). The other deck already has the next song
-loaded and paused, silent; near the end of the song it starts and the two cross over. Songs on the same
-album play on, gapless, on the same deck.
+loaded and paused, silent; near the end of the song it starts and the two cross over. With crossfade off,
+songs play on, gapless, on the same deck.
 
 Everything else in Homewave keeps talking to /tmp/radio-mpv.sock as before: this module answers there and
 passes each request to the deck that is playing, so the web page, terminal, Bluetooth buttons, Home
@@ -70,10 +70,9 @@ class Deck:
 
 
 class Decks:
-    def __init__(self, sock, mpv_args, playlist, files, first, gain, xf, skip, log, solo=lambda p: False, apart=False, timed=lambda p: False):
+    def __init__(self, sock, mpv_args, playlist, files, first, gain, xf, skip, log, solo=lambda p: False, timed=lambda p: False):
         self.timed = timed  # internet radio between the songs: it has no end and plays until Next
         self.heard = [None, 0.0, 0.0]  # which one, seconds without sound, when last looked
-        self.apart = apart  # songs of one folder are not one album: they crossfade too
         self.solo = solo  # never crossfaded, in or out: talk
         self.sock, self.args, self.playlist, self.files = sock, mpv_args, playlist, files
         self.first, self.gain, self.xfget, self.skip, self.log = first, gain, xf, skip, log
@@ -245,7 +244,7 @@ class Decks:
                     cur = L.get('path')
                     nxt = self.nxt[1]
                     dur = L.get('duration') or 0
-                    if (not cur or not self.apart and os.path.dirname(cur) == os.path.dirname(nxt) or self.skip(nxt) or self.solo(cur) or self.solo(nxt)
+                    if (not cur or self.skip(nxt) or self.solo(cur) or self.solo(nxt)
                             or L.get('pause') or L.get('loop-file') not in (False, 'no', None)
                             or dur < 2 * xf):
                         continue
@@ -435,5 +434,5 @@ def unstick(get, send, reset, log, every=2.0, stuck=6.0, again=15.0, stop=lambda
         since = time.time()
 
 
-def run(sock, mpv_args, playlist, files, first, gain, xf, skip=lambda p: False, log=print, solo=lambda p: False, apart=False, timed=lambda p: False):
-    return Decks(sock, mpv_args, playlist, files, first, gain, xf, skip, log, solo, apart, timed).run()
+def run(sock, mpv_args, playlist, files, first, gain, xf, skip=lambda p: False, log=print, solo=lambda p: False, timed=lambda p: False):
+    return Decks(sock, mpv_args, playlist, files, first, gain, xf, skip, log, solo, timed).run()

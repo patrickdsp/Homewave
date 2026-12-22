@@ -32,7 +32,7 @@ AREAS = [(k, name, part, re.compile(f'({acts})', re.S), re.compile(f'/api/({read
     ('sources', 'Audio Sources', 'Settings', r'mfadd|mfdel|plexsign|plexservers|plexlibs|plexadd|plexdel|libpick|libset|plset\?.*', 'drives|musicfolders'),
     ('speakers', 'Speakers', 'Settings', r'airpair|btscan|(btorder|grpsave|bthide|btdisc|btadd|btrename|btremove|linerate|outmode)\?.*',
      'airpass|bt|out|job'),
-    ('playback', 'Playback', 'Settings', r'(xfset|spotdays|playsset)\?.*', 'spots'),
+    ('playback', 'Playback', 'Settings', r'crossfade|(xfset|spotdays|playsset)\?.*', 'spots'),
     ('schedule', 'Schedule and night', 'Settings', r'(schedadd|scheddel|schedmove|nightset)\?.*', 'schedule|night'),
     ('voice', 'Voice control', 'Settings', r'voiceinstall|voiceremove|(sayset|btnset|voicepick|voicetry|voicedel)\?.*', 'voices'),
     ('colours', 'Colours', 'Settings', r'colours\?.*', ''),

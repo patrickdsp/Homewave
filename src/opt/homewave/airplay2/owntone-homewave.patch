@@ -68,6 +68,14 @@ index a54a90d..1fb414a 100644
    if (sent < 0)
      {
        DPRINTF(E_LOG, L_AIRPLAY, "Send error for '%s': %s\n", session->devname, strerror(errno));
+@@ -3150,6 +3150,7 @@ payload_make_setup_session_ntp(struct evrtsp_request *req, struct airplay_sessio
+   device_id_colon_make(device_id_colon, sizeof(device_id_colon), airplay_device_id);
+ 
+   root = plist_new_dict();
++  wplist_dict_add_string(root, "name", airplay_client_name); // Homewave: a Mac asks its user about this name
+   wplist_dict_add_string(root, "deviceID", device_id_colon);
+   wplist_dict_add_string(root, "sessionUUID", session->session_uuid);
+   wplist_dict_add_uint(root, "timingPort", session->timing_svc->port);
 diff --git a/src/player.c b/src/player.c
 index 7a4c91f..53321f2 100644
 --- a/src/player.c

@@ -72,13 +72,14 @@ deck.run({sock!r}, ['--no-config', '--ao=null', '--no-video', '--really-quiet'],
             p.terminate()
             out = p.communicate(timeout=20)[0]
             self.assertEqual(fade > 0, 'crossfade: song0.flac -> song1.flac' in out, out)
+            self.assertEqual(fade > 0, 'crossfade: song1.flac -> song2.flac' in out, out)  # on one album as well
 
     def test_crossfade_each_rate_is_ready_before_its_song(self):
         first, second, third, last = self.play(1.0)
         self.assertEqual([('b', 96000, False)], first)  # the next song waits there, unheard
         self.assertEqual(first, second[:1])
         self.assertFalse([x for x in third if x[2]], third)  # nothing that was heard had to stop
-        self.assertIn(('b', 48000, True), last[len(third):])  # Next plays on the same deck, which then follows
+        self.assertIn(('a', 48000, True), last[len(third):])  # Next plays on the same deck, which then follows
 
     def test_crossfade_off_follows_each_song(self):
         self.assertEqual([('a', 96000, True), ('a', 48000, True)], [x for x in self.play(0)[-1] if x[2]])

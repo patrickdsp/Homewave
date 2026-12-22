@@ -1,4 +1,4 @@
-# Homewave 2.5.5
+# Homewave 2.5.6
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Website](https://patrickdsp.github.io/Homewave/)** · **[Home Assistant](https://github.com/patrickdsp/homewave-ha)**
 
@@ -15,7 +15,7 @@ The [wiki](https://github.com/patrickdsp/Homewave/wiki) is the manual, with ever
 - Starts when a Bluetooth or AirPlay speaker turns on, pauses when it turns off, and carries on with the same song when it
   is back.
 - A schedule changes stations or switches off at set times, and night mode cuts the bass.
-- Crossfades between songs; albums stay gapless.
+- Crossfades between songs, or gapless playback with crossfade off.
 
 ### Stations
 - Made from your own genres, styles, moods, artists, albums, decades and ratings, with rules like Plex's smart playlists.
@@ -185,6 +185,21 @@ Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/p
 [Troubleshooting](https://github.com/patrickdsp/Homewave/wiki/Troubleshooting) when something does not work.
 
 ## Changelog
+
+**2.5.6** (2026-12-22)
+
+*Added*
+- Crossfade on / off in the speaker pop-up; the seconds stay as set in Settings > Playback
+- On an iPhone or iPad, text, rows and buttons follow the text size chosen in Settings > Accessibility, also while the page is open
+
+*Changed*
+- With crossfade on, every song crossfades, also songs of the same album; only audiobooks and spoken shows stay out. With crossfade off, songs play gapless
+- A button that is on is blue, without a dot under it
+- The button for the speaker and volume in the bar has a speaker as its icon on every screen
+
+*Fixed*
+- A Mac that asks whether to accept AirPlay is now told the name Homewave, instead of an empty name
+- A button that is on stays blue while the pointer is on it
 
 **2.5.5** (2026-12-22)
 

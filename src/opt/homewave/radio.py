@@ -989,7 +989,7 @@ def fill():
 
 if QUICK:
     threading.Thread(target=fill, daemon=True).start()
-DECKS = not (bookmode or albummode) and len(files) > 1
+DECKS = not bookmode and len(files) > 1
 if not DECKS:
     threading.Thread(target=normalize, daemon=True).start()  # the decks set the level themselves
 if resume and not resume['path'].startswith('homewave://'):  # those start at their place by themselves
@@ -1022,9 +1022,9 @@ def _talk(p):
 
 
 if DECKS:
-    # stations play on two decks, so songs of different albums can crossfade (deck.py)
+    # all but audiobooks play on two decks, so songs can crossfade (deck.py)
     import deck
     sys.exit(deck.run(SOCK, ['--no-video', SCRIPT, '--really-quiet', '--audio-device=' + SINK, '--audio-samplerate=%d' % RATE0], '/tmp/radio.m3u', files,
                       first, gain_cached, radiocfg.crossfade, skip=lambda p: p in SPOTSEEK, solo=lambda p: p.startswith('homewave://') and _talk(p),
-                      log=lambda m: print(m, flush=True), apart=bool(FOLDERS) and not ordered, timed=lambda p: p in AIR))
+                      log=lambda m: print(m, flush=True), timed=lambda p: p in AIR))
 subprocess.run(['mpv', '--no-video', SCRIPT, '--really-quiet', '--audio-device=' + SINK, '--audio-samplerate=%d' % RATE0, '--input-ipc-server=' + SOCK, '--playlist=/tmp/radio.m3u', '--ytdl=no', '--loop-playlist=' + ('force' if LIVE else 'inf'), '--playlist-start=' + str(first), '--volume-gain=' + str(round(gain_cached(files[first]), 2))])

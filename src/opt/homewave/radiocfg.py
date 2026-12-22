@@ -39,7 +39,7 @@ DEFAULTS = {
     # what stays open to everyone with a PIN set (see AREAS in pinlock.py)
     'pin_open': ['volume', 'night', 'radio'],
     'min_tracks': 30,
-    # stations: songs of different albums overlap by this many seconds; songs on one album stay gapless
+    # songs overlap by this many seconds, also on one album; with crossfade off they are gapless
     'crossfade': 4,
     'crossfade_on': False,
     # voice control: the answers spoken (when Piper is there), not only shown; on the 'speaker' or the 'device' asked on
@@ -403,7 +403,7 @@ _mt = [None]
 
 
 def crossfade():
-    """Seconds of crossfade between albums now, 0 when off (read again when config.json changes)."""
+    """Seconds of crossfade between songs now, 0 when off (read again when config.json changes)."""
     c = fresh()
     if c.get('crossfade_on') is not True:
         return 0
