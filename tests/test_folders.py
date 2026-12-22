@@ -183,7 +183,9 @@ class Folders(unittest.TestCase):
         self.assertEqual([usb + '/Mixes'], self.box.read('config.json')['music_folders'])
         self.assertEqual([{'id': fid(usb + '/Mixes'), 'path': usb + '/Mixes', 'n': 1, 'ok': True}], json.loads(web.get('/api/musicfolders')))
         self.assertEqual('', web.post('mfdel', {'id': fid(usb + '/Mixes')})['status'])
+        row = lambda: next(x for x in json.loads(web.get('/api/sources'))['sources'] if x['kind'] == 'folders')
         self.assertEqual([], json.loads(web.get('/api/musicfolders')))
+        self.assertEqual(('0 folders', 'ready'), (row()['count'], row()['state']))  # there from the start, to add one
         self.assertTrue(os.path.exists(usb + '/Mixes/a.mp3'))
 
     def test_from_the_test_version(self):

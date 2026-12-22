@@ -487,10 +487,11 @@ def listing():
             out.append({'id': k, 'kind': k, 'name': m.TITLE, 'builtin': False, 'can': [a for a in ABILITIES if a in m.CAN],
                         'count': m.count({}) if hasattr(m, 'count') else '', 'state': 'ready'})
     import folders
-    if folders.roots():
-        n = sum(x['n'] for x in folders.listing(600) if '/' not in x['rel'])
-        out.append({'id': 'folders', 'kind': 'folders', 'name': 'Local Folders', 'builtin': True, 'can': ['play', 'mix'],
-                    'count': f"{n:,} song{'' if n == 1 else 's'}", 'state': 'ready' if n else 'unreachable'})
+    tops = len(folders.roots())
+    n = sum(x['n'] for x in folders.listing(600) if '/' not in x['rel']) if tops else 0
+    out.append({'id': 'folders', 'kind': 'folders', 'name': 'Local Folders', 'builtin': True, 'can': ['search', 'library', 'play', 'mix'],
+                'count': f"{tops} folder{'' if tops == 1 else 's'}" + (f" \u00b7 {n:,} song{'' if n == 1 else 's'}" if tops else ''),
+                'state': 'ready' if n or not tops else 'unreachable'})
     out.sort(key=lambda x: str(x['name'] or '').lower())
     return {'sources': out, 'kinds': [{'kind': k, 'title': m.TITLE, 'can': [a for a in ABILITIES if a in m.CAN],
                                        'fields': [{'key': a, 'label': b, 'secret': bool(c)} for a, b, c in m.FIELDS]}

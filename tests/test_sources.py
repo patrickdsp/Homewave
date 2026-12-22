@@ -89,7 +89,7 @@ assert sources.name_of('/music/x.flac') == 'Plex'
             self.assertNotIn(secret, d)
         d = json.loads(d)
         self.assertEqual([(s['id'], s['name'], s['state']) for s in d['sources']],
-                         [('demo', 'Demo Music', 'connected'), ('radio', 'Internet Radio', 'ready'), ('plex', 'Plex', 'connected'),
+                         [('demo', 'Demo Music', 'connected'), ('radio', 'Internet Radio', 'ready'), ('folders', 'Local Folders', 'ready'), ('plex', 'Plex', 'connected'),
                           ('podcasts', 'Podcasts', 'ready'), ('demo2', 'Second', 'connected')])
         self.assertEqual([f['secret'] for f in d['kinds'][0]['fields']], [False, False, True])
 
@@ -118,7 +118,7 @@ assert sources.load() == {}''')
     def test_service_away_or_no_longer_supported(self):
         self.connect()
         os.remove(self.box.app + '/source_demo.py')
-        self.assertEqual(self.run_code("print([s['state'] for s in sources.listing()['sources']])"), "['unsupported', 'ready', 'connected', 'ready']")
+        self.assertEqual(self.run_code("print([s['state'] for s in sources.listing()['sources']])"), "['unsupported', 'ready', 'ready', 'connected', 'ready']")
 
     def test_opening_says_nothing_secret_when_it_fails(self):
         self.connect()
@@ -132,7 +132,7 @@ assert sources.load() == {}''')
         web = WebPlayer(self.box)
         self.addCleanup(web.close)
         d = json.loads(web.get('/api/sources'))['sources']
-        self.assertEqual([(s['name'], s['state']) for s in d], [('Internet Radio', 'ready'), ('Plex', 'connected'), ('Podcasts', 'ready')])
+        self.assertEqual([(s['name'], s['state']) for s in d], [('Internet Radio', 'ready'), ('Local Folders', 'ready'), ('Plex', 'connected'), ('Podcasts', 'ready')])
 
 
 @unittest.skipUnless(os.path.exists(MPV) and shutil.which('ffmpeg'), 'needs mpv and ffmpeg')
