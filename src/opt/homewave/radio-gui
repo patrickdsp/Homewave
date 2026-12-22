@@ -6613,20 +6613,20 @@ function voEnd(){clearTimeout(VO.max);cancelAnimationFrame(VO.raf);if(VO.st)VO.s
 async function voDown(){if(VO.held||VO.busy)return;
  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.MediaRecorder){voSay('');$('vot').textContent=location.protocol==='http:'?'The microphone needs the https address: ':'This browser does not offer a microphone';
   if(location.protocol==='http:'){const a=document.createElement('a');a.href='https://'+location.host+'/#now';a.textContent='open it';$('vot').append(a);}return;}
- VO.held=VO.busy=true;voSay('One moment\u2026','',true);$('vob').classList.add('wait');const music=voMusic(true);let st;
+ VO.held=VO.busy=true;voSay('One moment\u2026','',true);$('vob').classList.add('wait');let st,music;
  try{if(navigator.audioSession&&navigator.audioSession.type!=='auto'){VO.ses=navigator.audioSession.type;navigator.audioSession.type='play-and-record';}}catch(e){}
  try{st=VO.st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});}
- catch(e){VO.held=VO.busy=false;voEnd();await music;voMusic(false);voSay(e.name==='NotAllowedError'?'The microphone is not allowed for this page':'No microphone: '+e.name);return;}
- if(!VO.held){VO.busy=false;voEnd();await music;voMusic(false);voSay('Hold the button while you speak');return;}
+ catch(e){VO.held=VO.busy=false;voEnd();voSay(e.name==='NotAllowedError'?'The microphone is not allowed for this page':'No microphone: '+e.name);return;}
+ if(!VO.held){VO.busy=false;voEnd();voSay('Hold the button while you speak');return;}
  try{const parts=[],rec=VO.rec=new MediaRecorder(st),t0=performance.now();
   const cx=VO.cx=new (window.AudioContext||window.webkitAudioContext)(),an=cx.createAnalyser(),d=new Float32Array(an.fftSize),bars=[...$('vol5').children];cx.createMediaStreamSource(st).connect(an);
   const tick=()=>{an.getFloatTimeDomainData(d);let m=0;for(const x of d)m=Math.max(m,Math.abs(x));bars.forEach((b,i)=>{b.style.height=4+Math.min(30,m*70*(1-Math.abs(i-3)*.2)*(.8+.2*Math.sin(performance.now()/90+i*2)))+'px';});VO.raf=requestAnimationFrame(tick);};
   rec.ondataavailable=e=>{if(e.data.size)parts.push(e.data);};
-  rec.onstop=async()=>{const long=performance.now()-t0,b=new Blob(parts,{type:rec.mimeType});parts.length=0;voEnd();
+  rec.onstop=async()=>{const long=performance.now()-t0,b=new Blob(parts,{type:rec.mimeType});parts.length=0;voEnd();music.then(()=>voMusic(false));  // only while it records: not while it looks for the music
    if(long<400||!b.size){voSay('Hold the button while you speak');}else{voSay('\u2026','',true);await voSend(b);}
-   await music;voMusic(false);VO.busy=false;};
-  rec.start();tick();$('vob').classList.remove('wait');$('vob').classList.add('rec');voSay('Speak now','',true);$('vop').classList.add('rec');VO.max=setTimeout(voUp,20000);}
- catch(e){VO.held=VO.busy=false;voEnd();await music;voMusic(false);voSay('Recording failed: '+e.name);}}
+   VO.busy=false;};
+  rec.start();music=voMusic(true);tick();$('vob').classList.remove('wait');$('vob').classList.add('rec');voSay('Speak now','',true);$('vop').classList.add('rec');VO.max=setTimeout(voUp,20000);}
+ catch(e){VO.held=VO.busy=false;voEnd();if(music)music.then(()=>voMusic(false));voSay('Recording failed: '+e.name);}}
 function voUp(){if(!VO.held)return;VO.held=false;if(VO.rec&&VO.rec.state==='recording')VO.rec.stop();}
 async function voSend(b){try{const j=await (await fetch('/api/voice',{method:'POST',body:b})).json();let t=j.say||j.status||'Failed';
   for(const a of j.acts||[]){voSay(t+'\u2026',j.said,true);const m=(await (await fetch('/api/'+a,{method:'POST'})).json()).status||'';if(/fail|\bnot?\b|cannot|can't|unknown|nothing|still|unavailable|lock|PIN/i.test(m)){t=m;break;}}
@@ -7110,7 +7110,7 @@ class H(BaseHTTPRequestHandler):
                 return
             if a in ('voiceon', 'voiceoff'):
                 # the music goes down while someone speaks; the page says when it is over, and if it doesn't it comes back by itself
-                voice.duck.down(30) if a == 'voiceon' and voice.ready() else voice.duck.up()
+                voice.duck.down(voice.SECONDS + 2) if a == 'voiceon' and voice.ready() else voice.duck.up()
                 self.out('{}', 'application/json')
                 return
             if a == 'voice':
