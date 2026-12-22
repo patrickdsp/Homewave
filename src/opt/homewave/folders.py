@@ -404,6 +404,169 @@ def track(path):
     return (v[2], v[3]) if v else None
 
 
+# ---------------------------------------------------------------- looking through them, as through a library
+
+_places = [None, {}]
+_all = {'roots': None, 't': 0, 'songs': []}
+
+
+def where(i):
+    """The folder with this ID, or '' when it is not (or no longer) one in a music folder."""
+    for r in roots():
+        if fid(r) == i:
+            return r if os.path.isdir(r) else ''
+    try:
+        s = os.stat(PLACES)
+        if _places[0] != (s.st_mtime_ns, s.st_size):
+            _places[:] = [(s.st_mtime_ns, s.st_size), json.load(open(PLACES))]
+    except (OSError, ValueError):
+        return ''
+    p = _places[1].get(i, '')
+    return p if p and root_of(p) and os.path.realpath(p) == p and os.path.isdir(p) else ''
+
+
+def tops():
+    """The music folders, by name: [{id, title}]."""
+    return sorted(({'id': fid(r), 'title': n} for r, n in labels().items()), key=lambda x: natural(x['title']))
+
+
+def _known(p, titles):
+    """(artist, title) of a song without reading it: from Plex, from before, or from its name."""
+    t = titles.get(p)
+    if t:
+        a, dash, b = t.partition(' - ')
+        return (a, b) if dash else ('', t)
+    v = index().get(p)
+    return (v[2], v[3]) if v else from_name(p)
+
+
+def read(paths):
+    """Read the tags of these songs, so they are known by them from now on."""
+    new = {}
+    for p in paths:
+        try:
+            p.encode()
+            s = os.stat(p)
+            o = index().get(p)
+            if not o or o[:2] != [int(s.st_mtime), s.st_size]:
+                new[p] = [int(s.st_mtime), s.st_size] + _tags(p, p)
+        except (OSError, UnicodeError):
+            pass
+    if new:
+        _save(INDEX, lambda d: {'v': 2, 'songs': {**(d['songs'] if d.get('v') == 2 else {}), **new}}, {})
+
+
+def look(i, titles):
+    """What is in a folder: {name, folders: [{id, name}], songs: [{id, a, t}]}, or None. titles: what Plex calls its songs."""
+    top = where(i)
+    if not top:
+        return None
+    subs, songs = [], []
+    try:
+        with os.scandir(top) as it:
+            for e in it:
+                try:
+                    e.name.encode()
+                    if e.is_symlink():
+                        continue
+                    if e.is_dir(follow_symlinks=False):
+                        if _plain(e.name):
+                            subs.append(e.path)
+                    elif _song(e.name) and e.is_file(follow_symlinks=False):
+                        songs.append(e.path)
+                except (OSError, UnicodeError):
+                    pass
+    except OSError:
+        return None
+    new = {fid(p): p for p in subs if _places[1].get(fid(p)) != p}
+    new = {k: p for k, p in new.items() if any(x for _, x in _walk(p))}  # only those with music in them
+    if new:
+        _save(PLACES, lambda d: {**d, **new}, {})
+        _places[1] = {**_places[1], **new}
+    subs = [p for p in subs if fid(p) in _places[1]]
+    songs.sort(key=lambda p: natural(os.path.basename(p)))
+    read([p for p in songs if p not in titles][:200])
+    out = []
+    for p in songs:
+        a, t = _known(p, titles)
+        out.append({'id': fid(p), 'a': a, 't': t})
+    return {'name': labels().get(top) or os.path.basename(top), 'folders': [{'id': fid(p), 'name': os.path.basename(p)} for p in sorted(subs, key=lambda p: natural(os.path.basename(p)))], 'songs': out}
+
+
+def song_in(i, s):
+    """The song with ID s in folder i, or ''."""
+    top = where(i)
+    try:
+        return next((p for p in (os.path.join(top, n) for n in os.listdir(top)) if fid(p) == s and inside(p)), '') if top else ''
+    except OSError:
+        return ''
+
+
+def under(i):
+    """Every song in a folder and below it, in order."""
+    top = where(i)
+    out = []
+    for p in (p for _, x in _walk(top) for p in x) if top else ():
+        try:
+            p.encode()
+            out.append(p)
+        except UnicodeError:
+            pass
+    return sorted(out, key=_order)
+
+
+def everything():
+    """Every song in the music folders; looked at again after ten minutes."""
+    r = roots()
+    with _lock:
+        if _all['roots'] != r or time.time() - _all['t'] > 600:
+            _all.update(roots=r, t=time.time(), songs=[p for top in r for _, x in _walk(top) for p in x])
+        return _all['songs']
+
+
+def find(i, q, titles, most=60):
+    """Folders and songs below folder i with all these words in their name: {folders: [{id, name, in}], songs: [{id, dir, a, t}]}."""
+    top, words = where(i), q.lower().split()
+    if not top or not words:
+        return {'folders': [], 'songs': []}
+    dirs, songs = {}, []
+    for p in everything():
+        if not _in(p, top) or p == top:
+            continue
+        rel = p[len(top) + 1:]
+        d = os.path.dirname(rel)
+        while d and d not in dirs:
+            n = os.path.basename(d).lower()
+            dirs[d] = all(w in n for w in words)
+            d = os.path.dirname(d)
+        if len(songs) < most:
+            t = (titles.get(p) or '') + ' ' + os.path.basename(p)
+            if all(w in t.lower() for w in words):
+                songs.append(p)
+    hit = sorted((d for d, ok in dirs.items() if ok), key=_order)[:most]
+    new = {fid(top + '/' + d): top + '/' + d for d in {*hit, *(os.path.dirname(p[len(top) + 1:]) for p in songs)} if d}
+    if any(_places[1].get(k) != p for k, p in new.items()):
+        _save(PLACES, lambda d: {**d, **new}, {})
+        _places[1] = {**_places[1], **new}
+    out = []
+    for p in songs:
+        a, t = _known(p, titles)
+        out.append({'id': fid(p), 'dir': fid(os.path.dirname(p)), 'a': a, 't': t, 'in': os.path.dirname(p[len(top) + 1:])})
+    return {'folders': [{'id': fid(top + '/' + d), 'name': os.path.basename(d), 'in': os.path.dirname(d)} for d in hit], 'songs': out}
+
+
+def learn():
+    """Read what is not known yet, away from everything else: python3 folders.py learn"""
+    try:
+        have = json.load(open(radiocfg.CFG + '/cache/library.json')).get('titles') or {}
+    except (OSError, ValueError, AttributeError):
+        have = {}
+    todo = [p for p in everything() if p not in have and p not in index()]
+    del have
+    for n in range(0, len(todo), 200):
+        read(todo[n:n + 200])
+
+
 # ---------------------------------------------------------------- covers
 
 def cover(i):
@@ -502,3 +665,9 @@ def gain(path):
     g = round(g, 2)
     _save(GAINS, lambda d: {**(d if len(d) < 50000 else {}), path: [when, g]}, {})
     return g
+
+
+if __name__ == '__main__':
+    import sys
+    if sys.argv[1:] == ['learn']:
+        learn()

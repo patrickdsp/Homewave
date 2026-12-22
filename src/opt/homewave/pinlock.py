@@ -17,7 +17,7 @@ FREE, FREE_ALL = 5, 50  # wrong tries before there is a wait: from one address, 
 OPEN = re.compile(r'''(pin | pinlock | voice | voiceon | voiceoff | voicesay\?.*
     | prev | next | pause | shuffle | reshuffle | repeat | back10 | fwd10 | back2 | fwd2 | albumradio | trackradio | author
     | (station|seekto|qplay|play|album|artist|listen|listenstart|dj|mslog)/.*
-    | (song|authorplay|tag|artistname|adventure|mix|podplay|podqueue|podmark|liveplay|homehide)\?.*
+    | (song|foldersong|folderplay|authorplay|tag|artistname|adventure|mix|podplay|podqueue|podmark|liveplay|homehide)\?.*
     | listenoff\?id=[^&]+)''', re.X | re.S)
 # what can be locked or left open: key, name, where it is listed, what it answers to, and what only it reads.
 # Setting the PIN and these choices is in none of them: that always needs the PIN
@@ -29,12 +29,12 @@ AREAS = [(k, name, part, re.compile(f'({acts})', re.S), re.compile(f'/api/({read
     ('fav', 'Favourites and ratings', 'Player', r'fav|rateup|ratedown|rate/\d+', ''),
     ('stations', 'Changing stations', 'Player', r'(stsave|stdel|stcopy|stopts|hwadd|hwdel)|(stpic|groupname|groupadd|groupdel|groupset|listsave'
      r'|podfollow|podunfollow|livefollow|liveunfollow|liveadd)\?.*', ''),
+    ('sources', 'Audio Sources', 'Settings', r'mfadd|mfdel|plset\?.*', 'drives|musicfolders'),
     ('speakers', 'Speakers', 'Settings', r'airpair|btscan|(btorder|grpsave|bthide|btdisc|btadd|btrename|btremove|linerate|outmode)\?.*',
      'airpass|bt|out|job'),
     ('playback', 'Playback', 'Settings', r'(xfset|spotdays|playsset)\?.*', 'spots'),
-    ('voice', 'Voice control', 'Settings', r'(sayset|voicepick|voicetry|voicedel)\?.*', 'voices'),
     ('schedule', 'Schedule and night', 'Settings', r'(schedadd|scheddel|schedmove|nightset)\?.*', 'schedule|night'),
-    ('sources', 'Audio Sources', 'Settings', r'mfadd|mfdel|plset\?.*', 'drives|musicfolders'),
+    ('voice', 'Voice control', 'Settings', r'(sayset|voicepick|voicetry|voicedel)\?.*', 'voices'),
     ('colours', 'Colours', 'Settings', r'colours\?.*', ''),
     ('connections', 'Connections', 'Settings', r'haset\?.*', 'ports|spots'),
     ('maintenance', 'Maintenance', 'Settings', r'restartradio|restartweb|updatestations|rebuildcaches|clearcache|backupkeep|restore|restorelook|restoreundo',

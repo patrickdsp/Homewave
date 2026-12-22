@@ -277,6 +277,7 @@ def song_search(q):
             out.append({'f': f, 't': t})
             if len(out) >= 300:
                 break
+    out += [{'f': f, 't': t} for f, t in folder_songs() if q in t.lower()][:300]
     out.sort(key=lambda x: (not x['t'].lower().split(' - ', 1)[-1].startswith(q), x['t'].lower()))
     return out[:40]
 
@@ -327,6 +328,9 @@ def voice_list(kind):
         a, _, t = (d['titles'].get(f) or '').rpartition(' - ')
         if t:
             out.append((t, (f'{t} by {a}' if a else t, 'song?f=' + q(f)), a))
+    for f, x in folder_songs():
+        a, _, t = x.rpartition(' - ')
+        out.append((t, (f'{t} by {a}' if a else t, 'song?f=' + q(f)), a))
     return out
 
 
@@ -764,6 +768,36 @@ def ttracks():
         except Exception:
             pass
     return out
+
+def do_folder(i, mix):
+    """Play a folder and all below it, in order or shuffled. Songs that were not read yet go by their file name for now."""
+    top = folders.where(i)
+    if not top:
+        return 'That folder is not there any more'
+    try:
+        d = all_music()
+    except (OSError, ValueError):
+        d = {'titles': {}, 'rk': {}}
+    fs = folders.under(i)
+    folders.read([f for f in fs if f not in d['titles']][:100])
+    return _play_tracks([], folders.labels().get(top) or os.path.basename(top), keep=False, shuffle=mix,
+                        extra=[(f, ' - '.join(x for x in folders._known(f, d['titles']) if x), d['rk'].get(f)) for f in fs])
+
+
+def folder_songs():
+    """The songs of the music folders that Plex does not have: (file, 'Artist - Title')."""
+    known = all_music()['titles']
+    return [(f, ' - '.join(x for x in v[2:4] if x)) for f, v in folders.index().items() if f not in known and folders.root_of(f)]
+
+
+def folders_watch():
+    """Read the songs in the music folders that are not known yet, in quiet moments, so search and voice control find them."""
+    time.sleep(120)
+    while True:
+        if folders.roots():
+            subprocess.run(['nice', '-n', '19', sys.executable, os.path.dirname(os.path.realpath(folders.__file__)) + '/folders.py', 'learn'], capture_output=True)
+        time.sleep(6 * 3600)
+
 
 def do_artist_all(name, k=None):
     name = (name or '').strip()
@@ -5151,6 +5185,10 @@ body[data-view=now] #msg{bottom:20px!important}
 #pbk{top:0;bottom:auto}
 #pbk::before,#pbf{top:0;bottom:auto}
 .nav :is(.nh,.ns,.nw){display:none}
+.nav .nh.hid,#foltabs.hid{display:none!important}
+.trl .trs{display:flex;gap:0}
+.trl .trs button{width:auto}
+.trl button em.fin{max-width:50%}
 #pbst{cursor:pointer;padding:6px 0}
 #pbst .stars,#mnu .stars{font-size:19px;padding:0}
 #mnu .mh{padding:8px 13px 9px;margin-bottom:5px;border-bottom:1px solid var(--line);line-height:1.35;max-width:260px}
@@ -5186,6 +5224,7 @@ body[data-view=now] #msg{bottom:20px!important}
   .nav a[data-go=stations]{order:5}
   .nav .ns.n1{order:6}
   .nav :is(.nh,.ns).n2{order:8}
+  .nav :is(.nh,.ns).n5{order:9}
   .nav :is(.nh,.ns).n3{order:7}
   .nav a[data-go=stations] span:not(.nw){display:none}
   .nav .nw{display:inline}
@@ -5514,7 +5553,7 @@ body #vlan{margin-left:auto;flex:none;width:auto;height:var(--h-in);padding:0 34
  let ft=0;const set=f=>{const h=document.documentElement,n=v==="auto"?(m.matches?"light":"dark"):v;if(f&&h.dataset.look!==n){h.classList.add("lookfade");clearTimeout(ft);ft=setTimeout(()=>h.classList.remove("lookfade"),700);}h.dataset.look=n;};set();m.addEventListener("change",()=>set(1));
  window.hwLook=x=>{v=x;try{localStorage.setItem("hw-look",x);}catch(e){}set(1);};window.hwLookGet=()=>v;})();</script>
 <nav class="nav" aria-label="Pages"><a class="brand" href="#home" aria-label="Homewave, to Home"><svg viewBox="0 0 32 32" aria-hidden="true"><defs><clipPath id="lgc"><circle cx="16" cy="16" r="12.4"/></clipPath></defs><circle class="lr" cx="16" cy="16" r="14"/><g clip-path="url(#lgc)"><path class="lw" d="M-20 10.6C-17.81 10.6 -16.19 21 -14 21C-11.81 21 -10.19 10.6 -8 10.6C-5.81 10.6 -4.19 21 -2 21C0.19 21 1.81 10.6 4 10.6C6.19 10.6 7.81 21 10 21C12.19 21 13.81 10.6 16 10.6C18.19 10.6 19.81 21 22 21C24.19 21 25.81 10.6 28 10.6C30.19 10.6 31.81 21 34 21C36.19 21 37.81 10.6 40 10.6C42.19 10.6 43.81 21 46 21C48.19 21 49.81 10.6 52 10.6"/></g></svg><span>Home<i>wave</i></span></a><a href="#home" data-go="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg><span>Home</span></a><a href="#stations" data-go="stations"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.24 6.15C2.51 6.43 2 7.17 2 8v12c0 1.1.89 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.11-.89-2-2-2H8.3l8.26-3.34L15.88 1 3.24 6.15zM7 20c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm13-8h-2v-2h-2v2H4V8h16v4z"/></svg><span>Stations</span><span class="nw">All stations</span></a><a href="#library" data-go="library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z"/></svg><span>Search</span></a><a href="#settings" data-go="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94s-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7 7 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.47.47 0 0 0-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.48.48 0 0 0-.59.22L2.74 8.87a.47.47 0 0 0 .12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54a6.7 6.7 0 0 0 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.47.47 0 0 0-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg><span>Settings</span></a>
-<b class="nh n1">Stations</b><a class="ns n1" href="#stations/radio" data-sub="stations/radio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/></svg><span>Internet radio</span></a><a class="ns n1" href="#stations/podcasts" data-sub="stations/podcasts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z"/></svg><span>Podcasts</span></a><b class="nh n3">Browse</b><a class="ns n3" href="#library/ged" data-sub="library/ged"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11.99 18.54l-7.37-5.73L3 14.07l9 7 9-7-1.63-1.27-7.38 5.74zM12 16l7.36-5.73L21 9l-9-7-9 7 1.63 1.27L12 16z"/></svg><span>Genres</span></a><a class="ns n3" href="#library/syd" data-sub="library/syd"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.41 11.58l-9-9C12.05 2.22 11.55 2 11 2H4c-1.1 0-2 .9-2 2v7c0 .55.22 1.05.59 1.42l9 9c.36.36.86.58 1.41.58.55 0 1.05-.22 1.41-.59l7-7c.37-.36.59-.86.59-1.41 0-.55-.23-1.06-.59-1.42zM5.5 7C4.67 7 4 6.33 4 5.5S4.67 4 5.5 4 7 4.67 7 5.5 6.33 7 5.5 7z"/></svg><span>Styles</span></a><a class="ns n3" href="#library/mod" data-sub="library/mod"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.6C7.6 17 2.9 13.3 2.9 8.9 2.9 6.2 5 4.3 7.4 4.3 9.3 4.3 11 5.3 12 7.1 13 5.3 14.7 4.3 16.6 4.3 19 4.3 21.1 6.2 21.1 8.9 21.1 13.3 16.4 17 12 20.6Z"/></svg><span>Moods</span></a><b class="nh n2" id="nlh">Libraries</b></nav>
+<b class="nh n1">Stations</b><a class="ns n1" href="#stations/radio" data-sub="stations/radio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/></svg><span>Internet radio</span></a><a class="ns n1" href="#stations/podcasts" data-sub="stations/podcasts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z"/></svg><span>Podcasts</span></a><b class="nh n3">Browse</b><a class="ns n3" href="#library/ged" data-sub="library/ged"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11.99 18.54l-7.37-5.73L3 14.07l9 7 9-7-1.63-1.27-7.38 5.74zM12 16l7.36-5.73L21 9l-9-7-9 7 1.63 1.27L12 16z"/></svg><span>Genres</span></a><a class="ns n3" href="#library/syd" data-sub="library/syd"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.41 11.58l-9-9C12.05 2.22 11.55 2 11 2H4c-1.1 0-2 .9-2 2v7c0 .55.22 1.05.59 1.42l9 9c.36.36.86.58 1.41.58.55 0 1.05-.22 1.41-.59l7-7c.37-.36.59-.86.59-1.41 0-.55-.23-1.06-.59-1.42zM5.5 7C4.67 7 4 6.33 4 5.5S4.67 4 5.5 4 7 4.67 7 5.5 6.33 7 5.5 7z"/></svg><span>Styles</span></a><a class="ns n3" href="#library/mod" data-sub="library/mod"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.6C7.6 17 2.9 13.3 2.9 8.9 2.9 6.2 5 4.3 7.4 4.3 9.3 4.3 11 5.3 12 7.1 13 5.3 14.7 4.3 16.6 4.3 19 4.3 21.1 6.2 21.1 8.9 21.1 13.3 16.4 17 12 20.6Z"/></svg><span>Moods</span></a><b class="nh n2" id="nlh">Libraries</b><b class="nh n5 hid" id="nfh">Folders</b></nav>
 <div class="pbar" id="pbar"><a class="pbi" href="#now" title="Open the player"><span class="pba"><i class="wvm" aria-hidden="true"><svg viewBox="1.15 1.15 29.7 29.7"><path d="M-11.5 21.2C-9.5 21.2 -8 10.8 -6 10.8C-4 10.8 -2.5 21.2 -0.5 21.2C1.5 21.2 3 10.8 5 10.8C7 10.8 8.5 21.2 10.5 21.2C12.5 21.2 14 10.8 16 10.8C18 10.8 19.5 21.2 21.5 21.2C23.5 21.2 25 10.8 27 10.8C29 10.8 30.5 21.2 32.5 21.2C34.5 21.2 36 10.8 38 10.8C40 10.8 41.5 21.2 43.5 21.2"/><circle cx="16" cy="16" r="14"/></svg></i><img id="pba" alt=""><i class="pbu" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41 15.41 12 10.83l4.59 4.58L18 14l-6-6-6 6z"/></svg></i><svg class="pbo" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41 15.41 12 10.83l4.59 4.58L18 14l-6-6-6 6z"/></svg></span><span class="pbt"><b id="pbt">-</b><span id="pbs"></span><span id="pbal"></span></span><em id="pbl">Live</em></a><span class="btng pbg"><button type="button" id="pbsh" class="pbx" aria-label="Shuffle" title="Shuffle on / off"><svg viewBox="0 0 24 24"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg></button><button type="button" id="pbp" aria-label="Previous track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button><button type="button" id="pbm" aria-label="Play or pause"><svg viewBox="0 0 24 24" id="pbpp"></svg></button><button type="button" id="pbn" aria-label="Next track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button><button type="button" id="pbrp" class="pbx" aria-label="Repeat song" title="Repeat this song on / off"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4zm-4-2V9h-1l-2 1v1h1.5v4H13z"/></svg></button><button type="button" id="pbdj" class="pbx" aria-label="Guest DJ" title="Guest DJ: picks songs to play between the station’s songs"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v12h16V6H4zM10 7.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zm0 3.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM17 7h1.5v5.2l-3.2 3.3-1.05-1.05 2.75-2.85V7z"/></svg></button><button type="button" id="pbng" class="pbx" aria-label="Night mode" title="Night mode on / off: gently cuts the bass on the speakers"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.3 2a9.9 9.9 0 1 0 9.7 12.2A7.9 7.9 0 0 1 12.3 2z"/></svg></button></span><div class="pbw"><span id="pbps"></span><div id="pbk" title="Click or drag to move through the song"><canvas id="pbwv"></canvas><i id="pbf"></i></div><span id="pbdr"></span></div><div class="srate" id="pbst" title="Your rating, saved in Plex"><div class="stars" role="slider" tabindex="0" aria-label="Your rating" aria-valuemin="0" aria-valuemax="5"></div></div><button type="button" id="pbvo" class="vob hid" aria-label="Hold and speak"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg></button><button type="button" class="pbv" id="pbs2" title="Speaker and volume" aria-label="Speaker and volume" aria-haspopup="dialog"><svg class="sb" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zm-5 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm0 16a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-8a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg><svg class="sv" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg><span id="pbv"></span></button><input type="range" id="pbvr" class="vrl" min="0" max="100" step="1" aria-label="Volume"><button type="button" id="pbmo" title="More" aria-label="More" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg></button></div>
 <div class="card nowc" data-page="now" id="nowc">
  <div class="nhead" ><button type="button" id="nback" title="Close the player" aria-label="Close the player"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg></button><span id="nst"></span></div>
@@ -5555,6 +5594,10 @@ body #vlan{margin-left:auto;flex:none;width:auto;height:var(--h-in);padding:0 34
 <div id="pinp" class="hid" role="dialog" aria-modal="true" aria-labelledby="pint"><form autocomplete="off"><b id="pint">Enter the PIN</b><input id="pini" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" aria-labelledby="pint"><p id="pine" role="alert"></p><button type="button" id="pinx">Cancel</button></form></div>
 <div class="card outc" data-page="settings"><div class="chips hid" id="chips"></div>
 <div class="acc hid" id="setl">
+<details data-k="src"><summary><span class="an">Audio Sources</span><span class="as" id="sum-src"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab"><div id="srcl"></div><div class="ngn" id="srcn"></div><div id="mfh">Music folders</div><div class="ngn">Stations can play these folders and what is in them, also music that is not in Plex.</div><div id="mfl"></div><button type="button" id="mfb" class="srab">Add a music folder</button>
+<div class="ngh">Playlist stations</div>
+<div class="ngn">Plex playlists to play as stations, at the top of the list.</div><div id="pll"></div>
+</div></details>
 <details data-k="spk"><summary><span class="an">Speakers</span><span class="as" id="sum-spk"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab" id="spp">
 <div id="btl"></div>
 <div class="scha"><button type="button" id="grpo" title="Several AirPlay 2 speakers played in sync, as one speaker">+ New group</button><button type="button" id="btsc">Scan for speakers</button><span class="ngn" id="btn">Put a Bluetooth speaker in pairing mode first.</span></div><div class="ngn" id="btst"></div><div id="grpf" class="grpf hid"><input type="text" id="grpn" maxlength="24" placeholder="Group name" autocomplete="off" aria-label="Group name"><div class="ngn">Then drag AirPlay 2 speakers onto the group. They play in sync.</div><div class="grpb"><span class="btng"><button type="button" id="grpc">Cancel</button><button type="button" id="grps" class="pri">Save group</button></span></div></div>
@@ -5568,13 +5611,6 @@ body #vlan{margin-left:auto;flex:none;width:auto;height:var(--h-in);padding:0 34
 <div class="tlr"><div class="stseg" id="rson"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></div><span class="tlk">Forget resume spots after</span><input type="text" id="rsd" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="Days"><span>days</span></div>
 <div class="tlr"><div class="stseg" id="plon"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></div><span class="tlk">Count as played in Plex after</span><input type="text" id="plpc" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="Percent of a song"><span>%</span></div>
 </div></details>
-<details data-k="voc" class="hid"><summary><span class="an">Voice control</span><span class="as" id="sum-voc"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab">
-<div class="ngn">Hold the microphone, say what you want in English, and let go: "Play something by Miles Davis", "Next song", "Turn it down a bit", "What song is this?" Everything is worked out on this server.</div>
-<div class="tlr" id="sayr"><div class="stseg" id="sayon"><button type="button" data-v="off">Off</button><button type="button" data-v="device">This device</button><button type="button" data-v="speaker">Speaker</button></div><span class="tlk">Spoken answers</span></div>
-<div class="tlr" id="vlanr"><select id="vlan" aria-label="Language"></select><span class="tlk">Language</span></div>
-<div id="vocl"></div>
-<div class="ngn">Tap a voice to use it, or tap the speaker icon to hear a sample. If a size is shown, the voice will be downloaded first.</div>
-</div></details>
 <details data-k="sch"><summary><span class="an">Schedule and night</span><span class="as" id="sum-sch"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab" id="sch">
 <div id="schl"></div><div class="scha"><input type="text" id="scht" placeholder="06:30" inputmode="numeric" maxlength="5" autocomplete="off" aria-label="Start time, 24-hour"><select id="schs"></select><button type="button" id="schb" class="plus" title="Add this time" aria-label="Add this time">+</button></div>
 <div class="ngh">Night mode</div>
@@ -5584,9 +5620,12 @@ body #vlan{margin-left:auto;flex:none;width:auto;height:var(--h-in);padding:0 34
 <div class="tlr"><span class="tlk">Night mode from</span><input type="text" id="ng1" placeholder="22:00" inputmode="numeric" maxlength="5" autocomplete="off" aria-label="From, 24-hour"><span>to</span><input type="text" id="ng2" placeholder="08:00" inputmode="numeric" maxlength="5" autocomplete="off" aria-label="To, 24-hour"><button type="button" id="ngb" class="plus" title="Add this night time" aria-label="Add this night time">+</button></div>
 <div class="ngn">Night mode lowers the bass at these times, or when you tap Night.</div></div>
 </div></details>
-<details data-k="src"><summary><span class="an">Audio Sources</span><span class="as" id="sum-src"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab"><div id="srcl"></div><div class="ngn" id="srcn"></div><div id="mfh">Music folders</div><div class="ngn">Stations can play these folders and what is in them, also music that is not in Plex.</div><div id="mfl"></div><button type="button" id="mfb" class="srab">Add a music folder</button>
-<div class="ngh">Playlist stations</div>
-<div class="ngn">Plex playlists to play as stations, at the top of the list.</div><div id="pll"></div>
+<details data-k="voc" class="hid"><summary><span class="an">Voice control</span><span class="as" id="sum-voc"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab">
+<div class="ngn">Hold the microphone, say what you want in English, and let go: "Play something by Miles Davis", "Next song", "Turn it down a bit", "What song is this?" Everything is worked out on this server.</div>
+<div class="tlr" id="sayr"><div class="stseg" id="sayon"><button type="button" data-v="off">Off</button><button type="button" data-v="device">This device</button><button type="button" data-v="speaker">Speaker</button></div><span class="tlk">Spoken answers</span></div>
+<div class="tlr" id="vlanr"><select id="vlan" aria-label="Language"></select><span class="tlk">Language</span></div>
+<div id="vocl"></div>
+<div class="ngn">Tap a voice to use it, or tap the speaker icon to hear a sample. If a size is shown, the voice will be downloaded first.</div>
 </div></details>
 <details data-k="app"><summary><span class="an">Appearance</span><span class="as" id="sum-app"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab" id="apps">
 <div class="colw"><span>Look</span><div class="stseg" id="look" aria-label="Look"><button type="button" data-v="light">Light</button><button type="button" data-v="dark">Dark</button><button type="button" data-v="auto">Auto</button></div></div>
@@ -5620,7 +5659,7 @@ body #vlan{margin-left:auto;flex:none;width:auto;height:var(--h-in);padding:0 34
 <div id="radf" class="hid"><select id="radc" aria-label="Country"><option value="">Any country</option></select><select id="radg" aria-label="Genre"><option value="">Any genre</option></select><select id="radp" aria-label="State or province" class="hid"><option value="">Any state or province</option></select></div>
 <div class="brw">
 <div class="tabs"><button data-d="ged">Genres</button><button data-d="syd">Styles</button><button data-d="mod">Moods</button></div>
-<div class="tabs" id="libtabs"></div></div>
+<div class="tabs" id="libtabs"></div><div class="tabs hid" id="foltabs"></div></div>
 <details id="ged" class="tp"><summary>Genres</summary><div style="padding:0 10px 10px"><div class="bk" id="gnl"></div></div></details>
 <details id="syd" class="tp"><summary>Styles</summary><div style="padding:0 10px 10px"><div class="bk" id="styles"></div></div></details>
 <details id="mod" class="tp"><summary>Moods</summary><div style="padding:0 10px 10px"><div class="bk" id="moods"></div></div></details>
@@ -5915,7 +5954,7 @@ $('pshow').onclick=async e=>{const b=e.target.closest('button');if(!b)return;con
 /* Settings, Audio Sources: what Homewave plays from, and what each source can do */
 const SRCST={ready:['Ready','ok'],connected:['Connected','ok'],signin:['Sign in again','bad'],unreachable:['Not answering','bad'],unsupported:['Not supported by this version','bad']};
 const SRCAB={search:'search',library:'library',playlists:'playlists',play:'play',mix:'mix with other sources'};
-async function loadSources(){let d;try{d=await (await fetch('/api/sources')).json();}catch(e){return;}
+async function loadSources(){loadFolders();let d;try{d=await (await fetch('/api/sources')).json();}catch(e){return;}
  SUM.src=d.sources.map(x=>x.name).join(' \u00b7 ');sumUpd();
  $('srcl').innerHTML=d.sources.map(x=>{const st=SRCST[x.state]||[x.state,'bad'];return '<div class="srcr"><div><b>'+esc(x.name)+'</b><span class="'+st[1]+'">'+esc(st[0])+'</span>'+(x.libraries!=null?'<span>'+x.libraries+(x.libraries===1?' library':' libraries')+'</span>':'')+(x.count?'<span>'+esc(x.count)+'</span>':'')+(x.builtin?'<span class="srcb">Built in</span>':'')+(x.kind==='podcasts'?'<button type="button" class="srcp">'+(x.state==='ready'?'Find podcasts':'Open podcasts')+'</button>':x.kind==='radio'?'<button type="button" class="srcp" data-k="radio">Open Internet Radio</button>':'')+'</div><span>Can: '+x.can.map(a=>esc(SRCAB[a]||a)).join(', ')+'</span></div>';}).join('');
  $('srcn').textContent='';loadMf();}
@@ -6823,6 +6862,32 @@ const ICLB='M20 2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.
   wrapQ(q);
   document.querySelector('.nav').insertAdjacentHTML('beforeend','<a class="ns n2" href="#library/'+encodeURIComponent(d)+'" data-sub="library/'+esc(d)+'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+(lis?ICBK:ICLB)+'"/></svg><span>'+esc(x.title)+'</span></a>');});
  $('nlh').classList.toggle('hid',!LL.length);wireTabs(tabs);if(VIEW==='library'&&NSUB)subView();})();
+/* the music folders: opened one level at a time, as they are on the drive */
+const ICFO='M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z';
+function folSongs(w,id,l,play){const t=document.createElement('div');t.className='trl';
+ if(play){const p=document.createElement('div');p.className='trs';p.innerHTML='<button type="button" class="trp">Play folder</button><button type="button" class="trp">Shuffle</button>';p.children[0].onclick=()=>act('folderplay?id='+id);p.children[1].onclick=()=>act('folderplay?mix=1&id='+id);t.append(p);}
+ l.forEach((x,i)=>{const b=document.createElement('button');b.type='button';b.className='trr';b.innerHTML=(x.dir?'':'<i>'+(i+1)+'</i>')+'<span>'+esc(x.t)+'</span>'+(x.a?'<em>'+esc(x.a)+'</em>':'');if(x.in)b.title=x.in;b.onclick=()=>act('foldersong?id='+(x.dir||id)+'&s='+x.id);t.append(b);});if(t.childNodes.length)w.append(t);}
+function folRow(f){const d=document.createElement('details');d.className='bkg';const sm=document.createElement('summary');sm.innerHTML=esc(f.name)+(f.in?'<span>'+esc(f.in)+'</span>':'');d.append(sm);
+ const b=document.createElement('button');b.type='button';b.className='pb';b.setAttribute('aria-label','Play '+f.name);b.innerHTML='<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';b.onclick=e=>{e.preventDefault();e.stopPropagation();act('folderplay?id='+f.id);};sm.append(b);
+ const w=document.createElement('div');w.className='bk';d.append(w);
+ d.addEventListener('toggle',async()=>{if(!d.open)return;[...d.parentNode.children].forEach(x=>{if(x!==d&&x.open)x.open=false;});if(!w.childNodes.length)await folFill(w,f.id,true);});return d;}
+async function folFill(w,id,play){w.innerHTML='<div class="trn">Opening\u2026</div>';let j;try{j=await (await fetch('/api/folder?id='+id)).json();}catch(e){j={gone:true};}
+ w.textContent='';if(j.gone){w.innerHTML='<div class="trn">This folder cannot be reached</div>';return;}
+ folSongs(w,id,j.songs,play&&(j.songs.length||j.folders.length));j.folders.forEach(f=>w.append(folRow(f)));if(!w.childNodes.length)w.innerHTML='<div class="trn">No music here</div>';
+ if(j.folders.length>60){if(!w.id)w.id='fw-'+id;const t=w.querySelector('.trl');letterize(w,'');if(t)w.prepend(t);}}
+async function loadFolders(){let L=[];try{L=await (await fetch('/api/folderlibs')).json();}catch(e){return;}
+ const sig=JSON.stringify(L);if(loadFolders.sig===sig)return;loadFolders.sig=sig;
+ document.querySelectorAll('.nav .n5:not(.nh),#libs .fo').forEach(x=>x.remove());const tabs=$('foltabs');tabs.textContent='';
+ L.forEach(x=>{const d='fo-'+x.id,q='fq-'+x.id,b='fb-'+x.id;tabs.insertAdjacentHTML('beforeend','<button data-d="'+d+'">'+esc(x.title)+'</button>');
+  $('libs').insertAdjacentHTML('beforeend','<details id="'+d+'" class="tp fo"><summary>'+esc(x.title)+'</summary><div style="padding:0 10px 10px"><input id="'+q+'" class="lsq" type="search" placeholder="Search this folder" autocomplete="off"><div class="bk lbox mus" id="'+b+'"></div></div></details>');
+  const all=()=>folFill($(b),x.id,true);let T=null,now='';
+  $(d).addEventListener('toggle',()=>{if($(d).open&&!$(b).childNodes.length)all();});
+  $(q).addEventListener('input',()=>{clearTimeout(T);T=setTimeout(async()=>{const v=now=$(q).value.trim();if(v.length<2){all();return;}let j;try{j=await (await fetch('/api/folderfind?id='+x.id+'&q='+encodeURIComponent(v))).json();}catch(e){return;}
+   if(now!==v)return;const w=$(b);w.textContent='';j.folders.forEach(f=>w.append(folRow(f)));folSongs(w,x.id,j.songs,false);if(!w.childNodes.length)w.innerHTML='<div class="trn">Nothing found</div>';},300);});
+  wrapQ(q);
+  document.querySelector('.nav').insertAdjacentHTML('beforeend','<a class="ns n5" href="#library/'+d+'" data-sub="library/'+d+'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+ICFO+'"/></svg><span>'+esc(x.title)+'</span></a>');});
+ $('nfh').classList.toggle('hid',!L.length);tabs.classList.toggle('hid',!L.length);wireTabs(tabs);if(VIEW==='library'&&NSUB.startsWith('fo-'))subView();}
+loadFolders();
 const TIPS=[
 ['button[aria-label="Back"]','Previous track'],['button[aria-label="Next"]','Next track'],['button[aria-label="Play or pause"]','Play / pause'],
 ['#prv','Tap: previous track · Hold: rewind'],['#nxt','Tap: next track · Hold: fast forward'],['#rew','Tap: back 10 s · Hold: rewind'],['#ff','Tap: forward 10 s · Hold: fast forward'],['#shf','Shuffle on / off'],['#rep','Repeat this song on / off'],
@@ -7159,6 +7224,17 @@ class H(BaseHTTPRequestHandler):
             self.out(json.dumps(d), 'application/json')
         elif self.path == '/api/libs':
             self.out(json.dumps([{'kind': radiocfg.slug(l['title']), 'id': l['id'], 'title': l['title'], 'role': l['role']} for l in sorted(radiocfg.C['libraries'], key=lambda l: l['title'].lower())]), 'application/json')
+        elif self.path == '/api/folderlibs':
+            self.out(json.dumps(folders.tops()), 'application/json')
+        elif self.path.startswith(('/api/folder?', '/api/folderfind?')):
+            qs = urllib.parse.parse_qs(self.path.split('?', 1)[1])
+            i, q = qs.get('id', [''])[0], qs.get('q', [''])[0][:100]
+            try:
+                known = all_music()['titles']
+            except (OSError, ValueError):
+                known = {}
+            d = folders.look(i, known) if self.path.startswith('/api/folder?') else folders.find(i, q, known)
+            self.out(json.dumps(d or {'gone': True}), 'application/json')
         elif self.path == '/api/albums':
             try:
                 d = albums()
@@ -7555,6 +7631,15 @@ class H(BaseHTTPRequestHandler):
                     msg = 'That song is no longer in the playlist'
             elif a.startswith('song?'):
                 msg = do_song(urllib.parse.parse_qs(a.split('?', 1)[1]).get('f', [''])[0])
+            elif a.startswith('foldersong?'):
+                qs = urllib.parse.parse_qs(a.split('?', 1)[1])
+                f = folders.song_in(qs.get('id', [''])[0], qs.get('s', [''])[0])
+                if f and f not in all_music()['titles']:
+                    folders.read([f])
+                msg = do_song(f) if f else 'That song is not there any more'
+            elif a.startswith('folderplay?'):
+                qs = urllib.parse.parse_qs(a.split('?', 1)[1])
+                msg = do_folder(qs.get('id', [''])[0], qs.get('mix', ['0'])[0] == '1')
             elif a.startswith('play/'):
                 msg = do_click(a.split('/', 1)[1])
             elif a.startswith('authorplay?'):
@@ -8307,6 +8392,7 @@ except socket.gaierror as e:
 folders.upgrade()
 voice.duck.put_back()
 threading.Thread(target=voice_warm, args=(10,), daemon=True).start()
+threading.Thread(target=folders_watch, daemon=True).start()
 try:
     live_sync()
 except Exception as e:
