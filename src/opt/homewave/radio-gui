@@ -7144,17 +7144,20 @@ class H(BaseHTTPRequestHandler):
                     self.close_connection = True
                     r = {'say': 'This recording is too large' if voice.ready() else 'Voice control is not installed', 'acts': []}
                 else:
-                    sound = bytearray(n)
-                    got = self.rfile.readinto(sound)
-                    th = Things()
+                    rec = voice.Recording(n)
                     try:
-                        said = voice.hear(sound, th.names()) if got == n else ''
-                        r = dict(voice.understand(said, th), said=said)
-                        r['k'] = voice.answers.keep(r['say'])
-                    except (OSError, RuntimeError, subprocess.SubprocessError) as e:
+                        if rec.receive(self.connection, self.rfile):
+                            th = Things()
+                            said = voice.hear(rec, th.names())
+                            r = dict(voice.understand(said, th), said=said)
+                            r['k'] = voice.answers.keep(r['say'])
+                        else:
+                            self.close_connection = True
+                            r = {'say': 'The recording did not arrive', 'acts': []}
+                    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as e:
                         r = {'say': str(e) if isinstance(e, RuntimeError) else 'The recording could not be read', 'acts': []}
                     finally:
-                        sound[:] = bytes(len(sound))
+                        rec.forget()
                 self.out(json.dumps(r), 'application/json')
                 return
             if a == 'airpair':

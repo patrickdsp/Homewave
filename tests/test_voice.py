@@ -74,6 +74,72 @@ class Sentences(unittest.TestCase):
         self.assertEqual(voice.best_by('stand by me by ben e king', songs)[1], 3)
 
 
+class Gone(unittest.TestCase):
+    """A recording does not outlive its use, nor its minute."""
+
+    def setUp(self):
+        self.was = voice.KEEP, voice.shutil.which, voice.MODEL
+        self.dir = tempfile.TemporaryDirectory()
+        self.sound = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'sine=duration=2', '-f', 'wav', '-'], capture_output=True, check=True).stdout
+
+    def tearDown(self):
+        voice.KEEP, voice.shutil.which, voice.MODEL = self.was
+        self.dir.cleanup()
+
+    def whisper(self, text):
+        f = self.dir.name + '/whisper'
+        open(f, 'w').write('#!/bin/sh\n' + text)
+        os.chmod(f, 0o755)
+        voice.shutil.which = lambda n: f
+
+    def recording(self):
+        r = voice.Recording(len(self.sound))
+        r.sound[:] = self.sound
+        return r
+
+    def left(self):
+        return [f for f in os.listdir('/proc/self/fd') if 'memfd:voice' in (os.readlink('/proc/self/fd/' + f) if os.path.islink('/proc/self/fd/' + f) else '')]
+
+    def test_a_minute_is_the_limit(self):
+        self.assertEqual(voice.KEEP, 60)
+
+    def test_wiped_as_soon_as_it_is_heard(self):
+        self.whisper('echo " Pause."')
+        r = self.recording()
+        self.assertEqual(voice.hear(r), 'Pause.')
+        self.assertTrue(r.gone and not any(r.sound))
+        self.assertEqual(self.left(), [])
+
+    def test_wiped_when_something_is_stuck(self):
+        voice.KEEP = 1.5
+        self.whisper(f'echo $$ > {self.dir.name}/pid; exec sleep 20')
+        r, t = self.recording(), time.time()
+        fds = []
+        threading.Timer(1, lambda: fds.extend(os.dup(f) for f in r.fds)).start()  # another way to the same memory
+        with self.assertRaises(RuntimeError):
+            voice.hear(r)
+        self.assertLess(time.time() - t, 4)
+        self.assertFalse(any(r.sound))
+        self.assertEqual(len(fds), 2)
+        for f in fds:
+            self.assertEqual(os.fstat(f).st_size, 0)  # nothing left there
+            os.close(f)
+        self.assertEqual(self.left(), [])
+        self.assertFalse(os.path.exists('/proc/' + open(self.dir.name + '/pid').read().strip()))
+
+    def test_wiped_when_the_browser_stops_half_way(self):
+        a, b = socket.socketpair()
+        r = voice.Recording(1000)
+        a.sendall(b'x' * 500)
+        t = time.time()
+        self.assertFalse(r.receive(b, b.makefile('rb'), 1))
+        self.assertLess(time.time() - t, 7)
+        r.forget()
+        self.assertFalse(any(r.sound))
+        a.close()
+        b.close()
+
+
 class Player(threading.Thread):
     """Stands in for mpv: a volume that can be read and set."""
 

@@ -1,7 +1,7 @@
 """Voice control: hold a button, speak, let go. Everything happens on this server.
 
-The page sends one recording. It is kept in memory only (never a file on a disk), made into text by whisper.cpp, and
-gone as soon as that is done. understand() then says which of the page's own actions was meant; the page carries it
+The page sends one recording. It is kept in memory only (never a file on a disk), made into text by whisper.cpp, overwritten
+as soon as that is done, and after a minute at the very latest. understand() then says which of the page's own actions was meant; the page carries it
 out, so a voice can do nothing that a tap could not, and the PIN lock holds for both.
 
 The answer is spoken on the speaker in use, by Piper (speak.py), when that is installed and switched on.
@@ -9,13 +9,14 @@ The answer is spoken on the speaker in use, by Piper (speak.py), when that is in
 While someone speaks, or the answer is spoken, the music goes down by 18 dB, on the player's own volume, which nothing else in Homewave uses:
 the volume of the speaker stays what it was.
 """
-import array, difflib, json, os, re, secrets, shutil, socket, subprocess, sys, threading, time, unicodedata, urllib.parse, wave
+import difflib, json, mmap, os, re, secrets, shutil, socket, struct, subprocess, sys, threading, time, unicodedata, urllib.parse
 import radiocfg
 
 MODEL = radiocfg.CFG + '/voice/ggml-base-q5_1.bin'
 PIPER = radiocfg.CFG + '/voice/piper/bin/python'
 VOICE = radiocfg.CFG + '/voice/voice.onnx'  # with voice.onnx.json next to it
 SECONDS = 20          # the longest recording
+KEEP = 60             # seconds a recording can exist at the very most; it is usually gone after one or two
 LIMIT = 4 << 20       # bytes: more than 20 seconds in any format a browser records
 DUCK = 10 ** (-18 / 60) * 100  # mpv's volume is cubic: this is 18 dB below 100
 _one = threading.Lock()
@@ -26,56 +27,110 @@ def ready():
 
 
 # ---------------------------------------------------------------- the recording, as text
-def _memory(name, data=b''):
-    fd = os.memfd_create(name)
-    if data:
-        with os.fdopen(os.dup(fd), 'wb') as f:
-            f.write(data)
-        os.lseek(fd, 0, 0)
-    return fd
+class Recording:
+    """One recording, in memory that belongs to no file. forget() overwrites it and gives the memory back: as soon as the
+    words are known, and in any case after KEEP seconds, whatever may be stuck by then."""
+
+    def __init__(self, size):
+        self.lock, self.sound, self.fds, self.proc, self.gone = threading.RLock(), bytearray(size), [], None, False
+        self.timer = threading.Timer(KEEP, self.forget)
+        self.timer.daemon = True
+        self.timer.start()
+
+    def receive(self, connection, stream, seconds=20):
+        """Read it from the browser. One that stops half way is not waited for."""
+        end, at, was = time.monotonic() + seconds, 0, connection.gettimeout()
+        connection.settimeout(5)
+        try:
+            with memoryview(self.sound) as m:
+                while at < len(m) and time.monotonic() < end and not self.gone:
+                    n = stream.readinto1(m[at:])
+                    if not n:
+                        break
+                    at += n
+                return at == len(m)
+        except OSError:
+            return False
+        finally:
+            connection.settimeout(was)
+
+    def memory(self, start=b''):
+        with self.lock:
+            if self.gone:
+                raise RuntimeError('That took too long')
+            fd = os.memfd_create('voice')
+            self.fds.append(fd)
+            at = 0
+            while at < len(start):
+                at += os.write(fd, memoryview(start)[at:])
+            return fd
+
+    def run(self, cmd, fds, seconds, out):
+        with self.lock:
+            if self.gone:
+                raise RuntimeError('That took too long')
+            self.proc = p = subprocess.Popen(cmd, pass_fds=fds, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.DEVNULL)
+        try:
+            text = p.communicate(timeout=seconds)[0]
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.wait()
+            raise
+        if self.gone:
+            raise RuntimeError('That took too long')
+        if p.returncode:
+            raise subprocess.CalledProcessError(p.returncode, cmd[0])
+        return text
+
+    def forget(self):
+        with self.lock:
+            self.timer.cancel()
+            self.gone = True
+            if self.proc and self.proc.poll() is None:
+                self.proc.kill()
+                self.proc.wait()
+            self.sound[:] = bytes(len(self.sound))
+            for fd in self.fds:
+                os.pwrite(fd, bytes(os.fstat(fd).st_size), 0)
+                os.ftruncate(fd, 0)
+                os.close(fd)
+            self.fds.clear()
 
 
-def _forget(fd):
-    """Overwrite what was recorded before the memory is given back."""
+def hear(rec, hint=''):
+    """The words in a Recording: '' when nothing was said. It is forgotten afterwards."""
+    busy = not _one.acquire(timeout=5)
     try:
-        n = os.fstat(fd).st_size
-        os.pwrite(fd, bytes(n), 0)
-    finally:
-        os.close(fd)
-
-
-def hear(sound, hint=''):
-    """The words in a recording: '' when nothing was said. sound is a bytearray, and is wiped."""
-    if not _one.acquire(timeout=5):
-        raise RuntimeError('Still busy with another request')
-    raw = wav = None
-    try:
-        raw = _memory('voice', sound)
-        sound[:] = bytes(len(sound))
-        r = subprocess.run(['ffmpeg', '-v', 'error', '-nostdin', '-i', f'/proc/self/fd/{raw}', '-t', str(SECONDS), '-vn', '-ac', '1', '-ar', '16000',
-                            '-f', 's16le', '-'], pass_fds=(raw,), stdin=subprocess.DEVNULL, capture_output=True, timeout=10, check=True)
-        pcm = array.array('h', r.stdout[:len(r.stdout) // 2 * 2])
-        if len(pcm) < 16000 * .3 or max(map(abs, pcm)) < 250:
-            return ''
-        wav = _memory('voice-wav')
-        with os.fdopen(os.dup(wav), 'wb') as f, wave.open(f, 'wb') as w:
-            w.setnchannels(1)
-            w.setsampwidth(2)
-            w.setframerate(16000)
-            w.writeframes(pcm.tobytes())
+        if busy:
+            raise RuntimeError('Still busy with another request')
+        raw = rec.memory(rec.sound)
+        with rec.lock:
+            rec.sound[:] = bytes(len(rec.sound))
+        wav = rec.memory(bytes(44))  # room for the header
+        rec.run(['ffmpeg', '-v', 'error', '-nostdin', '-i', f'/proc/self/fd/{raw}', '-t', str(SECONDS), '-vn', '-ac', '1', '-ar', '16000',
+                 '-f', 's16le', '-'], (raw,), 10, wav)
+        with rec.lock:
+            if rec.gone:
+                raise RuntimeError('That took too long')
+            n = (os.fstat(wav).st_size - 44) // 2 * 2
+            if n < 32000 * .3:
+                return ''
+            with mmap.mmap(wav, 44 + n) as m:  # looked at where it is, without a copy
+                m[:44] = struct.pack('<4sI4s4sIHHIIHH4sI', b'RIFF', 36 + n, b'WAVE', b'fmt ', 16, 1, 1, 16000, 32000, 2, 16, b'data', n)
+                with memoryview(m) as v, v[44:44 + n].cast('h') as pcm:
+                    if max(pcm) < 250 and min(pcm) > -250:
+                        return ''
         # whisper always looks at 30 seconds; for a short request a third of that is three times as fast
-        ctx = max(512, int((len(pcm) / 16000 + 1) * 50))
-        os.lseek(wav, 0, 0)
-        r = subprocess.run(['nice', '-n', '10', shutil.which('whisper-cli'), '-m', MODEL, '-l', 'en', '-t', str(max(1, min(4, (os.cpu_count() or 2) - 1))),
-                            '-ac', str(ctx if ctx < 1500 else 0), '-bs', '1', '-bo', '1', '-nf', '-nt', '-np', *(['--prompt', hint] if hint else []),
-                            '-f', f'/proc/self/fd/{wav}'], pass_fds=(wav,), stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=25, check=True)
-        t = re.sub(r'\[[^\]]*\]|\([^)]*\)|\*[^*]*\*', ' ', r.stdout)  # [BLANK_AUDIO], (music), *sigh*
+        ctx = max(512, int((n / 32000 + 1) * 50))
+        t = rec.run(['nice', '-n', '10', shutil.which('whisper-cli'), '-m', MODEL, '-l', 'en', '-t', str(max(1, min(4, (os.cpu_count() or 2) - 1))),
+                     '-ac', str(ctx if ctx < 1500 else 0), '-bs', '1', '-bo', '1', '-nf', '-nt', '-np', *(['--prompt', hint] if hint else []),
+                     '-f', f'/proc/self/fd/{wav}'], (wav,), 25, subprocess.PIPE).decode('utf-8', 'replace')
+        t = re.sub(r'\[[^\]]*\]|\([^)]*\)|\*[^*]*\*', ' ', t)  # [BLANK_AUDIO], (music), *sigh*
         return re.sub(r'\s+', ' ', t).strip()[:300]
     finally:
-        for fd in (raw, wav):
-            if fd is not None:
-                _forget(fd)
-        _one.release()
+        rec.forget()
+        if not busy:
+            _one.release()
 
 
 def hint(stations, speakers, artists=()):
