@@ -84,6 +84,7 @@ class Decks:
         self.seen = None
         self.nxt = None          # (index, file) loaded and waiting on the other deck
         self.lock = threading.RLock()
+        self.asked = threading.Event()  # the listener did something: the loop looks at once
         self.watchers = []       # clients watching 'path'
         self.last_path = None
 
@@ -207,10 +208,12 @@ class Decks:
 
     # ------------------------------------------------------------------ main loop
     def loop(self):
-        tick = 0
+        tick, rest = 0, 0
         while True:
+            if rest and self.asked.wait(rest):  # never with the lock held: a button would wait that long
+                self.asked.clear()
             time.sleep(0.03)
-            tick += 1
+            tick, rest = tick + 1, 0
             try:
                 xf = float(self.xfget() or 0)
             except Exception:
@@ -239,7 +242,7 @@ class Decks:
                     rem = L.get('time-remaining')
                     if rem is None or rem > xf or rem < 0.3:
                         if rem is not None and rem > xf + 2:
-                            time.sleep(0.2)  # far from the end: look less often
+                            rest = 0.2  # far from the end: look less often
                         continue
                     cur = L.get('path')
                     nxt = self.nxt[1]
@@ -333,6 +336,7 @@ class Decks:
             if name in MUTATE:
                 self.dirty = True
             self.prep_wanted = True
+            self.asked.set()
             return r
 
     def client(self, conn):
