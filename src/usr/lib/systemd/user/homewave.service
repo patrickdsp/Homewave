@@ -6,6 +6,8 @@ After=pipewire.service wireplumber.service
 ExecStart=/usr/bin/python3 /opt/homewave/radio.py
 # keep the place in the music whenever the radio stops (an update restarts it)
 ExecStop=-/opt/homewave/radio-save
+# a player that hangs in the sound system is not waited for
+TimeoutStopSec=4
 Restart=always
 RestartSec=15
 

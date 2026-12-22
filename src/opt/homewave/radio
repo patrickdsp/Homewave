@@ -94,12 +94,24 @@ def t(sec):
     sec = int(sec)
     return f"{sec // 60}:{sec % 60:02d}"
 
+def keep_awake():
+    """Keep a Bluetooth speaker's sound open, with silence, while the radio restarts. When the old music lets go of it and the
+    new asks for it a moment later, the sound system can refuse, and the new music hangs."""
+    n = sink_name() or ''
+    if n.startswith('bluez_output'):
+        subprocess.Popen(['timeout', '6', 'pacat', '--playback', '--device=' + n, '--format=s16le', '--rate=48000', '--channels=2', '--latency-msec=200',
+                          '--client-name=homewave-quiet', '--stream-name=Quiet', '/dev/zero'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+        time.sleep(.15)
+
+
 def switch(name):
     open(CFG + '/station', 'w').write(name)
     try:
         os.remove(CFG + '/resume.json')
     except OSError:
         pass
+    keep_awake()
     subprocess.run(['systemctl', '--user', 'restart', 'homewave'])
     return "Station: " + full(name)
 

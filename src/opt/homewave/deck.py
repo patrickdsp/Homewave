@@ -382,18 +382,28 @@ class Decks:
         return 0
 
 
-def unstick(get, send, reset, log, every=2.0, stuck=6.0, again=15.0, stop=lambda: False):
+def unstick(get, send, reset, log, every=2.0, stuck=6.0, again=15.0, stop=lambda: False, dead=None, wait=10.0):
     """Get the music going again when the sound output hangs: the speaker is there, but takes no sound (PipeWire
     sometimes fails to start a Bluetooth speaker just as the radio restarts). A song that should play and does not
-    move has its output opened anew; when that does not help, the speaker's output is reset as well."""
-    last, since, tries = None, time.time(), 0
+    move has its output opened anew; when that does not help, the speaker's output is reset as well. A player that gives no
+    answer at all for wait seconds hangs in the sound system itself: dead() starts it anew."""
+    last, since, tries, mute = None, time.time(), 0, None
     while not stop():
         time.sleep(every)
         try:
+            paused = get('pause')
+            if paused is None and dead:
+                mute = mute or time.time()
+                if time.time() - mute > wait:
+                    log('the player does not answer: starting it anew')
+                    mute = None
+                    dead()
+                continue
+            mute = None
             now = (get('path'), get('time-pos'))
-            waits = now[1] is None or get('pause') is not False or get('paused-for-cache') or get('seeking') or get('eof-reached')
+            waits = now[1] is None or paused is not False or get('paused-for-cache') or get('seeking') or get('eof-reached')
         except OSError:
-            now, waits = None, True
+            now, waits, mute = None, True, None
         if waits or now != last:
             if tries and not waits:
                 log('sound output: playing again')

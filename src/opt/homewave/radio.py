@@ -898,7 +898,8 @@ def reset_output():
 
 def watch_output():
     import deck
-    deck.unstick(lambda p: (ask(['get_property', p]) or {}).get('data'), send, reset_output, lambda m: print(m, flush=True))
+    deck.unstick(lambda p: (ask(['get_property', p]) or {}).get('data'), send, reset_output, lambda m: print(m, flush=True),
+                 dead=lambda: subprocess.run(['systemctl', '--user', 'restart', '--no-block', 'homewave']))
 
 
 threading.Thread(target=watch_output, daemon=True).start()

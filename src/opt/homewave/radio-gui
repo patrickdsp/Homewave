@@ -3115,6 +3115,7 @@ def do_restart_radio():
     if not r or r.returncode != 0:
         return 'The radio is off; turn it on with the Radio button'
     subprocess.run(['/opt/homewave/radio-save'], capture_output=True, timeout=10)
+    R['keep_awake']()
     systemctl('restart', 'homewave')
     return 'Radio restarted'
 
@@ -3635,7 +3636,7 @@ button:focus-visible{outline:2px solid var(--lab);outline-offset:2px}
 .art .afo{z-index:1;object-fit:contain;border-radius:12px}
 .art.dim .afo{filter:blur(5px) brightness(.55) saturate(.7)}
 .art.has{background:none;border-radius:0}
-.art.has .wvm{display:none}
+.art.has:not(.inn) .wvm{display:none}
 .meta{min-width:0;flex:1}
 #artist{font-weight:600}
 #title{line-height:1.25;overflow-wrap:anywhere;margin-top:2px}
@@ -3659,6 +3660,7 @@ button:focus-visible{outline:2px solid var(--lab);outline-offset:2px}
 .nx div{display:grid;gap:10px 14px;padding:1.5px 0}
 .nx .k{color:var(--mut)}
 .nxr{cursor:pointer}
+.nxr span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nxs span:last-child{color:var(--lab);overflow-wrap:anywhere}
 .nxr:hover span:last-child{text-decoration:underline}
 @media (min-width:560px){
@@ -5298,7 +5300,7 @@ body[data-view=now] #msg{bottom:20px!important}
 #nowc:not(#_h#_h#_h#_h#_h#_h#_h#_h) .ntabs>button.dj-on{color:var(--acc)!important}
 .ntabs>button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nx{border-top:1px solid var(--line)}
-#nowc:not([data-tab=queue]) .nx :is(.nxr[data-a=prev],.nxs){display:none}
+#nowc:not([data-tab=queue]) .nx .nxs{display:none}
 #p-dj{margin-top:10px}
 @media (max-width:899px){body[data-view=now]{padding:calc(6px + env(safe-area-inset-top)) 6px 16px}body>#nowc{background:none;border-color:transparent;box-shadow:none;backdrop-filter:none}.nowc .tr{margin:4px auto 2px}}
 #nowc:not(#_h#_h#_h#_h#_h#_h#_h#_h) .ntabs{grid-template-columns:repeat(12,minmax(0,1fr))}  /* four buttons, and three under them */
@@ -6059,6 +6061,12 @@ function scope(s){const pos=s.live?performance.now()/1000:+s.pos||0,k=s.live?'li
  else if(Math.abs(pos-scNow())>2)SC.fill=true;
  SC.pos=pos;SC.at=performance.now();SC.on=!!s.radio&&!s.paused&&!s.live;if(!SC.raf)SC.raf=requestAnimationFrame(scDraw);}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!SC.raf)SC.raf=requestAnimationFrame(scDraw);});
+/* a cover after the logo fades in over it. The first time any other picture shows, in a list or on a card, it comes in softly too */
+const STILL=matchMedia('(prefers-reduced-motion:reduce)'),SEENP=new Set();
+function artIn(im){if(STILL.matches||document.hidden||!im.offsetParent)return;const p=im.parentNode;if(p.querySelector('.afo'))return;p.classList.add('inn');
+ const a=im.animate([{opacity:0},{opacity:1}],{duration:800,easing:'ease-in-out'});a.onfinish=a.oncancel=()=>p.classList.remove('inn');}
+document.addEventListener('load',e=>{const im=e.target;if(im.tagName!=='IMG')return;if(im.id==='art'||im.id==='pba')return artIn(im);const u=im.currentSrc||im.src;
+ if(im.id==='lbi'||SEENP.has(u))return;SEENP.add(u);if(SEENP.size>3000)SEENP.clear();if(!STILL.matches&&im.offsetParent)im.animate([{opacity:0},{opacity:1}],{duration:400,easing:'ease-out'});},true);
 /* a new cover: the old one stays on top as a copy until the new one is there, then fades out */
 function artFade(im,next){const p=im.parentNode,was=p.querySelector('.afo');if(im.style.visibility!=='visible')return !!was;if(was)was.remove();
  if(!im.offsetParent||!im.naturalWidth||document.hidden||matchMedia('(prefers-reduced-motion:reduce)').matches)return false;
