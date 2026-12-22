@@ -189,10 +189,12 @@ Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/p
 **2.5.5** (2026-12-22)
 
 *Changed*
-- With crossfade on, the browser gets the highest sample rate of the next 200 songs, so hi-res songs still play in full; a station with hi-res songs uses more network data
+- Listening in the browser: each of the two players has a stream of its own, so every song arrives at its own sample rate and the browser blends them in a crossfade
+- Chrome gets the sound uncompressed, as Safari does; it is still lossless, but can use more network data
 
 *Fixed*
 - Listening in the browser with crossfade on: no pause any more after a crossfade between songs of different sample rates
+- The first song in the browser after the server starts is no longer silent
 
 **2.5.4** (2026-12-22)
 

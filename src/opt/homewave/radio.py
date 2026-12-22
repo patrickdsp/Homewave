@@ -19,14 +19,31 @@ def sink_for(mac):
     return None
 
 def web_sink(create=True):
+    sys.path.insert(0, '/opt/homewave')
+    import radiocfg
     out = subprocess.run(['pactl', 'list', 'short', 'sinks'], capture_output=True, text=True).stdout
-    if '\tradio_web\t' not in out and create:
+    for one in radiocfg.WEB if create else ():
+        if f'\t{one}\t' in out:
+            continue
         try:
             rate = int(open(os.path.expanduser('~/Homewave/web-rate')).read())
         except (OSError, ValueError):
             rate = 44100
-        subprocess.run(['pactl', 'load-module', 'module-null-sink', 'sink_name=radio_web', 'rate=' + str(rate), 'channels=2', 'sink_properties=device.description=Radio-Browser'], capture_output=True)
-    return 'radio_web'
+        subprocess.run(['pactl', 'load-module', 'module-null-sink', 'sink_name=' + one, 'rate=' + str(rate), 'channels=2', 'sink_properties=device.description=Radio-Browser'], capture_output=True)
+    return radiocfg.WEB[0]
+
+
+def web_place(inputs):
+    """{input: output} for listening in a browser: the second deck has an output of its own."""
+    out = {}
+    for x in json.loads(subprocess.run(['pactl', '-f', 'json', 'list', 'sink-inputs'], capture_output=True, text=True, timeout=5).stdout or '[]'):
+        try:
+            with open('/proc/%s/cmdline' % x['properties']['application.process.id'], 'rb') as f:
+                second = f'--input-ipc-server={SOCK}.b'.encode() in f.read().split(b'\0')
+        except (OSError, KeyError):
+            second = False
+        out[str(x['index'])] = radiocfg.WEB[second]
+    return {p: out.get(p, radiocfg.WEB[0]) for p in inputs}
 
 SINK = None
 if (MAC == 'web' or os.path.exists(os.path.expanduser('~/Homewave/listen'))) and not os.environ.get('RADIO_WARM'):
@@ -814,18 +831,8 @@ def normalize():
             pass
         time.sleep(2)
 
-HOLD = 'homewave_hold'
+HOLD, hold_sink = radiocfg.HOLD, radiocfg.hold_sink
 HELD = [False]
-
-
-def hold_sink():
-    """A silent output that is preferred over every speaker: when the speaker in use goes away, PipeWire
-    moves the music here, never onto another speaker (an AirPlay speaker would be asked to play)."""
-    out = subprocess.run(['pactl', 'list', 'short', 'sinks'], capture_output=True, text=True, timeout=5).stdout
-    if '\t' + HOLD + '\t' not in out:
-        subprocess.run(['pactl', 'load-module', 'module-null-sink', 'sink_name=' + HOLD, 'channels=2',
-                        'sink_properties="device.description=Homewave-no-speaker priority.session=5000"'],
-                       capture_output=True, timeout=5)
 
 
 def keep_sink():
@@ -847,7 +854,8 @@ def keep_sink():
             d = subprocess.run(['pactl', 'get-default-sink'], capture_output=True, text=True, timeout=5).stdout.strip()
             if d != HOLD:
                 subprocess.run(['pactl', 'set-default-sink', HOLD], capture_output=True, timeout=5)
-        gone = not want or want not in sinks.values()
+        web = want == radiocfg.WEB[0]  # one of the two can be away for a moment, while it gets the rate of the next song
+        gone = not want or not any(x in sinks.values() for x in (radiocfg.WEB if web else (want,)))
         if gone:
             want = HOLD
             if HOLD not in sinks.values():
@@ -872,10 +880,12 @@ def keep_sink():
                 send(['set_property', 'pause', True])
                 HELD[0] = True
                 print("speaker output gone: paused on the silent output", flush=True)
+        place = web_place([p[0] for p in ours]) if web and not gone else {}
         for p in ours:
-            if sinks.get(p[1]) != want:
-                subprocess.run(['pactl', 'move-sink-input', p[0], want], timeout=5)
-                print("moved audio to", want, "from", sinks.get(p[1]), flush=True)
+            to = place.get(p[0], want)
+            if sinks.get(p[1]) != to and to in sinks.values():
+                subprocess.run(['pactl', 'move-sink-input', p[0], to], timeout=5)
+                print("moved audio to", to, "from", sinks.get(p[1]), flush=True)
         rate = 0 if gone or want == 'radio_web' else radiocfg.line_rate(MAC)
         try:
             now = (ask(['get_property', 'audio-samplerate']) or {}).get('data')

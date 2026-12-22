@@ -245,6 +245,7 @@ def spot_wanted(station):
     return bool(o['resume']) and o['order'] == 'album'
 
 
+WEB = ('radio_web', 'radio_web_b')  # the outputs for listening in a browser: one for each deck, at the rate of its own song
 SAME = '@@same'  # in a station's key: funk@@same2 is another station called Funk, shown in another group
 
 
@@ -711,6 +712,20 @@ def rule_ok(rule, v):
     """Does a value (a year, or a rating in stars) match this rule?"""
     _, op, a, b = rule
     return a <= v <= b if op == '..' else RULE_OPS[op](v, a)
+
+
+HOLD = 'homewave_hold'
+
+
+def hold_sink():
+    """A silent output that is preferred over every speaker: when the speaker in use goes away, PipeWire
+    moves the music here, never onto another speaker (an AirPlay speaker would be asked to play)."""
+    out = subprocess.run(['pactl', 'list', 'short', 'sinks'], capture_output=True, text=True, timeout=5).stdout
+    if '\t' + HOLD + '\t' not in out:
+        subprocess.run(['pactl', 'load-module', 'module-null-sink', 'sink_name=' + HOLD, 'channels=2',
+                        'sink_properties="device.description=Homewave-no-speaker priority.session=5000"'],
+                       capture_output=True, timeout=5)
+        subprocess.run(['pactl', 'set-default-sink', HOLD], capture_output=True, timeout=5)
 
 
 def is_airplay(dev):

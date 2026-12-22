@@ -1358,141 +1358,125 @@ def spk_sink():
         return radiocfg.line_sink(m[5:])
     return bt_sink()
 
-WEBRATE = [None]
-CAPS = set()
+WEB = radiocfg.WEB       # the browser's outputs, one for each deck
+WEBRATE = [None, None]   # their rates
+CAPS = (set(), set())    # what reads them
 RLOCK = threading.Lock()
 
-def sink_rate():
+def sink_rate(k):
     for l in subprocess.run(['pactl', 'list', 'short', 'sinks'], capture_output=True, text=True, timeout=5).stdout.splitlines():
         p = l.split('\t')
-        if len(p) > 3 and p[1] == 'radio_web':
+        if len(p) > 3 and p[1] == WEB[k]:
             m = re.search(r'(\d+)Hz', p[3])
             return int(m.group(1)) if m else None
     return None
 
-def mpv_rate():
+def deck_call(k, cmd):
+    """Ask or tell one deck. A list that plays on a single player has only the first."""
+    sock = R['SOCK'] + '.' + 'ab'[k]
+    if not os.path.exists(sock):
+        if k:
+            return None
+        sock = R['SOCK']
     try:
-        v = R['q']('audio-params/samplerate')
-        return int(v) if v else None
-    except Exception:
-        return None
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(3)
+            s.connect(sock)
+            s.sendall((json.dumps({'command': cmd, 'request_id': 7}) + '\n').encode())
+            with s.makefile() as f:
+                for line in f:
+                    d = json.loads(line)
+                    if d.get('request_id') == 7:
+                        return d.get('data')
+    except (OSError, ValueError):
+        pass
+    return None
 
-def make_sink(rate):
-    kill_caps()
-    vol = None
-    if 'radio_web' in pa_sinks():
-        m = re.search(r'(\d+)%', subprocess.run(['pactl', 'get-sink-volume', 'radio_web'], capture_output=True, text=True, timeout=5).stdout)
+def deck_rate(k):
+    """The rate of the song on a deck, playing or waiting."""
+    v = deck_call(k, ['get_property', 'audio-params/samplerate'])
+    return int(v) if v else None
+
+def make_sink(rate, k):
+    kill_caps(k)
+    vol, there = None, pa_sinks()
+    one = next((x for x in (WEB[k], WEB[1 - k]) if x in there), None)
+    if one:
+        m = re.search(r'(\d+)%', subprocess.run(['pactl', 'get-sink-volume', one], capture_output=True, text=True, timeout=5).stdout)
         vol = m.group(1) if m else None
     for l in subprocess.run(['pactl', 'list', 'short', 'modules'], capture_output=True, text=True, timeout=5).stdout.splitlines():
-        if 'sink_name=radio_web' in l:
+        if 'sink_name=' + WEB[k] in l.split():
             subprocess.run(['pactl', 'unload-module', l.split('\t')[0]], capture_output=True, timeout=5)
     open(CFG + '/web-rate', 'w').write(str(rate))
-    subprocess.run(['pactl', 'load-module', 'module-null-sink', 'sink_name=radio_web', 'rate=' + str(rate), 'channels=2', 'sink_properties=device.description=Radio-Browser'], capture_output=True, timeout=5)
+    subprocess.run(['pactl', 'load-module', 'module-null-sink', 'sink_name=' + WEB[k], 'rate=' + str(rate), 'channels=2', 'sink_properties=device.description=Radio-Browser'], capture_output=True, timeout=5)
     if vol:
-        subprocess.run(['pactl', 'set-sink-volume', 'radio_web', vol + '%'], capture_output=True, timeout=5)
-    WEBRATE[0] = rate
+        subprocess.run(['pactl', 'set-sink-volume', WEB[k], vol + '%'], capture_output=True, timeout=5)
+    WEBRATE[k] = rate
 
-def kill_caps():
-    for p in list(CAPS):
+def kill_caps(k):
+    for p in list(CAPS[k]):
         try:
             p.kill()
         except Exception:
             pass
 
-def set_rate(rate):
-    paused = bool(R['q']('pause'))
-    R['send'](['set_property', 'pause', True])
-    kill_caps()
-    make_sink(rate)
-    R['send'](['set_property', 'audio-device', 'pulse/radio_web'])
-    time.sleep(0.3)
-    pos = R['q']('time-pos')
-    if pos is not None and pos < 3:
-        R['send'](['seek', 0, 'absolute'])
+def set_rate(rate, k, plays=True):
+    """Another rate for the output of a deck. The deck that waits is silent, so there it is not heard."""
+    paused = not plays or bool(R['q']('pause'))
     if not paused:
-        R['send'](['set_property', 'pause', False])
-    print('browser stream now at', rate, 'Hz', flush=True)
+        R['send'](['set_property', 'pause', True])
+    make_sink(rate, k)
+    deck_call(k, ['set_property', 'audio-device', 'pulse/' + WEB[k]])
+    if plays:
+        time.sleep(0.3)
+        pos = R['q']('time-pos')
+        if pos is not None and pos < 3:
+            R['send'](['seek', 0, 'absolute'])
+        if not paused:
+            R['send'](['set_property', 'pause', False])
+    print('browser stream', 'ab'[k], 'now at', rate, 'Hz' + ('' if plays else ', for the next song'), flush=True)
 
-AHEAD = 200  # songs
-RATES = {}   # file: its sample rate, 0 when it cannot be told
-RATED = [None]  # the player (its pid) the rate was chosen for
-
-def file_rate(path):
-    if path not in RATES:
-        rate = 0
-        if path.startswith('/'):
-            try:
-                import mutagen
-                rate = int(getattr(getattr(mutagen.File(path), 'info', None), 'sample_rate', 0) or 0)
-            except Exception:
-                pass
-        if len(RATES) > 50000:
-            RATES.clear()
-        RATES[path] = rate
-    return RATES[path]
-
-def need_rate(now):
-    """The rate for the browser's output, with a song of rate now. Another rate means a new output, and a gap in the sound,
-    so with crossfade on it is the highest one of the songs to come: each plays in full and nothing stops in between."""
-    if radiocfg.crossfade() <= 0:
-        return now
-    files = []
-
-    def look():
-        n, pos = R['q']('playlist-count') or 0, R['q']('playlist-pos') or 0
-        for k in range(min(n, AHEAD)):
-            files.append(R['q']('playlist/%d/filename' % ((pos + k) % n)) or '')
-            file_rate(files[-1])
-
-    def quiet():
-        try:
-            look()
-        except OSError:
-            pass
-    t = threading.Thread(target=quiet, daemon=True)  # a slow disk: what is known by then, the rest is read for next time
-    t.start()
-    t.join(1.5)
-    return max([now] + [RATES.get(f) or 0 for f in list(files)])
-
-def rate_fits(r):
-    """Can the song of rate r go on in the output there is? With crossfade on, a higher rate than needed stays."""
-    if radiocfg.crossfade() <= 0:
-        return r == WEBRATE[0]
-    return R['q']('pid') == RATED[0] and r <= (WEBRATE[0] or 0)
+def rate_wrong(k):
+    """(rate, plays) when the output of a deck has another rate than its song, else None. Never during a crossfade."""
+    r = deck_rate(k)
+    if not r or r == WEBRATE[k]:
+        return None
+    d = R['q']('homewave/decks')
+    if d and d['fade']:
+        return None
+    return r, d['live'] == k if d else k == 0
 
 def rate_watch():
+    """Each song goes to the browser at its own rate. The next one waits on the other deck, which has an output of its own,
+    so its rate is set long before the crossfade and nothing stops for it."""
     while True:
         time.sleep(0.4)
-        try:
-            if not os.path.exists(LISTEN):
-                continue
-            r = mpv_rate()
-            if r and not rate_fits(r):
-                with RLOCK:
-                    if os.path.exists(LISTEN) and mpv_rate() == r and not rate_fits(r):
-                        pid, rate = R['q']('pid'), need_rate(r)
-                        if rate != WEBRATE[0]:
-                            set_rate(rate)
-                        RATED[0] = pid
-        except Exception as e:
-            print('rate_watch:', e, flush=True)
+        for k in (0, 1):
+            try:
+                if os.path.exists(LISTEN) and rate_wrong(k):
+                    with RLOCK:
+                        now = rate_wrong(k)
+                        if os.path.exists(LISTEN) and now:
+                            set_rate(now[0], k, now[1])
+            except Exception as e:
+                print('rate_watch:', type(e).__name__, e, flush=True)
 
 def listen_on(lid=None):
     OWNER[0] = lid
     with RLOCK:
-        now = mpv_rate()
-        rate = need_rate(now) if now else WEBRATE[0] or 44100
-        RATED[0] = R['q']('pid') if now else None  # no song yet: rate_watch chooses when there is one
-        if 'radio_web' not in pa_sinks() or sink_rate() != rate:
-            make_sink(rate)
-        else:
-            WEBRATE[0] = rate
+        radiocfg.hold_sink()  # made later, it would draw what reads the browser's output to itself
+        for k in (0, 1):
+            rate, have = deck_rate(k) or WEBRATE[k] or 44100, sink_rate(k)
+            if have != rate:
+                make_sink(rate, k)
+            else:
+                WEBRATE[k] = rate
         open(LISTEN, 'w').close()
     with SLOCK:
         STREAMS[1] = time.time()
     R['_sp'][0] = 0
     if radio_on():
-        R['send'](['set_property', 'audio-device', 'pulse/radio_web'])
+        R['send'](['set_property', 'audio-device', 'pulse/' + WEB[0]])  # each deck takes its own (deck.py)
     else:
         R['do_start']()
     return 'Playing in this browser'
@@ -6363,44 +6347,45 @@ function waveOn(c,WV,f){const dpr=window.devicePixelRatio||1,w=c.clientWidth,h=c
  for(let i=0;i<n;i++){const a=mx>lo?Math.max(0,(WV[i]-lo)/(mx-lo)):1;const bh=Math.max(2,(0.12+0.88*a)*h);const p=(i+0.5)/n<=f;
   x.globalAlpha=p?1:0.45;x.fillStyle=p?on:off;x.fillRect(i*bw+bw*0.15,(h-bh)/2,Math.max(1,bw*0.7),bh);}x.globalAlpha=1;}
 window.addEventListener('resize',()=>drawWave(wvF));
-let listening=false,want=false,wantT=0,retryT=null;const LID=Math.random().toString(36).slice(2,10);
-function retry(){clearTimeout(retryT);retryT=setTimeout(()=>{if(want)startL();},400);}
+let listening=false,want=false,wantT=0;
+/* two streams, one for each deck of the player: every song comes at its own rate, and in a crossfade both are heard */
+const againT=[null,null],again2=(k,f)=>{clearTimeout(againT[k]);againT[k]=setTimeout(()=>{if(want&&listening)f(k);},400);},streamOf=k=>'/stream?id='+LID+'&deck='+'ab'[k]+'&t='+Date.now();const LID=Math.random().toString(36).slice(2,10);
 const NOCU=!/Chrome\//.test(navigator.userAgent);
 const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-/* every browser gets the lossless stream: never a lossy re-encode */
-const WA=NOCU&&!!(window.AudioContext||window.webkitAudioContext)&&!!window.ReadableStream;
-let actx=null,wctl=null,wnext=0,SRCS=[];
-/* iPhone and iPad: the lock screen controls belong to an audio element. The sound comes from Web Audio (lossless); the
+/* every browser gets the lossless streams and blends them itself: never a lossy re-encode, and no audio element, which would
+   keep the quiet stream of the waiting deck in its buffer and play nothing of the next song */
+const AC=window.AudioContext||window.webkitAudioContext,SIL=IOS||!NOCU;
+let actx=null,wctl=[null,null],wnext=[0,0],SRCS=[],ACX=[null,null];
+/* Chrome: each deck plays at the rate of its song, so that Chrome converts it once, with its good converter, and not piece by piece */
+function ctxOf(k,rate){if(NOCU)return actx;const o=ACX[k];if(o&&o.sampleRate===rate)return o;let n;try{n=new AC({sampleRate:rate});}catch(e){return actx;}
+ ACX[k]=n;wnext[k]=0;n.resume();if(o)setTimeout(()=>o.close(),1500);return n;}
+/* iPhone, iPad and Chrome: the lock screen controls and media keys belong to an audio element. The sound comes from Web Audio (lossless); the
    element plays half an hour of silence beside it, over and over. Restarting it is not heard, which
    scrubbing needs (see skSoon). The song's own length and place come from setPositionState */
 let sil=false;
 function silence(){const r=8000,n=r*1800,h=new DataView(new ArrayBuffer(44)),t=(o,x)=>[...x].forEach((c,i)=>h.setUint8(o+i,c.charCodeAt(0)));
  t(0,'RIFF');h.setUint32(4,36+n,true);t(8,'WAVEfmt ');h.setUint32(16,16,true);h.setUint16(20,1,true);h.setUint16(22,1,true);h.setUint32(24,r,true);h.setUint32(28,r,true);h.setUint16(32,1,true);h.setUint16(34,8,true);t(36,'data');h.setUint32(40,n,true);
  return URL.createObjectURL(new Blob([h,new Uint8Array(n).fill(128)],{type:'audio/wav'}));}
-function waOut(){if(!IOS)return actx.destination;const a=$('au');
+function waOut(){if(!SIL)return;const a=$('au');
  if(!sil){sil=true;a.loop=true;a.src=silence();}
- if(a.paused&&!window.MSPAUSE&&!(window.S||{}).paused)a.play().then(()=>{if(window.msReg)msReg();}).catch(()=>{});return actx.destination;}
-function waStart(){if(!actx){actx=new (window.AudioContext||window.webkitAudioContext)();try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch(e){}}actx.resume();if(IOS)waOut();waFetch();setTimeout(()=>{if(window.msReg)msReg();},1500);if(window.skSoon)skSoon();}
-function waKill(){SRCS.forEach(x=>{try{x.stop();}catch(e){}});SRCS=[];wnext=0;}
-async function waFetch(){const c=new AbortController();wctl=c;
- try{const r=await fetch('/stream?id='+LID+'&fmt=pcm&t='+Date.now(),{signal:c.signal,cache:'no-store'});if(!r.ok)throw new Error('http '+r.status);
-  const rate=+r.headers.get('X-Rate')||44100,rd=r.body.getReader();let rest=new Uint8Array(0);
+ if(a.paused&&!window.MSPAUSE&&!(window.S||{}).paused)a.play().then(()=>{if(window.msReg)msReg();}).catch(()=>{});}
+function waStart(){if(!actx){actx=new AC();try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch(e){}}actx.resume();waOut();waFetch(0);waFetch(1);setTimeout(()=>{if(window.msReg)msReg();},1500);if(window.skSoon)skSoon();}
+function waKill(){SRCS.forEach(x=>{try{x.stop();}catch(e){}});SRCS=[];wnext=[0,0];}
+async function waFetch(k){const c=new AbortController();wctl[k]=c;
+ try{const r=await fetch(streamOf(k)+'&fmt=pcm',{signal:c.signal,cache:'no-store'});if(!r.ok)throw new Error('http '+r.status);
+  const rate=+r.headers.get('X-Rate')||44100,rd=r.body.getReader(),cx=ctxOf(k,rate);let rest=new Uint8Array(0);
   for(;;){const {value,done}=await rd.read();if(done)break;let b=value;
    if(rest.length){const t=new Uint8Array(rest.length+b.length);t.set(rest);t.set(b,rest.length);b=t;}
    const n=Math.floor(b.length/8);rest=b.slice(n*8);if(!n)continue;
-   const dv=new DataView(b.buffer,b.byteOffset,n*8),buf=actx.createBuffer(2,n,rate),L=buf.getChannelData(0),R=buf.getChannelData(1);
+   const dv=new DataView(b.buffer,b.byteOffset,n*8),buf=cx.createBuffer(2,n,rate),L=buf.getChannelData(0),R=buf.getChannelData(1);
    for(let i=0;i<n;i++){L[i]=dv.getInt32(i*8,true)/2147483648;R[i]=dv.getInt32(i*8+4,true)/2147483648;}
-   const now=actx.currentTime;if(wnext<now+0.03)wnext=now+0.25;if(wnext-now>1.0)continue;
-   const x=actx.createBufferSource();x.buffer=buf;x.connect(waOut());x.onended=()=>{const k=SRCS.indexOf(x);if(k>=0)SRCS.splice(k,1);};x.start(wnext);SRCS.push(x);wnext+=buf.duration;}
+   const now=cx.currentTime;if(wnext[k]<now+0.03)wnext[k]=now+(NOCU?0.25:0.4);if(wnext[k]-now>1.0)continue;
+   waOut();const x=cx.createBufferSource();x.buffer=buf;x.connect(cx.destination);x.onended=()=>{const j=SRCS.indexOf(x);if(j>=0)SRCS.splice(j,1);};x.start(wnext[k]);SRCS.push(x);wnext[k]+=buf.duration;}
  }catch(e){if(e&&e.name!=='AbortError'&&/createBuffer|NotSupported/i.test(String(e)+e.name))$('msg').textContent='This device cannot play the stream: '+e.name;}
- if(wctl===c){wctl=null;listening=false;if(want)retry();}}
-function waStop(){const c=wctl;wctl=null;if(c)c.abort();listening=false;waKill();if(IOS)$('au').pause();}
-/* keep Chrome close to live: jump to the end of what is buffered (Safari on iPhone and iPad stalls when it jumps) */
-setInterval(()=>{const a=$('au');if(NOCU||!want||!listening||a.paused||!a.buffered.length)return;const e=a.buffered.end(a.buffered.length-1);if(e-a.currentTime>1.5)a.currentTime=e-0.4;},1000);
-function startL(){if(listening)return;if(WA){listening=true;waStart();return;}const a=$('au');listening=true;a.src='/stream?id='+LID+'&t='+Date.now();a.addEventListener('playing',()=>{if(window.msReg)msReg();},{once:true});
- a.play().catch(e=>{listening=false;a.removeAttribute('src');if(e&&e.name==='NotAllowedError'){want=false;updL();$('msg').textContent='The browser blocked the sound: tap the browser button again';}else retry();});}
-function stopL(){clearTimeout(retryT);if(WA){waStop();return;}if(!listening)return;const a=$('au');listening=false;a.pause();a.removeAttribute('src');a.load();}
-['error','ended'].forEach(ev=>$('au').addEventListener(ev,()=>{if(WA||!listening||!$('au').getAttribute('src'))return;listening=false;$('au').removeAttribute('src');retry();}));
+ if(wctl[k]===c){wctl[k]=null;again2(k,k=>{if(!wctl[k]){actx.resume();waFetch(k);}});}}
+function waStop(){const c=wctl;wctl=[null,null];c.forEach(x=>x&&x.abort());listening=false;waKill();ACX.forEach(x=>x&&x.close());ACX=[null,null];if(SIL)$('au').pause();}
+function startL(){if(listening)return;listening=true;waStart();}
+function stopL(){againT.forEach(clearTimeout);waStop();}
 const BR=(u=>/Edg\//.test(u)?'Edge':/OPR\//.test(u)?'Opera':/Firefox\/|FxiOS/.test(u)?'Firefox':/Chrome\/|CriOS/.test(u)?'Chrome':/Safari\//.test(u)?'Safari':'')(navigator.userAgent);
 function updL(){spK='';}
 function toggleL(){if(want){want=false;stopL();updL();act('listenoff?id='+LID);}else{want=true;wantT=Date.now();startL();updL();act('listenon?id='+LID);}}
@@ -7104,7 +7089,7 @@ const h=(a,f)=>{try{ms.setActionHandler(a,f);}catch(e){lg('handler '+a+' refused
 /* each lock screen press is noted in the radio's log (mslog), to see what iOS actually sends */
 const L=(n,f)=>h(n,d=>{lg('press '+n+(d&&d.seekTime!=null?' '+Math.round(d.seekTime)+' s':''));f(d||{});});
 /* iPhone and iPad: the audio element pauses and plays with the radio, so iOS sees the same state as the controls */
-const el=play=>{if(!(IOS&&sil))return;const a=$('au');window.MSPAUSE=!play;window.MSPAUSET=Date.now();
+const el=play=>{if(!sil)return;const a=$('au');window.MSPAUSE=!play;window.MSPAUSET=Date.now();
  if(play)a.play().then(()=>lg('after play: element '+(a.paused?'paused':'playing'))).catch(e=>lg('after play: element refused '+e.name));else a.pause();};
 /* where the song is, for the lock screen. It counts on by itself, so it is told only when that is off: telling it all the
    time gets in the way of a finger on the bar. After a move there it hears the new place at once, not when the radio says so */
@@ -7862,9 +7847,10 @@ class H(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(b'\xff\xf1' if aac else b'Og')
             return
-        lid = urllib.parse.parse_qs(self.path.split('?', 1)[1] if '?' in self.path else '').get('id', [''])[0] or None
+        qs = urllib.parse.parse_qs(self.path.split('?', 1)[1] if '?' in self.path else '')
+        lid, k = qs.get('id', [''])[0] or None, int(qs.get('deck') == ['b'])
         for _ in range(30):
-            if os.path.exists(LISTEN) and 'radio_web' in pa_sinks() and (OWNER[0] is None or OWNER[0] == lid):
+            if os.path.exists(LISTEN) and WEB[k] in pa_sinks() and (OWNER[0] is None or OWNER[0] == lid):
                 if OWNER[0] is None:
                     OWNER[0] = lid
                 break
@@ -7875,14 +7861,14 @@ class H(BaseHTTPRequestHandler):
         with SLOCK:
             STREAMS[0] += 1
         with RLOCK:
-            rate = WEBRATE[0] or sink_rate() or 44100
+            rate = WEBRATE[k] or sink_rate(k) or 44100
             pcm = 'fmt=pcm' in self.path
-            rec = subprocess.Popen(['parec', '-d', 'radio_web.monitor', '--format=s32le', '--rate=' + str(rate), '--channels=2', '--raw', '--latency-msec=100'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            rec = subprocess.Popen(['parec', '-d', WEB[k] + '.monitor', '--format=s32le', '--rate=' + str(rate), '--channels=2', '--raw', '--latency-msec=100'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
             enc = ['-c:a', 'aac', '-b:a', '256k', '-f', 'adts', '-'] if aac else None
             p = rec if pcm else subprocess.Popen(['ffmpeg', '-loglevel', 'error', '-f', 's32le', '-ar', str(rate), '-ac', '2', '-i', '-'] + enc, stdin=rec.stdout, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) if aac else subprocess.Popen(['ffmpeg', '-loglevel', 'error', '-f', 's32le', '-ar', str(rate), '-ac', '2', '-i', '-', '-c:a', 'flac', '-sample_fmt', 's32', '-bits_per_raw_sample', '24', '-page_duration', '100000', '-flush_packets', '1', '-f', 'ogg', '-'], stdin=rec.stdout, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
             if not pcm:
                 rec.stdout.close()
-            CAPS.update((rec, p))
+            CAPS[k].update((rec, p))
         try:
             self.send_response(200)
             self.send_header('Content-Type', 'application/octet-stream' if pcm else 'audio/aac' if aac else 'audio/ogg')
@@ -7890,10 +7876,18 @@ class H(BaseHTTPRequestHandler):
             self.send_header('Cache-Control', 'no-store')
             self.send_header('Connection', 'close')
             self.end_headers()
+            sound = sent = time.time()
             while True:
                 b = p.stdout.read(16384)
-                if not b or OWNER[0] != lid or WEBRATE[0] != rate:
+                if not b or OWNER[0] != lid or WEBRATE[k] != rate:
                     break
+                now = time.time()
+                if pcm:  # the deck that waits is silent: now and then a piece of that is enough to keep the stream open
+                    if b.count(0) != len(b):
+                        sound = now
+                    elif now - sound > 2 and now - sent < 1:
+                        continue
+                sent = now
                 self.wfile.write(b)
                 STRB[0] += len(b)
         except OSError:
@@ -7902,7 +7896,7 @@ class H(BaseHTTPRequestHandler):
             for x in (p, rec):
                 x.kill()
                 x.wait()
-                CAPS.discard(x)
+                CAPS[k].discard(x)
             with SLOCK:
                 STREAMS[0] -= 1
                 STREAMS[1] = time.time()
@@ -8682,7 +8676,7 @@ threading.Thread(target=dj_watch, daemon=True).start()
 threading.Thread(target=lib_index_watch, daemon=True).start()
 threading.Thread(target=listen_watch, daemon=True).start()
 try:
-    WEBRATE[0] = sink_rate()
+    WEBRATE[:] = [sink_rate(0), sink_rate(1)]
 except Exception:
     pass
 threading.Thread(target=rate_watch, daemon=True).start()

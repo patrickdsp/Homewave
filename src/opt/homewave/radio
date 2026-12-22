@@ -289,7 +289,8 @@ def volume(delta):
     if not m:
         return "Volume unavailable"
     new = max(0, min(100, int(m.group(1)) + delta))
-    subprocess.run(['pactl', 'set-sink-volume', n, str(new) + '%'])
+    for one in radiocfg.WEB if n in radiocfg.WEB else (n,):
+        subprocess.run(['pactl', 'set-sink-volume', one, str(new) + '%'])
     # show the new level straight away: a Bluetooth speaker reports it back a moment later
     _vol[1], _vol[0] = str(new) + '%', time.time()
     return "Volume: " + str(new) + "%"

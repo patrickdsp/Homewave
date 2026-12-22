@@ -1,15 +1,18 @@
-"""Listening in the browser: its output takes the rate of the music, and a crossfade never stops for it."""
+"""Listening in the browser: each deck has an output and a stream of its own, at the rate of its song."""
 import ast, json, os, shutil, socket, subprocess, sys, tempfile, threading, time, types, unittest
 from harness import SRC
 
+sys.path.insert(0, SRC)
+
 MPV = '/usr/bin/mpv'
-KEEP = ('mpv_rate', 'file_rate', 'need_rate', 'rate_fits', 'rate_watch')
+KEEP = ('deck_call', 'deck_rate', 'rate_wrong', 'rate_watch')
 
 
 @unittest.skipUnless(os.path.exists(MPV) and shutil.which('ffmpeg'), 'needs mpv and ffmpeg')
 class WebRate(unittest.TestCase):
-    def play(self, fade, ahead=200):
-        """The rates the output was given: from the start, through a crossfade and the next song of that album, and after Next."""
+    def play(self, fade):
+        """The rates the outputs were given, as (deck, rate, heard): from the start, through a crossfade and the next song of
+        that album, and after Next."""
         d = tempfile.mkdtemp(prefix='homewave-test-')
         self.addCleanup(shutil.rmtree, d, True)
         files = []
@@ -24,6 +27,7 @@ class WebRate(unittest.TestCase):
             code = f.read().replace('/tmp/radio', d + '/radio')
         with open(d + '/deck.py', 'w', encoding='utf-8') as f:
             f.write(code)
+        shutil.copy(SRC + '/radiocfg.py', d)
         p = subprocess.Popen([sys.executable, '-c', f'''
 import sys; sys.path.insert(0, {d!r})
 import deck
@@ -40,10 +44,9 @@ deck.run({sock!r}, ['--no-config', '--ao=null', '--no-video', '--really-quiet'],
 
         ask = lambda prop: call(['get_property', prop])
         # the web page's own functions, with a change of the output written down instead of made
-        rates, web = [], {'R': {'q': ask}, 'WEBRATE': [44100], 'RATES': {}, 'RATED': [None], 'AHEAD': ahead, 'RLOCK': threading.Lock(),
-                          'LISTEN': d, 'time': time, 'os': os, 'threading': threading, 'print': lambda *a, **k: None,
-                          'radiocfg': types.SimpleNamespace(crossfade=lambda: fade)}
-        web['set_rate'] = lambda r: (rates.append(r), web['WEBRATE'].__setitem__(0, r))
+        rates, web = [], {'R': {'q': ask, 'SOCK': sock}, 'WEBRATE': [44100, 44100], 'RLOCK': threading.Lock(), 'LISTEN': d, 'time': time,
+                          'os': os, 'json': json, 'socket': socket, 'print': lambda *a, **k: None}
+        web['set_rate'] = lambda r, k, plays: (rates.append(('ab'[k], r, plays)), web['WEBRATE'].__setitem__(k, r))
         with open(SRC + '/radio-gui', encoding='utf-8') as f:
             tree = ast.parse(f.read())
         exec(compile(ast.Module([n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in KEEP], []), 'radio-gui', 'exec'), web)
@@ -70,14 +73,25 @@ deck.run({sock!r}, ['--no-config', '--ao=null', '--no-video', '--really-quiet'],
             out = p.communicate(timeout=20)[0]
             self.assertEqual(fade > 0, 'crossfade: song0.flac -> song1.flac' in out, out)
 
-    def test_crossfade_on_takes_the_highest_rate_from_the_start(self):
-        self.assertEqual([[96000]] * 4, self.play(1.0))
-
-    def test_a_higher_rate_nobody_saw_coming_is_still_played_in_full(self):
-        self.assertEqual([[], [96000], [96000], [96000]], self.play(1.0, ahead=1))
+    def test_crossfade_each_rate_is_ready_before_its_song(self):
+        first, second, third, last = self.play(1.0)
+        self.assertEqual([('b', 96000, False)], first)  # the next song waits there, unheard
+        self.assertEqual(first, second[:1])
+        self.assertFalse([x for x in third if x[2]], third)  # nothing that was heard had to stop
+        self.assertIn(('b', 48000, True), last[len(third):])  # Next plays on the same deck, which then follows
 
     def test_crossfade_off_follows_each_song(self):
-        self.assertEqual([[], [96000], [96000], [96000, 48000]], self.play(0))
+        self.assertEqual([('a', 96000, True), ('a', 48000, True)], [x for x in self.play(0)[-1] if x[2]])
+
+
+class Outputs(unittest.TestCase):
+    def test_a_browser_has_one_for_each_deck_and_a_speaker_is_shared(self):
+        import deck
+        own = deck.own_output
+        self.assertEqual(['pulse/radio_web', 'pulse/radio_web_b'], [own(i, 'pulse/radio_web') for i in (0, 1)])
+        self.assertEqual('--audio-device=pulse/radio_web_b', own(1, '--audio-device=pulse/radio_web'))
+        for x in ('pulse/bluez_output.1', 'auto', '--audio-samplerate=0', '--really-quiet'):
+            self.assertEqual([x, x], [own(i, x) for i in (0, 1)])
 
 
 if __name__ == '__main__':

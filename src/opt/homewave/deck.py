@@ -9,6 +9,7 @@ passes each request to the deck that is playing, so the web page, terminal, Blue
 Assistant and the saved spots do not need to know there are two players.
 """
 import ctypes, json, math, os, signal, socket, subprocess, threading, time
+import radiocfg
 
 SILENT = -80.0  # dB: the waiting deck
 MUTATE = {'loadlist', 'loadfile', 'playlist-clear', 'playlist-remove', 'playlist-move', 'playlist-shuffle',
@@ -17,6 +18,11 @@ MUTATE = {'loadlist', 'loadfile', 'playlist-clear', 'playlist-remove', 'playlist
 
 def db(f):
     return 20 * math.log10(f) if f > 0.0001 else SILENT
+
+
+def own_output(i, device):
+    """The output of a deck: a speaker is shared, but in a browser each deck has its own."""
+    return device.replace('pulse/' + radiocfg.WEB[0], 'pulse/' + radiocfg.WEB[i]) if str(device).endswith('pulse/' + radiocfg.WEB[0]) else device
 
 
 def _die_with_parent():
@@ -101,7 +107,7 @@ class Decks:
         for i, deck in enumerate(self.d):
             extra = ['--playlist-start=%d' % self.first, '--volume-gain=%.2f' % g0] if i == 0 else \
                     ['--pause', '--playlist-start=%d' % ahead, '--volume-gain=%.2f' % SILENT]
-            deck.proc = subprocess.Popen(['mpv'] + self.args + ['--input-ipc-server=' + deck.sock,
+            deck.proc = subprocess.Popen(['mpv'] + [own_output(i, x) for x in self.args] + ['--input-ipc-server=' + deck.sock,
                                          '--playlist=' + self.playlist, '--loop-playlist=inf'] + extra,
                                          preexec_fn=_die_with_parent)
         for _ in range(200):
@@ -299,6 +305,8 @@ class Decks:
         name = cmd[0]
         if name == 'get_property' and cmd[1:2] == ['pid']:
             return {'data': os.getpid(), 'error': 'success'}  # stays the same when the decks take turns
+        if name == 'get_property' and cmd[1:2] == ['homewave/decks']:
+            return {'data': {'live': self.live, 'fade': bool(self.fade)}, 'error': 'success'}
         if name in ('get_property', 'get_property_string'):
             F = self.fade  # during a crossfade the old song is still the one shown, until it has faded out
             return (F['out'] if F else self.d[self.live]).call(cmd) or {'error': 'property unavailable'}
@@ -316,7 +324,12 @@ class Decks:
                 return {'error': 'success'}
             if name == 'set_property' and len(cmd) > 1 and cmd[1] in ('audio-device', 'audio-samplerate') \
                     or name == 'ao-reload':
-                self.d[1 - self.live].call(cmd)
+                i = 1 - self.live
+                if cmd[1:2] == ['audio-device'] and len(cmd) > 2:
+                    self.d[i].call(cmd[:2] + [own_output(i, cmd[2])])
+                    cmd = cmd[:2] + [own_output(self.live, cmd[2])]
+                else:
+                    self.d[i].call(cmd)
             r = self.d[self.live].call(cmd) or {'error': 'error running command'}
             if name in MUTATE:
                 self.dirty = True
