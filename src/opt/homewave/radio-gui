@@ -5296,7 +5296,7 @@ body[data-view=now] #vop{top:calc(62px + env(safe-area-inset-top));bottom:auto}
 @media (min-width:900px){#vop{left:200px;max-width:min(520px,calc(100% - 240px))}body[data-view=now] #vop{top:78px}}
 #vocl .lrm small{display:block;color:var(--lab);font-size:var(--f-s)}
 #vocl{margin-top:6px}
-#vocl .lrd[title]{order:2}  /* the Listen buttons under each other */
+#vocl .lrd[aria-label^=Listen]{order:2}  /* the Listen buttons under each other */
 #vos{display:block;color:var(--lab);font-size:var(--f-s)}
 #vot{font-weight:600}
 #vot a{color:var(--acc)}
