@@ -5156,6 +5156,31 @@ body:is([data-view=stations],[data-view=library]) .rfw .lrd{position:static;widt
 #mnu{position:fixed;z-index:45;min-width:180px;max-width:calc(100vw - 16px);padding:5px;background:var(--card2);border:1px solid var(--line);border-radius:13px;box-shadow:0 10px 34px rgba(var(--shade),.45)}
 #mnu button{display:block;width:100%;min-height:42px;padding:0 13px;border-radius:9px;text-align:left;color:var(--hi)}
 #mnu button.sure{color:var(--red)}
+/* spacing: less empty space between sections, headings and rows */
+body:not([data-view=now]){padding-top:calc(8px + env(safe-area-inset-top));padding-bottom:calc(var(--nav) + var(--bar) + 8px)}
+body>.card:is(.homec,[data-page=stations]):not(#nowc){margin-top:0;padding-top:4px;padding-bottom:4px}
+.card+.card,.grp1{margin-top:8px}
+.homec section:not(.hid)~section{margin-top:12px}
+.hrh{min-height:26px;margin-bottom:4px}
+.grp1 h2.gh{margin:12px 2px 4px}
+.grp1 h2.gh:first-child{margin-top:2px}
+#stations .st:not(#_h){row-gap:0!important}
+#stations .gadd{margin-top:10px}
+body:is([data-view=stations],[data-view=library]) .rfw{min-height:50px}
+body:is([data-view=stations],[data-view=library]) .rfw .hr{padding-top:4px;padding-bottom:4px}
+#srcc .brw:not(#_h){margin-top:8px}
+.outc #chips:not(#_h){margin-bottom:8px!important}
+#setl.acc:not(#_h){gap:4px;margin-top:8px}
+.wvm :is(path,circle){fill:none}  /* also where a row colours its icons */
+@media (max-width:600px){body>.outc{padding-bottom:8px}}
+@media (min-width:900px){
+  body:not([data-view=now]){padding-top:12px}
+  .card,.outc,.grp1{padding:12px 14px}
+  .nav{gap:1px;padding-top:12px;padding-bottom:8px}
+  .nav a.brand{margin-bottom:8px}
+  .nav a:not(.brand),.nav .ns{height:33px;min-height:33px}
+  .nav .nh{margin:9px 12px 2px}
+}
 </style><link rel="stylesheet" id="colcss" href="/colours.css"></head><body>
 <script>/* the look (Light, Dark, Auto), kept per device; Auto follows the device */
 (function(){let v="auto";try{v=localStorage.getItem("hw-look")||"auto";}catch(e){}const m=window.matchMedia("(prefers-color-scheme: light)");

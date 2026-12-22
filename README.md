@@ -1,4 +1,4 @@
-# Homewave 2.4.1
+# Homewave 2.4.2
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Website](https://patrickdsp.github.io/Homewave/)** · **[Home Assistant](https://github.com/patrickdsp/homewave-ha)**
 
@@ -178,7 +178,7 @@ Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/p
 
 ## Changelog
 
-**2.4.2** (2026-12-21)
+**2.4.2** (2026-12-22)
 
 *Added*
 - Home suggests mixes around artists you play, albums that sound like one you played, and albums you have never played
@@ -195,6 +195,7 @@ Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/p
 - Home: slide the rows with the mouse, instead of the arrows
 - Home: Recently played is now called History
 - What you opened on a page is closed again when you come back to it
+- Less empty space between sections, rows and menu items
 
 **2.4.1** (2026-12-21)
 
