@@ -124,6 +124,8 @@ figcaption{font-size:14px;color:var(--mut);margin-top:9px}
 .steps li{counter-increment:s;background:var(--card);border-radius:22px;padding:26px 28px}
 .steps li::before{content:counter(s);display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--ctl);color:var(--acc);font-weight:700;margin-bottom:16px}
 .steps b{display:block;color:var(--hi);font-weight:600;font-size:19px;margin-bottom:6px}
+.run{background:var(--card);border-radius:22px;padding:20px 28px;margin:0 0 20px;overflow-x:auto}
+.run code{background:none;padding:0;font-size:15px;-webkit-user-select:all;user-select:all}
 code{font:14px "JetBrains Mono",monospace;color:var(--hi);background:rgba(0,0,0,.28);padding:2px 7px;border-radius:6px;white-space:nowrap}
 .more{font-size:15px;color:var(--mut);margin-top:22px}
 
@@ -229,7 +231,7 @@ footer{margin:120px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
     <button type="button" class="tile" data-n="2"><b>Station editor</b><span>Plex, folders, podcasts and radio in one station</span></button>
     <button type="button" class="tile" data-n="3"><b>Discover</b><span>Guest DJ, mixes and Sonic Adventure</span></button>
     <button type="button" class="tile" data-n="4"><b>Search, podcasts and radio</b><span>Your music, podcasts and live radio in one search</span></button>
-    <button type="button" class="tile" data-n="5"><b>Any speaker</b><span>Bluetooth, AirPlay 2, AES67 and line out</span></button>
+    <button type="button" class="tile" data-n="5"><b>Any speaker</b><span>Bluetooth, AirPlay 2, Google Cast, AES67 and line out</span></button>
     <button type="button" class="tile" data-n="6"><b>Phone and voice</b><span>The web player, the lock screen and voice control</span></button>
     <button type="button" class="tile" data-n="7"><b>Terminal and Home Assistant</b><span>Over SSH, and in your smart home</span></button>
   </div>
@@ -242,10 +244,11 @@ footer{margin:120px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
 
 <section id="start">
   <h2>Get started</h2>
-  <p class="intro">You need a Plex server on Ubuntu or Debian, and a speaker.</p>
+  <p class="intro">You need a Plex server on Ubuntu or Debian, and a speaker. Run this line on the server:</p>
+  <p class="run"><code>curl -fsSL https://patrickdsp.github.io/Homewave/install.sh | bash</code></p>
   <ol class="steps">
-    <li><b>Install</b>Download the package for your system and install it: <code>sudo apt install ./homewave_*.deb</code></li>
-    <li><b>Run setup</b><code>homewave-setup</code> signs in to Plex, asks which libraries to use and builds your stations.</li>
+    <li><b>Install</b>That line installs Homewave with everything it needs. Run it again to update. <a href="https://github.com/patrickdsp/Homewave#download--installation">By hand</a> works too.</li>
+    <li><b>Answer the setup</b>It starts by itself, signs in to Plex, asks which libraries to use and builds your stations.</li>
     <li><b>Turn on a speaker</b>The music starts. Open the web player from any browser at home to change stations.</li>
   </ol>
   <p class="more">Ports, commands and every button are in the <a href="https://github.com/patrickdsp/Homewave/wiki">wiki</a>.</p>
@@ -284,6 +287,7 @@ footer{margin:120px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
 <section>
   <h2>Changelog</h2>
   <ul class="log">
+    <li><b>2.6</b>23 December 2026<div class="lg"><h4>Added</h4><ul><li>Google Cast speakers: the ones on your network are listed in Settings &gt; Speakers. Lossless, with the volume the same in Homewave and on the speaker. Not tested on a real speaker yet</li><li>One line installs Homewave with everything it needs and starts the setup. The same line updates it</li></ul></div><div class="lg"><h4>Changed</h4><ul><li>Play, pause, next and the other buttons act a tenth of a second sooner</li><li>Rebuilding stations and track lists takes less than half the time, and less memory</li><li>Artists, albums, genres, styles and moods open at once, also right after an update</li><li>Setup asks for your password once, for everything the radio needs on the server</li><li>As long as no speaker is set up, what you start plays in the browser you are using</li><li>Homewave's own Yacht Rock station no longer holds everything with the genre Funk, and Chill no longer the style Obscuro. Stations you changed stay as they are</li></ul></div><div class="lg"><h4>Fixed</h4><ul><li>On a new server, the radio starts without a station picked first, and setup builds the decade stations and all track lists</li><li>On a new server, the buttons of a Bluetooth speaker and the AES67 clock work without extra steps</li><li>Without a Bluetooth adapter, setup and the list of speakers no longer wait for Bluetooth</li><li>Rebuilding says again which genres and styles of a station are not in Plex</li></ul></div></li>
     <li><b>2.5.6</b>22 December 2026<div class="lg"><h4>Added</h4><ul><li>Crossfade on / off in the speaker pop-up; the seconds stay as set in Settings &gt; Playback</li><li>On an iPhone or iPad, text, rows and buttons follow the text size chosen in Settings &gt; Accessibility, also while the page is open</li></ul></div><div class="lg"><h4>Changed</h4><ul><li>With crossfade on, every song crossfades, also songs of the same album; only audiobooks and spoken shows stay out. With crossfade off, songs play gapless</li><li>A button that is on is blue, without a dot under it</li><li>The button for the speaker and volume in the bar has a speaker as its icon on every screen</li></ul></div><div class="lg"><h4>Fixed</h4><ul><li>A Mac that asks whether to accept AirPlay is now told the name Homewave, instead of an empty name</li><li>A button that is on stays blue while the pointer is on it</li></ul></div></li>
     <li><b>2.5.5</b>22 December 2026<div class="lg"><h4>Changed</h4><ul><li>Listening in the browser: each of the two players has a stream of its own, so every song arrives at its own sample rate and the browser blends them in a crossfade</li><li>Chrome gets the sound uncompressed, as Safari does; it is still lossless, but can use more network data</li></ul></div><div class="lg"><h4>Fixed</h4><ul><li>Listening in the browser with crossfade on: no pause any more after a crossfade between songs of different sample rates</li><li>The first song in the browser after the server starts is no longer silent</li></ul></div></li>
     <li><b>2.5.4</b>22 December 2026<div class="lg"><h4>Fixed</h4><ul><li>The station editor shows the right number of songs: a song with several of the station's genres or styles was counted more than once</li></ul></div></li>
@@ -327,7 +331,7 @@ footer{margin:120px 0 0;padding:28px 0 48px;border-top:1px solid var(--line);fon
       {i:"images/edit-stations.png",c:"Editing a station",l:["Mix Plex, folders on the server, podcasts and internet radio","Pick genres, styles, moods, artists and albums to include or leave out","Year and star rating rules, and which libraries it plays from","Shuffled, or in order with resume"]},
       {i:"images/mix.png",c:"Search and the mix builder",l:["Six Guest DJs slip songs between the station&#x27;s songs","Build a mix from artists and albums","Sonic Adventure: a path of songs from one to another","Similar albums and Similar songs from what is playing"]},
       {i:"images/podcasts.png",c:"A podcast and its episodes",l:["One search for artists, albums, songs, podcasts and internet radio","Follow podcasts and radio stations without an account","Podcast episodes keep their place, and can play between your songs","Browse each library by genre, style and mood"]},
-      {i:"images/system.png",j:"images/security.png",c:"Speakers and the PIN lock in Settings",l:["Bluetooth, with a lighter codec on a weak signal","AirPlay 2, with pairing and groups that play in sync","AES67 and RAVENNA gear at 44.1 to 192 kHz","The server&#x27;s line out, at each song&#x27;s rate or one you pick"]},
+      {i:"images/system.png",j:"images/security.png",c:"Speakers and the PIN lock in Settings",l:["Bluetooth, with a lighter codec on a weak signal","AirPlay 2, with pairing and groups that play in sync","AES67 and RAVENNA gear at 44.1 to 192 kHz","Google Cast, new and not tested on a real speaker yet","The server&#x27;s line out, at each song&#x27;s rate or one you pick"]},
       {i:"images/phone.png",j:"images/lock.png",c:"On a phone and the lock screen",l:["Hold the microphone and say what to play, understood on your own server","The microphone button of a Bluetooth speaker works too","Every phone and computer at home can change the station","Light, dark or automatic look","Controls on the iPhone lock screen"]},
       {i:"images/terminal.png",c:"The terminal screen",l:["The same pages in a terminal over SSH, with the mouse","Home Assistant finds Homewave by itself","Buttons, speaker and night mode in Home Assistant","Apple Home through HomeKit Bridge"]}
   ];

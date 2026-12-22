@@ -102,7 +102,19 @@ The [wiki](https://github.com/patrickdsp/Homewave/wiki) is the manual, with ever
 
 ## Download & installation
 
-### 1. Install the package
+### 1. Install
+On your Plex server, as the user who should run the radio:
+
+```bash
+curl -fsSL https://patrickdsp.github.io/Homewave/install.sh | bash
+```
+
+It picks the package for your system, installs it with everything the radio needs, including mpv, PipeWire and BlueZ, and
+starts the setup. The [script](docs/install.sh) is short, if you want to read it first. By hand works as well:
+
+<details>
+<summary>Install by hand</summary>
+
 1. Download the package for your server from the
    [latest release](https://github.com/patrickdsp/Homewave/releases/latest):
 
@@ -115,23 +127,22 @@ The [wiki](https://github.com/patrickdsp/Homewave/wiki) is the manual, with ever
    | any other Debian or Ubuntu (no AirPlay 2) | `homewave_<version>_all.deb` |
 
    To see which one fits: `. /etc/os-release; echo "$ID $VERSION_ID $(dpkg --print-architecture)"`
-2. On your Plex server, in the folder you downloaded it to, run (with the file name you downloaded):
+2. In the folder you downloaded it to, run (with the file name you downloaded):
 
    ```bash
    sudo apt install ./homewave_<version>+ubuntu26.04_amd64.deb
    ```
+3. Run setup as the user who should run the radio. **Do not use sudo.**
 
-   APT installs everything the radio needs, including mpv, PipeWire and BlueZ.
+   ```bash
+   homewave-setup
+   ```
 
-### 2. Run setup
-Run setup as the Linux user who should run the radio. **Do not use sudo.**
+</details>
 
-```bash
-homewave-setup
-```
-
+### 2. Setup
 It signs in to Plex, asks which libraries to use, builds your stations and shows the address of the web player. Press
-Enter at any question to accept the suggested answer.
+Enter at any question to accept the suggested answer. `homewave-setup` runs it again.
 
 ### 3. Open the ports
 If UFW is enabled, setup offers to open the ports for your network. For another firewall, see the
@@ -142,8 +153,8 @@ Open the web player and go to **Settings > Speakers**. See [Speakers](https://gi
 speaker and line outs.
 
 ### Updating
-Download the newer package of the same kind from the [latest release](https://github.com/patrickdsp/Homewave/releases/latest)
-and install it the same way. Your settings are kept, and the radio carries on where it was.
+Run the same line again, or install the newer package by hand. Your settings are kept, and the radio carries on where it
+was.
 
 ### Uninstalling
 `homewave-uninstall` turns off the radio, asks whether to delete your settings in `~/Homewave`, and offers to remove the
@@ -192,11 +203,27 @@ Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/p
 
 ## Changelog
 
-**2.6**
+**2.6** (2026-12-23)
 
 *Added*
 - Google Cast speakers: the ones on your network are listed in Settings > Speakers. Lossless, with the volume the same in
   Homewave and on the speaker. Not tested on a real speaker yet
+- One line installs Homewave with everything it needs and starts the setup. The same line updates it
+
+*Changed*
+- Play, pause, next and the other buttons act a tenth of a second sooner
+- Rebuilding stations and track lists takes less than half the time, and less memory
+- Artists, albums, genres, styles and moods open at once, also right after an update
+- Setup asks for your password once, for everything the radio needs on the server
+- As long as no speaker is set up, what you start plays in the browser you are using
+- Homewave's own Yacht Rock station no longer holds everything with the genre Funk, and Chill no longer the style Obscuro.
+  Stations you changed stay as they are
+
+*Fixed*
+- On a new server, the radio starts without a station picked first, and setup builds the decade stations and all track lists
+- On a new server, the buttons of a Bluetooth speaker and the AES67 clock work without extra steps
+- Without a Bluetooth adapter, setup and the list of speakers no longer wait for Bluetooth
+- Rebuilding says again which genres and styles of a station are not in Plex
 
 **2.5.6** (2026-12-22)
 
@@ -323,8 +350,10 @@ python3 -W ignore::ResourceWarning -m unittest discover -s tests
 - `src/opt/homewave/airplay2/` - Homewave's changes to pw-airplay and the default AirPlay 2 settings
 - `src/opt/homewave/ptp/` - Homewave's change to linuxptp's ptp4l, for AES67
 - `src/etc/linuxptp/` - the AES67 clock settings
+- `docs/` - the website, with the script that installs Homewave (`install.sh`)
 - `tests/` - the tests
 - `packaging/build-airplay2.sh` - builds a package with AirPlay 2 for one system
+- `packaging/check-install.py` - installs a package on a clean system, sets it up and plays a song
 - `vendor/` - the source of pw-airplay, OwnTone and linuxptp that the AirPlay 2 and AES67 programs are built
   from, so builds do not depend on those projects being online
 - `.github/workflows/release.yml` - builds all packages and attaches them when a release is published
