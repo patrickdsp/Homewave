@@ -117,7 +117,7 @@ if spec == ['year']:
     spec = ['years:' + _y + '-' + _y]
 stylemode = spec == ['style']
 moodmode = spec == ['mood']
-tagname = chosen('style', "no style selected") if stylemode else chosen('mood', "no mood selected") if moodmode else None
+tagname = chosen('style', "no style selected") if stylemode else chosen('mood', "no mood selected") if moodmode else spec[0] if genremode else None
 ordered = len(spec) == 1 and spec[0].startswith('ordered:')
 listmode = spec == ['list']
 _lst = None
@@ -245,6 +245,52 @@ def excluded(xg, xs, xm=()):
     return ex
 
 
+def resumes():
+    """Is this a restart that carries on with the song that was playing? Then the whole list is needed to find it."""
+    try:
+        d = json.load(open(CFG + '/resume.json'))
+        return d.get('station') == name and time.time() - d.get('ts', 0) < 43200
+    except (OSError, ValueError):
+        return False
+
+
+# A genre, style or mood can have many thousands of songs. It starts with a few of them, picked at random by Plex, and the
+# rest comes behind them while the first one plays (fill, below)
+QUICK = bool(tagname) and not os.environ.get('RADIO_WARM') and not resumes()
+FEW = 40
+
+
+def tag_songs(quick):
+    """The songs with the genre, style or mood that was picked: all, or a few at random, from each library its share."""
+    global QUICK
+    kind = 'style' if stylemode else 'mood' if moodmode else 'genre'
+    found = []
+    for b in sections():
+        try:
+            tk = next((d.get('key') for d in get('/' + kind, b).iter('Directory') if d.get('title') == tagname), None)
+            for f in (('album.style',) if stylemode else MOODF if moodmode else ('track.genre', 'album.genre')) if tk else ():
+                p = f"/all?type=10&{f}={tk}"
+                r = get(f"{p}&sort=random&X-Plex-Container-Start=0&X-Plex-Container-Size={FEW}", b) if quick else get_all(p, base=b)
+                total = int(r.get('totalSize') or r.get('size') or 0)
+                if f == 'album.genre':  # a song with a genre of its own goes by that
+                    for t in list(r):
+                        if t.find('Genre') is not None:
+                            r.remove(t)
+                found.append((r, total))
+        except OSError:
+            if b == BASE:
+                raise
+    if not found:
+        sys.exit(f"{kind} not found in Plex: {tagname}")
+    if quick:
+        every = sum(n for _, n in found)
+        QUICK = every > FEW  # else these are all of them
+        for r, n in found if QUICK else ():
+            for t in list(r)[max(1, round(FEW * n / every)):]:
+                r.remove(t)
+    return join([r for r, _ in found])
+
+
 # station entries and their rules: see radiocfg (spec_rule)
 LIMITS = radiocfg.LIMITS
 TAGPRE = ('style:', 'mood:', '-') + LIMITS
@@ -268,20 +314,8 @@ def rated(t):
 _decade = bool(spec) and isinstance(spec, list) and any(x.startswith(LIMITS) for x in spec) and all(x.startswith(LIMITS + ('-',)) for x in spec)
 if cached:
     root = None
-elif stylemode or moodmode:
-    kind = 'style' if stylemode else 'mood'
-    found = []
-    for b in sections():
-        try:
-            tk = next((d.get('key') for d in get('/' + kind, b).iter('Directory') if d.get('title') == tagname), None)
-            for f in (('album.style',) if stylemode else MOODF) if tk else ():
-                found.append(get_all(f"/all?type=10&{f}={tk}", base=b))
-        except OSError:
-            if b == BASE:
-                raise
-    if not found:
-        sys.exit(f"{kind} not found in Plex: {tagname}")
-    root = join(found)
+elif tagname:
+    root = tag_songs(QUICK)
 elif labelmode:
     root = get_all(f"/all?type=10&album.studio={urllib.parse.quote(lab)}")
 elif albummode:
@@ -422,7 +456,7 @@ if EPS:
 if AIR and not files and not EPS:
     files = list(AIR)  # only internet radio, one after the other
 print("station", radiocfg.st_name(name), "-", len(files) + len(EPS), "tracks", flush=True)
-if (stylemode or moodmode) and not files:
+if tagname and not files:
     sys.exit("no tracks for " + tagname)
 if not ordered:
     random.shuffle(files)
@@ -866,6 +900,46 @@ def watch_output():
 threading.Thread(target=watch_output, daemon=True).start()
 threading.Thread(target=listen, daemon=True).start()  # Bluetooth speaker buttons; idle for other speakers
 # stations: two decks that crossfade; audiobooks and albums: one player, as before
+def fill():
+    """The rest of a genre, style or mood, added behind the few songs it started with."""
+    try:
+        have, more, tt, rk = set(files), [], {}, {}
+        for t in tag_songs(False).iter('Track'):
+            a = t.get('originalTitle') or t.get('grandparentTitle') or ''
+            for p in t.iter('Part'):
+                f = p.get('file')
+                if f and f not in have and (not LIBPATHS or f.startswith(LIBPATHS)):
+                    have.add(f)
+                    more.append(f)
+                    tt[f], rk[f] = (a + ' - ' if a else '') + (t.get('title') or ''), t.get('ratingKey')
+        random.shuffle(more)
+        for _ in range(120):  # until the player is there
+            try:
+                if (ask(['get_property', 'playlist-count']) or {}).get('data'):
+                    break
+            except OSError:
+                pass
+            time.sleep(.25)
+        if open(CFG + '/station').read().strip() != name:
+            return  # something else was picked meanwhile
+        for p, new in (('/tmp/radio-names.json', tt), ('/tmp/radio-rk.json', rk)):
+            d = json.load(open(p))
+            json.dump({**new, **d}, open(p + '.tmp', 'w'))
+            os.replace(p + '.tmp', p)
+        rk_cache.update(rk)
+        open('/tmp/radio-fill.m3u', 'w').write('\n'.join(more))
+        ask(['loadlist', '/tmp/radio-fill.m3u', 'append'])
+        files.extend(more)
+        open('/tmp/radio.m3u', 'w').write('\n'.join(files))
+        json.dump({'files': files, 'titles': {**titles, **tt}, 'rk': rk_cache}, open(cache + '.tmp', 'w'))
+        os.replace(cache + '.tmp', cache)
+        print("station", radiocfg.st_name(name), "- now", len(files), "tracks", flush=True)
+    except Exception as e:
+        print("the rest of the list:", type(e).__name__, flush=True)
+
+
+if QUICK:
+    threading.Thread(target=fill, daemon=True).start()
 DECKS = not (bookmode or albummode) and len(files) > 1
 if not DECKS:
     threading.Thread(target=normalize, daemon=True).start()  # the decks set the level themselves

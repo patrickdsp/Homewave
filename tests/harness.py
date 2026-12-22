@@ -55,7 +55,7 @@ class Plex:
         rows = ''.join(f'<Track ratingKey="{t["key"]}" title="song{t["key"]}" grandparentTitle={quoteattr(t["artist"])} '
                        f'parentTitle={quoteattr(t["album"])} parentIndex="1" index="{t["n"]}">'
                        f'<Media><Part file={quoteattr(t["file"])}/></Media></Track>' for t in part)
-        return f'<MediaContainer size="{len(part)}">{rows}</MediaContainer>'
+        return f'<MediaContainer size="{len(part)}" totalSize="{len(tracks)}">{rows}</MediaContainer>'
 
     def answer(self, path):
         u = urllib.parse.urlsplit(path)

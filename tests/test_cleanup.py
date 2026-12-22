@@ -51,8 +51,8 @@ class Clear(unittest.TestCase):
         self.box.stub('systemctl', '#!/bin/sh\necho "$@" >> ' + self.box.dir + '/asked\n')
         web = WebPlayer(self.box)
         self.addCleanup(web.close)
-        self.assertRegex(web.post('clearcache')['status'], r'^Cleared \d+ MB\. The lists are being made again')
-        self.assertIn('start --no-block homewave-refresh.service', open(self.box.dir + '/asked').read())
+        self.assertRegex(web.post('clearcache')['status'], r'^Cleared \d+ MB$')
+        self.assertNotIn('start', open(self.box.dir + '/asked').read())  # it only clears: rebuilding is the other button
         self.assertFalse(os.path.exists(self.box.cfg + '/cache/jazz.json'))
 
     def test_not_while_plex_is_away(self):
