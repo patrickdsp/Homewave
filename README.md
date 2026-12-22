@@ -76,7 +76,7 @@ The [wiki](https://github.com/patrickdsp/Homewave/wiki) is the manual, with ever
     <td align="center">Podcasts</td>
   </tr>
   <tr>
-    <td><img src="docs/images/settings.png" alt="The Settings page" width="300"></td>
+    <td><img src="docs/images/settings.png" alt="The schedule and night mode in Settings" width="300"></td>
     <td><img src="docs/images/system.png" alt="Speakers in Settings" width="300"></td>
     <td><img src="docs/images/security.png" alt="The PIN lock and what it locks" width="300"></td>
   </tr>
