@@ -233,6 +233,8 @@ print(json.dumps(p._ways([c('https://relay', relay=True), c('https://far'), c('h
             s = self.get('state')
         self.assertEqual((s['title'], s['artist'], s['src'], s['fold']), ('First', 'Zoe', 'Holiday Home', True), open(self.box.dir + '/out').read())
         self.assertIn('/api/srcart?p=', s['art'])
+        self.assertEqual(['lib'], list(s['place']))  # which library; its folders are not known here
+        self.assertEqual('Tunes', s['place']['lib'])
         self.assertIn('gain -5.5 dB', open(self.box.dir + '/out').read())
         self.assertNotIn('server-token', open(self.box.dir + '/out').read())
 

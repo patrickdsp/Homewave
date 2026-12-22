@@ -196,6 +196,7 @@ Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/p
 - Local folders in the menu at the side, to look through, search and play
 - Clear cache, in Settings > Maintenance
 - The previous song in the player, next to Next up
+- Details shows which library, folder and file a song comes from
 - More buttons on Bluetooth speakers and headsets: stop, forward and rewind
 
 *Changed*
@@ -213,6 +214,8 @@ Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/p
 - Changing stations quickly no longer leaves a Bluetooth speaker silent
 - A player that hangs is started again by itself
 - The queue keeps the playing song in view and follows every change, such as shuffle
+- The dots for shuffle and repeat are inside their buttons, and in the player bar too
+- On a phone, the label for internet radio and podcasts no longer covers a long title
 
 **2.4.2** (2026-12-22)
 

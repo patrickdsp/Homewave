@@ -1293,11 +1293,14 @@ def draw_details(s, rows):
     critic = re.search(r'Album:\s*(\S+)', rows.get('Rating', ''))
     s.row('Critic rating', critic and critic.group(1))
     s.row('Comment', rows.get('Comment'), 'dim')
-    s.row('Source', ' \u00b7 '.join(x for x in (ST.get('src'), ST.get('lib')) if x), 'dim')
+    place = ST.get('place') or {}
+    s.row('Source', ST.get('src'), 'dim')
+    s.row('Library', place.get('lib') or ST.get('lib'), 'dim')
+    s.row('Folder', (place.get('folder') or '').replace('/', ' / '), 'dim')
     tech = ' \u00b7 '.join(x for x in (rows.get('Format'), rows.get('Gain')) if x and x != '-')
     tech = re.sub(r'(\d+) ?Hz', lambda m: f"{int(m.group(1)) / 1000:g} kHz", tech.replace('Loudness: ', ''))
     s.row('Format', re.sub(r',\s*|\s{3,}', ' \u00b7 ', tech), 'dim')
-    s.row('File', rows.get('File'), 'dim')
+    s.row('File', place.get('file'), 'dim')
 
 
 def draw_lyrics(s, rows):

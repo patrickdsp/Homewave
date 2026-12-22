@@ -424,11 +424,11 @@ def queue(start, n):
     pos, cnt = R['q']('playlist-pos'), R['q']('playlist-count')
     if not isinstance(pos, int) or not isinstance(cnt, int):
         return {'pos': None, 'count': 0, 'items': []}
-    if time.time() - QCACHE['t'] > 8 or QCACHE['cnt'] != cnt or start == -1:
+    if time.time() - QCACHE['t'] > 8 or QCACHE['cnt'] != cnt or start < 0:
         QCACHE.update(t=time.time(), cnt=cnt, files=mpv_playlist())
     fs = QCACHE['files']
     if start < 0:
-        start = max(0, pos - 20)
+        start = max(0, pos - (3 if start == -1 else -start))  # -20: from 20 songs before the one that plays
     try:
         names = json.load(open('/tmp/radio-names.json'))
     except (OSError, ValueError):
@@ -1705,6 +1705,29 @@ def state_now():
             R['q_done']()
 
 
+def song_place(path, lib=None):
+    """Where a song comes from: {lib, folder, file}. The folder starts inside the library or music folder; the way there stays on the server."""
+    p = sources.parts(path)
+    if p:  # another Plex server says which library, not which folder; podcasts and internet radio have neither
+        if p[0] not in far.ids():
+            return None
+        n = (far.index(p[0]).get('albums') or {}).get(p[1]) or [None] * 4
+        have = (sources.load().get(p[0], {}).get('settings') or {}).get('libs') or []
+        t = next((l['title'] for l in have if l['id'] == n[3]), have[0]['title'] if len(have) == 1 else None)
+        return {'lib': t} if t else None
+    out = {'file': os.path.basename(path)}
+    for l in radiocfg.C['libraries']:
+        tops = [x.rstrip('/') for x in l.get('paths') or []]
+        top = max((x for x in tops if x and path.startswith(x + '/')), key=len, default=None)
+        if top:
+            rel = os.path.dirname(path[len(top) + 1:])
+            return dict(out, lib=lib or l.get('title'), folder='/'.join(x for x in (os.path.basename(top) if len(tops) > 1 else '', rel) if x))
+    top = folders.root_of(path)
+    if top:
+        return dict(out, lib='Local folders', folder=os.path.dirname(folders.labels()[top] + path[len(top):]))
+    return dict(out, lib=lib, folder=os.path.basename(os.path.dirname(path)))
+
+
 def state():
     d = {'radio': radio_on(False), 'rows': {}, 'title': '', 'artist': '', 'pos': None, 'dur': None,
          'paused': False, 'fav': False, 'error': '', 'rk': None, 'aa': None, 'loop': False, 'shuf': False, 'book': False}
@@ -1763,7 +1786,7 @@ def state():
                     d['title'] = val
                 elif lab == 'Artist:':
                     d['artist'] = val
-                elif lab not in ('Position:', 'Left:'):
+                elif lab not in ('Position:', 'Left:', 'File:'):  # File: see song_place
                     d['rows'][lab] = split(val)
         try:
             d['pos'] = R['q']('time-pos')
@@ -1809,6 +1832,10 @@ def state():
                             d['styles'], d['moods'] = track_tags(d['rk'])
                         except Exception:
                             pass
+                try:
+                    d['place'] = song_place(path, d.get('lib'))
+                except Exception as e:  # never in the way of the page
+                    print('place:', type(e).__name__, flush=True)
                 try:
                     d['stars'] = int(float(R['rating'](path)[0] or 0))
                     d['fav'] = d['stars'] >= 10
@@ -3952,7 +3979,7 @@ input:placeholder-shown~.qx{display:none}
 .tr .rb{background:transparent;border:0}
 .tr .rb.main{background:transparent}
 .tr .rb.on{background:transparent;border:0;position:relative}
-.tr .rb.on::after{content:"";position:absolute;bottom:-2px;left:50%;width:5px;height:5px;margin-left:-2.5px;border-radius:50%}
+.tr .rb.on::after,#pbar :is(#pbsh,#pbrp).on::after{content:"";position:absolute;bottom:0;left:50%;width:5px;height:5px;margin-left:-2.5px;border-radius:50%}
 .tr .rb:active{transform:scale(.88);filter:none}
 #prv,#nxt{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .tr{width:auto;margin-left:0;border-radius:12px}
@@ -4465,7 +4492,9 @@ body :is(.schx,.chs .ch button,#sal button,.qx,.vb){font-size:18px!important}
 .tr .rb,.tr .rb.main{color:var(--hi)}
 .tr .rb.sm{color:var(--lab)}
 .tr .rb.on,.tr .rb.on::after{color:var(--acc)}
-.tr .rb.on::after{background:var(--acc)}
+.tr .rb.on::after,#pbar :is(#pbsh,#pbrp).on::after{background:var(--acc)}
+#pbar :is(#pbsh,#pbrp).on{position:relative}
+#pbar :is(#pbsh,#pbrp).on::after{bottom:4px}
 .rb.main{background:var(--acc);color:#fff}
 .vb,#vol,.spk{color:var(--hi);fill:var(--hi)}
 #fav svg{stroke:var(--off);stroke-linejoin:miter}  /* as the empty stars beside it */
@@ -5259,7 +5288,8 @@ body[data-view=now] #msg{bottom:20px!important}
 .nhead{margin-bottom:6px}
 .hrow .hr{align-self:flex-start}
 .nowc .meta{position:relative}
-.nowc .srcb{position:absolute;right:0;bottom:7px;margin:0}
+.nowc .srcb:not(:empty){display:block;width:fit-content;margin:6px 0 4px;box-sizing:border-box;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}  /* a line of its own */
+@media (max-width:899px){.nowc .rline:not(.hid):has(#rate:not(.hid))~.srcb:not(:empty){position:absolute;right:0;bottom:7px;margin:0;max-width:calc(100% - 180px)}}  /* room next to the stars */
 .nowc .head{flex-direction:column;align-items:stretch;gap:16px}
 .nowc .art{flex:none;width:100%;max-width:min(400px,36vh);height:auto;aspect-ratio:1;margin:0 auto}
 .nowc .meta{width:100%}
@@ -5543,6 +5573,7 @@ body #vlan{margin-left:auto;flex:none;width:auto;height:var(--h-in);padding:0 34
   .nav a.jb:not(.brand):not(#_h){border-bottom-left-radius:var(--r);border-bottom-right-radius:var(--r)}
   .nowc .tr{gap:0}
   .nowc .tr .rb:not(#_h){flex:1 1 0;width:auto;height:58px;border-radius:0}
+  .nowc .tr .rb.sm.on::after{bottom:8px}
   .nowc .tr .rb.main:not(#_h){position:relative;z-index:1;flex:none;width:72px;height:72px;margin:0 4px;border-radius:50%}
   .nowc .tr #prv:not(#_h){margin-right:-40px;padding-right:40px;-webkit-mask-image:radial-gradient(circle at 100% 50%,transparent 39.5px,#000 40px);mask-image:radial-gradient(circle at 100% 50%,transparent 39.5px,#000 40px)}
   .nowc .tr #nxt:not(#_h){margin-left:-40px;padding-left:40px;-webkit-mask-image:radial-gradient(circle at 0 50%,transparent 39.5px,#000 40px);mask-image:radial-gradient(circle at 0 50%,transparent 39.5px,#000 40px)}
@@ -6197,8 +6228,8 @@ if(L.air){const a=L.air;x+='<div class="chip btc air" title="AirPlay speaker on 
  const FEW=5,tagRow=(lab,kind,arr)=>arr&&arr.length?'<span class="k">'+lab+'</span><span class="v">'+(tagAll||arr.length<=FEW+1?arr:arr.slice(0,FEW)).map(n=>'<span class="tgl" data-kind="'+kind+'" data-n="'+encodeURIComponent(n)+'">'+esc(n)+'</span>').join(' \u00b7 ')+(tagAll||arr.length<=FEW+1?'':' \u00b7 <span class="tgm">'+(arr.length-FEW)+' more</span>')+'</span>':'';
  const tagsH=s.kind?'':tagRow('Style','style',s.styles)+tagRow('Mood','mood',s.moods),crit=ar?'<span class="k">Critic rating</span><span class="v">'+esc(ar)+(/^[\d.]+$/.test(ar)?' of 10':'')+'</span>':'';
  const khz=v=>v.replace(/(\d+) ?Hz/g,(m,n)=>(+n/1000)+' kHz');
- const techl=[r['Format:']&&khz(r['Format:'].join(' \u00b7 ')).replace(/,\s*/g,' \u00b7 '),r['Gain:']&&r['Gain:'].join(' \u00b7 ').replace(/Loudness:\s*/g,''),s.lib].filter(Boolean).map(esc).join(' \u00b7 ');
- const inf=(s.live&&s.live.about?'<span class="k">Station</span><span class="v">'+esc(s.live.about)+'</span>':'')+(s.site?'<span class="k">Website</span><span class="v"><a class="site" href="'+esc(s.site.url)+'" target="_blank" rel="noopener noreferrer" title="Open '+esc(s.site.name)+' in a new tab">'+esc(s.site.name)+'</a></span>':'')+tagsH+crit+[['Track','Track:'],['Playing from','Playlist:'],['Comment','Comment:']].filter(x=>r[x[1]]).map(x=>{const tc=['Format','Gain'].includes(x[0])?' tech':'';const pc='';return '<span class="k'+tc+pc+'">'+x[0]+'</span><span class="v'+tc+pc+'">'+esc(r[x[1]].join(' \u00b7 ')).replace(' \u00b7 Disc: ','&nbsp;&nbsp;<span class="sub">Disc</span> ')/* plt */.replace(/^(.*?) in \u0001(.*)$/,(m,a,b)=>'<span class="pln">'+b+'</span>, <span class="plo">'+a.replace('Track','song').replace(/\d{4,}/g,n=>(+n).toLocaleString())+'</span>').replace(/^(Track \d[^<]*)$/,'<span class="plo">$1</span>')+'</span>';}).join('')+(techl?'<span class="techl">'+techl+'</span>':'');
+ const techl=[r['Format:']&&khz(r['Format:'].join(' \u00b7 ')).replace(/,\s*/g,' \u00b7 '),r['Gain:']&&r['Gain:'].join(' \u00b7 ').replace(/Loudness:\s*/g,''),s.place&&s.place.lib?'':s.lib].filter(Boolean).map(esc).join(' \u00b7 ');
+ const inf=(s.live&&s.live.about?'<span class="k">Station</span><span class="v">'+esc(s.live.about)+'</span>':'')+(s.site?'<span class="k">Website</span><span class="v"><a class="site" href="'+esc(s.site.url)+'" target="_blank" rel="noopener noreferrer" title="Open '+esc(s.site.name)+' in a new tab">'+esc(s.site.name)+'</a></span>':'')+tagsH+crit+[['Track','Track:'],['Playing from','Playlist:'],['Comment','Comment:']].filter(x=>r[x[1]]).map(x=>{const tc=['Format','Gain'].includes(x[0])?' tech':'';const pc='';return '<span class="k'+tc+pc+'">'+x[0]+'</span><span class="v'+tc+pc+'">'+esc(r[x[1]].join(' \u00b7 ')).replace(' \u00b7 Disc: ','&nbsp;&nbsp;<span class="sub">Disc</span> ')/* plt */.replace(/^(.*?) in \u0001(.*)$/,(m,a,b)=>'<span class="pln">'+b+'</span>, <span class="plo">'+a.replace('Track','song').replace(/\d{4,}/g,n=>(+n).toLocaleString())+'</span>').replace(/^(Track \d[^<]*)$/,'<span class="plo">$1</span>')+'</span>';}).join('')+[['Library','lib'],['Folder','folder'],['File','file']].filter(x=>s.place&&s.place[x[1]]).map(x=>'<span class="k">'+x[0]+'</span><span class="v">'+esc(s.place[x[1]]).replace(/\//g,' / ')+'</span>').join('')+(techl?'<span class="techl">'+techl+'</span>':'');
  /* off placeholders */const inf2=s.radio?inf:'<span class="techl">Nothing is playing</span>';if(inf2!==lastInf){lastInf=inf2;$('info').innerHTML=inf2;}
  /* art dim */$('art').parentNode.classList.toggle('dim',!!s.paused||!s.radio);
  const ak=artOf(s);if(ak!==lastRk&&(ak||s.radio)){lastRk=ak;loadWave(s.rk);const im=$('art');if(!artFade(im,ak)||!ak)im.parentNode.classList.remove('has');im.style.visibility='hidden';if(ak)im.src=ak;else{im.removeAttribute('src');artTint(null);};}
@@ -6866,7 +6897,7 @@ posUp();}catch(e){if(!window.MSERR){window.MSERR=1;lg('lock screen update failed
 function qRow(x){return '<button type="button" class="qr'+(x.i===Q.pos?' now':x.i<Q.pos?' past':'')+'" data-i="'+x.i+'"><i>'+(x.i+1)+'</i><span>'+esc(x.t)+'</span>'+(x.dj?'<em class="djt">DJ</em>':'')+'</button>';}
 function qRows(items,before){let h='',d=before?null:Q.lastD;items.forEach(x=>{if(Q.ord&&x.d!=null&&x.d!==d){h+='<div class="qh">'+esc(x.d)+'</div>';d=x.d;}h+=qRow(x);});if(!before&&items.length)Q.lastD=d;return h;}
 async function qLoad(start,n){const r=await fetch('/api/queue?start='+start+'&n='+n);return r.json();}
-async function qOpen(){const b=$('qbox'),o=b.style.display!=='none'&&$('ql').querySelector('.now'),was=o?o.offsetTop-b.offsetTop-b.scrollTop:60;Q.busy=true;let d;try{d=await qLoad(-1,80);}catch(e){Q.busy=false;return;}
+async function qOpen(){const b=$('qbox'),o=b.style.display!=='none'&&$('ql').querySelector('.now'),was=o?o.offsetTop-b.offsetTop-b.scrollTop:60;Q.busy=true;let d;try{d=await qLoad(-20,80);}catch(e){Q.busy=false;return;}
  Q.pos=d.pos;Q.cnt=d.count;Q.ord=!!d.ordered;Q.lo=d.start;Q.hi=d.start+d.items.length;Q.lastD=null;
  $('ql').innerHTML=d.items.length?qRows(d.items):'<div class="qh">Nothing playing</div>';b.style.display='';qsShow();$('info').classList.add('qopen');qShow(2,was);Q.busy=false;}
 /* the list shifts only as far as it takes to keep the song that plays in view, so it is easy to follow; at: put it there */

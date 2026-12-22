@@ -106,7 +106,7 @@ class Player(threading.Thread):
 
     def __init__(self, box, files):
         super().__init__(daemon=True)
-        self.files, self.sock = files, socket.socket(socket.AF_UNIX)
+        self.files, self.pos, self.sock = files, 0, socket.socket(socket.AF_UNIX)
         self.sock.bind(box.dir + '/radio-mpv.sock')
         self.sock.listen(16)
         with open(box.dir + '/radio.m3u', 'w') as f:
@@ -125,7 +125,7 @@ class Player(threading.Thread):
         for line in conn.makefile():
             m = json.loads(line)
             c = m['command']
-            data = {'path': self.files[0], 'pid': 1, 'playlist-pos': 0}.get(c[1]) if c[0] == 'get_property' else None
+            data = {'path': self.files[self.pos], 'pid': 1, 'playlist-pos': self.pos, 'playlist-count': len(self.files), 'playlist': [{'filename': f} for f in self.files]}.get(c[1]) if c[0] == 'get_property' else None
             if c[0] == 'playlist-clear':
                 self.files = self.files[:1]
             elif c[0] == 'loadlist':
@@ -179,6 +179,18 @@ class Shuffle(unittest.TestCase):
         self.web.post('next')
         self.web.post('qplay/1')
         self.assertEqual(ver(), seen[-1])  # another song, the same list
+
+    def test_where_the_queue_starts(self):
+        self.player.pos, self.player.files[:] = 50, [f'/music/{i}' for i in range(100)]
+        self.assertEqual(47, json.loads(self.web.get('/api/queue'))['start'])
+        self.assertEqual(30, json.loads(self.web.get('/api/queue?start=-20&n=80'))['start'])
+
+    def test_where_a_song_comes_from(self):
+        place = lambda: json.loads(self.web.get('/api/state'))['place']
+        self.player.files[:] = ['/music/New Order/Technique/09 Dream Attack.flac'] * 4
+        self.assertEqual(place(), {'lib': 'Music', 'folder': 'New Order/Technique', 'file': '09 Dream Attack.flac'})
+        self.player.files[:] = ['/music/loose.mp3'] * 4
+        self.assertEqual(place(), {'lib': 'Music', 'folder': '', 'file': 'loose.mp3'})
 
 
 if __name__ == '__main__':
