@@ -61,7 +61,7 @@ KEEP = {
     'min_tracks': _number(0, 100000),
     'crossfade': _number(1, 12), 'crossfade_on': _yes_no,
     'spot_days': _number(1, 9999), 'spot_forget': _yes_no,
-    'plex_plays': _yes_no, 'plex_plays_pct': _number(1, 100),
+    'voice_answers': _yes_no, 'plex_plays': _yes_no, 'plex_plays_pct': _number(1, 100),
     'night': _night,
     'dj': lambda v: v in DJS,
     'colours': lambda v: v in ('default', 'user'),

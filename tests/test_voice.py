@@ -142,6 +142,55 @@ class Music(unittest.TestCase):
         self.assertFalse(os.path.exists(voice.MARK))
 
 
+class Spoken(Music):
+    """The answer on the speaker, with stand-ins for Piper and for pacat."""
+
+    def setUp(self):
+        super().setUp()
+        d = self.dir.name
+        self.keep = voice.PIPER, voice.VOICE, voice.duck, os.environ['PATH']
+        voice.PIPER, voice.VOICE, voice.duck = d + '/python', d + '/voice.onnx', voice.Duck()
+        os.environ['PATH'] = d + ':' + os.environ['PATH']
+        for name, text in (('python', 'import sys\nt = sys.stdin.readline()\nsys.stdout.buffer.write(b"xy" * 1000 * len(t))'),
+                           ('pacat', f'import sys, time\nn = len(sys.stdin.buffer.read())\ntime.sleep(.6)\nopen({d + "/played"!r}, "a").write(sys.argv[2] + " " + str(n) + "\\n")')):
+            open(f'{d}/{name}', 'w').write('#!/usr/bin/python3\n' + text)
+            os.chmod(f'{d}/{name}', 0o755)
+        open(voice.VOICE, 'w').close()
+        open(voice.VOICE + '.json', 'w').write('{"audio": {"sample_rate": 22050}}')
+
+    def tearDown(self):
+        voice.PIPER, voice.VOICE, voice.duck, os.environ['PATH'] = self.keep
+        super().tearDown()
+
+    def test_music_is_down_only_while_it_speaks(self):
+        a = voice.Answers()
+        a.prepare()
+        time.sleep(.4)
+        self.assertEqual(self.p[0].seen, [])  # getting ready does not touch the music
+        t = threading.Thread(target=a.say, args=('Playing Funk', 'my_sink'))
+        t.start()
+        self.wait(lambda: self.p[0].volume < 50.2)
+        t.join(10)
+        self.wait(lambda: voice.duck.thread is None and self.p[0].volume == 100)
+        self.assertEqual(open(self.dir.name + '/played').read(), f'--device=my_sink {2 * int(22050 * .4) + 2 * 1000 * 13}\n')
+
+    def test_speaking_again_stops_the_answer(self):
+        a = voice.Answers()
+        t = threading.Thread(target=a.say, args=('A long answer', 'my_sink'))
+        t.start()
+        self.wait(lambda: a.playing is not None)
+        a.prepare()
+        t.join(5)
+        self.assertFalse(t.is_alive())
+        self.assertFalse(os.path.exists(self.dir.name + '/played'))
+        a.waiting.kill()
+
+    def test_an_answer_is_taken_once(self):
+        a = voice.Answers()
+        k = a.keep('Paused')
+        self.assertEqual((a.take(k), a.take(k), a.take('x')), ('Paused', None, None))
+
+
 class Page(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -196,7 +245,8 @@ class Page(unittest.TestCase):
     def test_nothing_said_or_not_a_recording(self):
         self.model()
         quiet = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'anullsrc=d=2', '-f', 'wav', '-'], capture_output=True, check=True).stdout
-        self.assertEqual(self.say('Pause', quiet), {'acts': [], 'say': "I didn't hear anything", 'said': ''})
+        r = self.say('Pause', quiet)
+        self.assertEqual((r['acts'], r['say'], r['said']), ([], "I didn't hear anything", ''))
         self.assertEqual(self.say('Pause', b'nonsense')['acts'], [])
         c = http.client.HTTPSConnection('127.0.0.1', self.web.url.rsplit(':', 1)[1], timeout=30, context=ssl._create_unverified_context())
         c.putrequest('POST', '/api/voice')
@@ -209,6 +259,15 @@ class Page(unittest.TestCase):
         self.model(False)
         self.assertFalse(json.loads(self.web.get('/api/state'))['voice'])
         self.assertIn('not installed', self.say('Pause')['say'])
+
+    def test_the_speaker_says_only_answers(self):
+        self.model()
+        self.assertEqual(self.ask('voicesay?k=Hello&ok=1')[1], {'spoken': False})
+        self.assertTrue(self.say('Next song')['k'])
+        self.assertIn('only shown', self.web.post('sayset?on=0')['status'])
+        self.assertFalse(json.loads(self.web.get('/api/spots'))['say'])
+        self.web.post('sayset?on=1')
+        self.assertTrue(json.loads(self.web.get('/api/spots'))['say'])
 
     def test_the_pin_lock_holds(self):
         self.model()

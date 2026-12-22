@@ -14,7 +14,7 @@ import radiocfg
 KEY = radiocfg.CFG + '/local-key'
 IDLE = 12 * 3600        # a browser that was not used for this long has to unlock again
 FREE, FREE_ALL = 5, 50  # wrong tries before there is a wait: from one address, and from all together
-OPEN = re.compile(r'''(pin | pinlock | voice | voiceon | voiceoff
+OPEN = re.compile(r'''(pin | pinlock | voice | voiceon | voiceoff | voicesay\?.*
     | prev | next | pause | shuffle | reshuffle | repeat | back10 | fwd10 | back2 | fwd2 | albumradio | trackradio | author
     | (station|seekto|qplay|play|album|artist|listen|listenstart|dj|mslog)/.*
     | (song|authorplay|tag|artistname|adventure|mix|podplay|podqueue|podmark|liveplay|homehide)\?.*
@@ -31,7 +31,7 @@ AREAS = [(k, name, part, re.compile(f'({acts})', re.S), re.compile(f'/api/({read
      r'|podfollow|podunfollow|livefollow|liveunfollow|liveadd)\?.*', ''),
     ('speakers', 'Speakers', 'Settings', r'airpair|btscan|(btorder|grpsave|bthide|btdisc|btadd|btrename|btremove|linerate|outmode)\?.*',
      'airpass|bt|out|job'),
-    ('playback', 'Playback', 'Settings', r'(xfset|spotdays|playsset)\?.*', 'spots'),
+    ('playback', 'Playback', 'Settings', r'(xfset|spotdays|playsset|sayset)\?.*', 'spots'),
     ('schedule', 'Schedule and night', 'Settings', r'(schedadd|scheddel|schedmove|nightset)\?.*', 'schedule|night'),
     ('sources', 'Audio Sources', 'Settings', r'mfadd|mfdel|plset\?.*', 'drives|musicfolders'),
     ('colours', 'Colours', 'Settings', r'colours\?.*', ''),

@@ -4,13 +4,17 @@ The page sends one recording. It is kept in memory only (never a file on a disk)
 gone as soon as that is done. understand() then says which of the page's own actions was meant; the page carries it
 out, so a voice can do nothing that a tap could not, and the PIN lock holds for both.
 
-While someone speaks the music goes down by 18 dB, on the player's own volume, which nothing else in Homewave uses:
+The answer is spoken on the speaker in use, by Piper (speak.py), when that is installed and switched on.
+
+While someone speaks, or the answer is spoken, the music goes down by 18 dB, on the player's own volume, which nothing else in Homewave uses:
 the volume of the speaker stays what it was.
 """
-import array, difflib, json, os, re, shutil, socket, subprocess, sys, threading, time, unicodedata, urllib.parse, wave
+import array, difflib, json, os, re, secrets, shutil, socket, subprocess, sys, threading, time, unicodedata, urllib.parse, wave
 import radiocfg
 
 MODEL = radiocfg.CFG + '/voice/ggml-base-q5_1.bin'
+PIPER = radiocfg.CFG + '/voice/piper/bin/python'
+VOICE = radiocfg.CFG + '/voice/voice.onnx'  # with voice.onnx.json next to it
 SECONDS = 20          # the longest recording
 LIMIT = 4 << 20       # bytes: more than 20 seconds in any format a browser records
 DUCK = 10 ** (-18 / 60) * 100  # mpv's volume is cubic: this is 18 dB below 100
@@ -352,11 +356,12 @@ class Duck:
             self.base = v or 100.0
             with open(MARK, 'w') as f:
                 f.write(str(self.base))
-            last = None
+            last, n = None, 0
             while True:
                 low = time.monotonic() < self.until
+                n += 1
                 self.at = max(0.0, self.at - .2) if low else min(1.0, self.at + .06)
-                if self.at != last:
+                if self.at != last or low and n % 6 == 0:  # again now and then: a new station starts a new player
                     for s in self.players():
                         _volume(s, self.base * 10 ** (-18 / 60 * (1 - self.at)))  # even steps in dB
                     last = self.at
@@ -380,3 +385,77 @@ class Duck:
 
 
 duck = Duck()
+
+
+# ---------------------------------------------------------------- the answer, spoken
+def speaks():
+    return os.path.exists(PIPER) and os.path.exists(VOICE)
+
+
+def wanted():
+    return speaks() and radiocfg.fresh().get('voice_answers', True) is not False
+
+
+class Answers:
+    def __init__(self):
+        self.lock, self.turn, self.waiting, self.playing, self.kept = threading.Lock(), threading.Lock(), None, None, {}
+
+    def _start(self):
+        p = subprocess.Popen(['nice', '-n', '5', PIPER, '-B', os.path.dirname(os.path.realpath(__file__)) + '/speak.py', VOICE],
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        t = threading.Timer(60, p.kill)  # nothing to say after all
+        t.daemon = True
+        t.start()
+        return p
+
+    def prepare(self):
+        """Someone begins to speak: be quiet, and load the voice for the answer."""
+        with self.lock:
+            if self.playing and self.playing.poll() is None:
+                self.playing.kill()
+            if wanted() and (not self.waiting or self.waiting.poll() is not None):
+                self.waiting = self._start()
+
+    def keep(self, text):
+        """The page asks for an answer by its number, once it is done: it cannot make the speaker say just anything."""
+        with self.lock:
+            while len(self.kept) > 20:
+                self.kept.pop(next(iter(self.kept)))
+            k = secrets.token_urlsafe(9)
+            self.kept[k] = text
+            return k
+
+    def take(self, k):
+        with self.lock:
+            return self.kept.pop(k, None)
+
+    def say(self, text, sink):
+        """Speak on this output, with the music down only for as long as that takes."""
+        with self.lock:
+            p, self.waiting = self.waiting, None
+        if not p or p.poll() is not None:
+            p = self._start()
+        try:
+            sound = p.communicate((' '.join(text.split())[:300] + '\n').encode(), timeout=30)[0]
+        except subprocess.TimeoutExpired:
+            p.kill()
+            return
+        rate = json.load(open(VOICE + '.json'))['audio']['sample_rate']
+        with self.turn:
+            if not sound:
+                return
+            try:
+                duck.down(len(sound) / 2 / rate + 6)  # at most; up() below is when it is over
+                q = subprocess.Popen(['pacat', '--playback', '--device=' + sink, '--rate=%d' % rate, '--format=s16le', '--channels=1',
+                                      '--latency-msec=150', '--client-name=homewave-voice', '--stream-name=Answer'], stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                with self.lock:
+                    self.playing = q
+                # a moment of silence first: the music goes down, and a speaker that slept wakes up
+                q.communicate(bytes(2 * int(rate * .4)) + sound, timeout=len(sound) / 2 / rate + 15)
+            except subprocess.TimeoutExpired:
+                q.kill()
+            finally:
+                duck.up()
+
+
+answers = Answers()
