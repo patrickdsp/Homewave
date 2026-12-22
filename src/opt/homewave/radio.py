@@ -64,6 +64,9 @@ KEYS = {163: ["playlist-next"], 165: ["playlist-prev"], 164: _PP, 200: _PP, 201:
 CFG = os.path.expanduser('~/Homewave')
 sys.path.insert(0, '/opt/homewave')
 import radiocfg
+if not os.environ.get('RADIO_WARM'):
+    import deck
+    deck.ask_mpv()
 radiocfg.migrate_separate()
 PLEX = radiocfg.plex()
 SECTIONS = [(radiocfg.section_url(l), tuple(l.get('paths', []))) for l in radiocfg.music()]
@@ -812,7 +815,7 @@ def gain_elsewhere(path):
             try:
                 if (ask(['get_property', 'path']) or {}).get('data') != path:
                     return
-                send(['set_property', 'volume-gain', round(g + (new - g) * i / 20, 2)])
+                send(set_level(round(g + (new - g) * i / 20, 2)))
             except OSError:
                 return
             time.sleep(.1)
@@ -873,6 +876,11 @@ def prefetch(path):
         gain_cached(files[j % len(files)])
 
 def normalize():
+def set_level(g):
+    """What to tell the player to play this many dB louder or softer. (The decks know which mpv they have.)"""
+    return ['set_property', 'volume-gain', g] if DECKS or deck.has_gain() else ['set_property', 'volume', deck.as_volume(g)]
+
+
     while True:
         try:
             s = socket.socket(socket.AF_UNIX)
@@ -893,7 +901,7 @@ def normalize():
                     if d.get('event') == 'property-change' and d.get('name') == 'path' and d.get('data'):
                         t0 = time.time()
                         g = gain_cached(d['data'])
-                        s.sendall((json.dumps({"command": ["set_property", "volume-gain", g]}) + "\n").encode())
+                        s.sendall((json.dumps({"command": set_level(g)}) + "\n").encode())
                         print("gain", round(g, 2), "dB", round((time.time() - t0) * 1000), "ms", flush=True)
                         threading.Thread(target=prefetch, args=(d['data'],), daemon=True).start()
                     elif d.get('error') not in (None, 'success'):
@@ -1012,7 +1020,6 @@ def reset_output():
 
 
 def watch_output():
-    import deck
     deck.unstick(lambda p: (ask(['get_property', p]) or {}).get('data'), send, reset_output, lambda m: print(m, flush=True),
                  dead=lambda: subprocess.run(['systemctl', '--user', 'restart', '--no-block', 'homewave']))
 
@@ -1094,8 +1101,7 @@ def _talk(p):
 
 if DECKS:
     # all but audiobooks play on two decks, so songs can crossfade (deck.py)
-    import deck
     sys.exit(deck.run(SOCK, ['--no-video', SCRIPT, '--really-quiet', '--audio-device=' + SINK, '--audio-samplerate=%d' % RATE0], '/tmp/radio.m3u', files,
                       first, gain_cached, radiocfg.crossfade, skip=lambda p: p in SPOTSEEK, solo=lambda p: p.startswith('homewave://') and _talk(p),
                       log=lambda m: print(m, flush=True), timed=lambda p: p in AIR))
-subprocess.run(['mpv', '--no-video', SCRIPT, '--really-quiet', '--audio-device=' + SINK, '--audio-samplerate=%d' % RATE0, '--input-ipc-server=' + SOCK, '--playlist=/tmp/radio.m3u', '--ytdl=no', '--loop-playlist=' + ('force' if LIVE else 'inf'), '--playlist-start=' + str(first), '--volume-gain=' + str(round(gain_cached(files[first]), 2))])
+subprocess.run(['mpv', '--no-video', SCRIPT, '--really-quiet', '--audio-device=' + SINK, '--audio-samplerate=%d' % RATE0, '--input-ipc-server=' + SOCK, '--playlist=/tmp/radio.m3u', '--ytdl=no', '--loop-playlist=' + ('force' if LIVE else 'inf'), '--playlist-start=' + str(first), *deck.level(gain_cached(files[first]))])

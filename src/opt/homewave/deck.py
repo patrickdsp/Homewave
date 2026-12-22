@@ -20,6 +20,35 @@ def db(f):
     return 20 * math.log10(f) if f > 0.0001 else SILENT
 
 
+_mpv = None
+
+
+def ask_mpv():
+    """Does this mpv have volume-gain? Those before 0.38 (Ubuntu 24.04, Debian 12) do not. Asked while the radio gets ready,
+    so that nothing waits for the answer."""
+    global _mpv
+    _mpv = _mpv or subprocess.Popen(['mpv', '--no-config', '--volume-gain=0', '--version'], stdin=subprocess.DEVNULL,
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return _mpv
+
+
+def has_gain():
+    try:
+        return ask_mpv().wait(timeout=10) == 0
+    except (OSError, subprocess.SubprocessError):
+        return True
+
+
+def as_volume(gain, volume=100.0):
+    """The volume that makes a player without volume-gain as loud as this gain in dB does: mpv takes the cube of its volume."""
+    return round(volume * 10 ** (gain / 60), 3)
+
+
+def level(gain):
+    """How a player starts with this gain in dB."""
+    return ['--volume-gain=%.2f' % gain] if has_gain() else ['--volume-max=1000', '--volume=%.3f' % as_volume(gain)]
+
+
 def own_output(i, device):
     """The output of a deck: a speaker is shared, but in a browser each deck has its own."""
     return device.replace('pulse/' + radiocfg.WEB[0], 'pulse/' + radiocfg.WEB[i]) if str(device).endswith('pulse/' + radiocfg.WEB[0]) else device
@@ -35,8 +64,14 @@ def _die_with_parent():
 class Deck:
     def __init__(self, name, sock):
         self.name, self.sock, self.proc = name, sock, None
+        self.one = None  # a player without volume-gain: the volume and the gain that its one level is made of
 
     def call(self, cmd, timeout=3):
+        if self.one and cmd[1:2] in (['volume'], ['volume-gain']):
+            if cmd[0] != 'set_property':
+                return {'data': self.one[cmd[1]], 'error': 'success'}
+            self.one[cmd[1]] = float(cmd[2])
+            cmd = ['set_property', 'volume', as_volume(self.one['volume-gain'], self.one['volume'])]
         s = socket.socket(socket.AF_UNIX)
         s.settimeout(timeout)
         try:
@@ -105,8 +140,10 @@ class Decks:
         if self.timed(self.files[ahead]):
             ahead = self.first  # a live stream is opened when it is its turn, not before
         for i, deck in enumerate(self.d):
-            extra = ['--playlist-start=%d' % self.first, '--volume-gain=%.2f' % g0] if i == 0 else \
-                    ['--pause', '--playlist-start=%d' % ahead, '--volume-gain=%.2f' % SILENT]
+            extra = ['--playlist-start=%d' % self.first, *level(g0)] if i == 0 else \
+                    ['--pause', '--playlist-start=%d' % ahead, *level(SILENT)]
+            if not has_gain():
+                deck.one = {'volume': 100.0, 'volume-gain': SILENT if i else round(g0, 2)}
             deck.proc = subprocess.Popen(['mpv'] + [own_output(i, x) for x in self.args] + ['--input-ipc-server=' + deck.sock,
                                          '--playlist=' + self.playlist, '--loop-playlist=inf'] + extra,
                                          preexec_fn=_die_with_parent)
