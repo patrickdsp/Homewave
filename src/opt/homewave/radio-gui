@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HOME = os.path.expanduser('~')
 import sys
 sys.path.insert(0, '/opt/homewave')
-import backup, cleanup, folders, handsfree, netports, source_plexremote as far, radiocfg, sources
+import backup, cleanup, folders, voiceparts, handsfree, netports, source_plexremote as far, radiocfg, sources
 import base64, gzip, hashlib, pinlock, stationart, suggest, voice
 PLEX = radiocfg.plex()
 HEAD = open('/opt/homewave/radio').read().split('\nif len(sys.argv) > 1:')[0]
@@ -2928,6 +2928,19 @@ def button_set(on):
     return 'Hold the button on the speaker, as for Siri, and speak. The sound restarts for a moment' if on == '1' else 'The button on the speaker is left alone. The sound restarts for a moment'
 
 
+def voice_remove():
+    """Voice control: take it all away again, and give back its space."""
+    if voiceparts.NOW['on'] or voice.GET['id']:
+        return 'Something is still being downloaded, try again in a moment'
+    if radiocfg.fresh().get('voice_button'):
+        button_set('0')
+    voice.answers.renew()
+    VNAMES.clear()
+    voiceparts.remove()
+    voice._ready[:] = 0, False
+    return 'Voice control is removed'
+
+
 def button_watch():
     """Keep handsfree.py running while its button is switched on, and the sound system set to match."""
     import deck
@@ -2952,7 +2965,7 @@ def button_watch():
 def voice_try(v):
     """Voice control: how a voice sounds, where answers are spoken: on the speaker in use or on the page. A voice that is
     not here yet is downloaded first."""
-    if not os.path.exists(voice.PIPER):
+    if not voice.ready():
         return {'status': 'Voice control is not installed'}
     if v not in voice.VOICES:
         return {'status': 'Unknown voice'}
@@ -5376,7 +5389,7 @@ body:is([data-view=stations],[data-view=library]) .rfw .hr{padding-top:4px;paddi
 #vob{position:relative;color:var(--hi)}
 #vob::after{content:"";position:absolute;inset:-6px -8px}  /* easier to hit with a thumb */
 #pbvo{flex:none;width:42px;height:44px}
-.vob.hid,#vop.hid,#vop:not(.rec) #vol5,#vos:empty,#sayr.hid,#btnr.hid,#vlanr.hid,#setl>.hid{display:none!important}
+.vob.hid,#vop.hid,#vop:not(.rec) #vol5,#vos:empty,#sayr.hid,#vinr.hid,#vtap.hid,#vrem.hid,#btnr.hid,#vlanr.hid,#setl>.hid{display:none!important}
 .vob:is(.wait,.rec):not(#_h){color:var(--acc)}
 .vob.rec{background:var(--ctl)}
 @media (max-width:600px){#pbvo{order:1;width:40px;margin:0 -4px 0 0}}
@@ -5619,13 +5632,15 @@ body #vlan{margin-left:auto;flex:none;width:auto;height:var(--h-in);padding:0 34
 <div class="tlr"><span class="tlk">Night mode from</span><input type="text" id="ng1" placeholder="22:00" inputmode="numeric" maxlength="5" autocomplete="off" aria-label="From, 24-hour"><span>to</span><input type="text" id="ng2" placeholder="08:00" inputmode="numeric" maxlength="5" autocomplete="off" aria-label="To, 24-hour"><button type="button" id="ngb" class="plus" title="Add this night time" aria-label="Add this night time">+</button></div>
 <div class="ngn">Night mode lowers the bass at these times, or when you tap Night.</div></div>
 </div></details>
-<details data-k="voc" class="hid"><summary><span class="an">Voice control</span><span class="as" id="sum-voc"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab">
+<details data-k="voc"><summary><span class="an">Voice control</span><span class="as" id="sum-voc"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab">
 <div class="ngn">Hold the microphone, say what you want in English, and let go: "Play something by Miles Davis", "Next song", "Turn it down a bit", "What song is this?" Everything is worked out on this server.</div>
-<div class="tlr" id="sayr"><div class="stseg" id="sayon"><button type="button" data-v="off">Off</button><button type="button" data-v="device">This device</button><button type="button" data-v="speaker">Speaker</button></div><span class="tlk">Spoken answers</span></div>
+<div id="vinr" class="hid"><button type="button" id="vinb" class="srab">Install voice control</button><div class="ngn" id="vint"></div></div>
+<div class="tlr hid" id="sayr"><div class="stseg" id="sayon"><button type="button" data-v="off">Off</button><button type="button" data-v="device">This device</button><button type="button" data-v="speaker">Speaker</button></div><span class="tlk">Spoken answers</span></div>
 <div class="tlr hid" id="btnr"><div class="stseg" id="btnon"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></div><span class="tlk">Button on the Bluetooth speaker</span></div>
 <div class="tlr" id="vlanr"><select id="vlan" aria-label="Language"></select><span class="tlk">Language</span></div>
 <div id="vocl"></div>
-<div class="ngn">Tap a voice to use it, or tap the speaker icon to hear a sample. If a size is shown, the voice will be downloaded first.</div>
+<div class="ngn hid" id="vtap">Tap a voice to use it, or tap the speaker icon to hear a sample. If a size is shown, the voice will be downloaded first.</div>
+<button type="button" id="vrem" class="srab hid">Remove voice control</button>
 </div></details>
 <details data-k="app"><summary><span class="an">Appearance</span><span class="as" id="sum-app"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab" id="apps">
 <div class="colw"><span>Look</span><div class="stseg" id="look" aria-label="Look"><button type="button" data-v="light">Light</button><button type="button" data-v="dark">Dark</button><button type="button" data-v="auto">Auto</button></div></div>
@@ -5961,7 +5976,7 @@ const SRCST={ready:['Ready','ok'],connected:['Connected','ok'],signin:['Sign in 
 const SRCAB={search:'search',library:'library',playlists:'playlists',play:'play',mix:'mix with other sources'};
 async function loadSources(){loadFolders();let d;try{d=await (await fetch('/api/sources')).json();}catch(e){return;}
  SUM.src=d.sources.map(x=>x.name).join(' \u00b7 ');sumUpd();
- $('srcl').innerHTML=d.sources.map(x=>{const st=SRCST[x.state]||[x.state,'bad'];return '<div class="srcr"><div><b>'+esc(x.name)+'</b><span class="'+st[1]+'">'+esc(st[0])+'</span>'+(x.libraries!=null?'<span>'+x.libraries+(x.libraries===1?' library':' libraries')+'</span>':'')+(x.count?'<span>'+esc(x.count)+'</span>':'')+(x.builtin?'<span class="srcb">Built in</span>':'')+(x.kind==='podcasts'?'<button type="button" class="srcp">'+(x.state==='ready'?'Find podcasts':'Open podcasts')+'</button>':x.kind==='radio'?'<button type="button" class="srcp" data-k="radio">Open Internet Radio</button>':x.kind==='plexremote'?'<button type="button" class="plxoff" data-id="'+esc(x.id)+'">Disconnect</button>':'')+'</div><span>Can: '+x.can.map(a=>esc(SRCAB[a]||a)).join(', ')+'</span></div>';}).join('');
+ $('srcl').innerHTML=d.sources.map(x=>{const st=SRCST[x.state]||[x.state,'bad'];return '<div class="srcr"><div><b>'+esc(x.name)+'</b><span class="'+st[1]+'">'+esc(st[0])+'</span>'+(x.libraries!=null?'<span>'+x.libraries+(x.libraries===1?' library':' libraries')+'</span>':'')+(x.count?'<span>'+esc(x.count)+'</span>':'')+(x.account?'<span>signed in as '+esc(x.account)+'</span>':'')+(x.builtin?'<span class="srcb">Built in</span>':'')+(x.kind==='podcasts'?'<button type="button" class="srcp">'+(x.state==='ready'?'Find podcasts':'Open podcasts')+'</button>':x.kind==='radio'?'<button type="button" class="srcp" data-k="radio">Open Internet Radio</button>':x.kind==='plexremote'?'<button type="button" class="plxoff" data-id="'+esc(x.id)+'">Disconnect</button>':'')+'</div><span>Can: '+x.can.map(a=>esc(SRCAB[a]||a)).join(', ')+'</span></div>';}).join('');
  $('srcn').textContent='';loadMf();loadLibs();clearTimeout(PLX.w);if(d.sources.some(x=>x.kind==='plexremote'&&/reading/.test(x.count||'')))PLX.w=setTimeout(loadSources,3000);}
 /* another Plex server: approved at Plex itself, then its server and libraries are picked here */
 const PLX={w:0,t:0,sign:'',srv:null};
@@ -5987,7 +6002,7 @@ $('srcl').addEventListener('click',async e=>{const b=e.target.closest('.plxoff')
  const j=await plxPost('plexdel',{id:b.dataset.id}).catch(()=>({}));say(j.status||'That did not work');loadSources();});
 /* music folders: where folder stations may play from; the page only ever sends an id it was given */
 async function loadMf(){let d;if(!$('mfl').children.length)$('mfl').innerHTML='<div class="ngn">Looking for music\u2026</div>';try{d=await (await fetch('/api/musicfolders')).json();}catch(e){return;}
- $('mfl').innerHTML=d.map(x=>'<div class="mfr"><span>'+esc(x.path)+'</span><i class="'+(x.ok&&x.n?'':'bad')+'">'+(x.ok?x.n?x.n.toLocaleString()+(x.n===1?' song':' songs'):'No music found':'Not answering')+'</i><button type="button" data-i="'+x.id+'" aria-label="Remove '+esc(x.path)+'">&times;</button></div>').join('');}
+ $('mfl').innerHTML=d.map(x=>'<div class="mfr"><span><b>'+esc(x.path.split('/').pop())+'</b> <small>'+esc(x.path)+'</small></span><i class="'+(x.ok&&x.n?'':'bad')+'">'+(x.ok?x.n?x.n.toLocaleString()+(x.n===1?' song':' songs'):'No music found':'Not answering')+'</i><button type="button" data-i="'+x.id+'" aria-label="Remove '+esc(x.path)+'">&times;</button></div>').join('');}
 const mfPost=async(a,id)=>(await (await fetch('/api/'+a,{method:'POST',body:JSON.stringify({id})})).json()).status||'';
 $('mfl').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;if(!b.classList.contains('sure')){b.classList.add('sure');b.textContent='Remove?';b.title='Its stations stop playing. The music itself stays.';return;}
  b.disabled=true;try{await mfPost('mfdel',b.dataset.i);}catch(x){}FOL=null;loadSources();});
@@ -6063,7 +6078,7 @@ function liveBar(s){const l=s.radio&&s.live,b=document.body.classList,k=l?(l.add
  $('ntabs').querySelectorAll('[data-p=queue],[data-p=lyrics]').forEach(x=>x.disabled=!!l&&!(l.mix&&x.dataset.p==='queue'));if(l&&(NTAB==='queue'&&!l.mix||NTAB==='lyrics'))nowTab('');
  if(!l)return;$('livt').textContent=s.paused?'Stopped':l.on?'Live':l.tries>2?'No answer, trying again':'Connecting…';$('liva').style.display=l.add?'':'none';}
 $('liva').onclick=()=>{const l=(window.S||{}).live;if(l&&l.add)radFollow(l.add,true);};
-function bar(s){VOB.forEach(b=>b.classList.toggle('hid',!s.voice));document.querySelector('#setl [data-k=voc]').classList.toggle('hid',!s.voice);scope(s);document.body.classList.toggle('playing',!!s.radio&&!s.paused);if(document.body.classList.contains('playing'))document.querySelector('.brand .lw').classList.add('mv');const r=s.rows||{},t=s.title||(s.radio?'-':'Radio is off');$('pbt').textContent=t;if(!pbD)$('pbs').textContent=s.radio&&s.live&&!s.paused&&!s.live.on?(s.live.tries>2?'Not answering, trying again':'Connecting…'):s.artist||(s.live&&s.title!==s.live.name?s.live.name:'')||(s.radio?'':'Tap play to start');$('pbk').classList.toggle('no',!s.dur||!s.radio);
+function bar(s){VOB.forEach(b=>b.classList.toggle('hid',!s.voice));scope(s);document.body.classList.toggle('playing',!!s.radio&&!s.paused);if(document.body.classList.contains('playing'))document.querySelector('.brand .lw').classList.add('mv');const r=s.rows||{},t=s.title||(s.radio?'-':'Radio is off');$('pbt').textContent=t;if(!pbD)$('pbs').textContent=s.radio&&s.live&&!s.paused&&!s.live.on?(s.live.tries>2?'Not answering, trying again':'Connecting…'):s.artist||(s.live&&s.title!==s.live.name?s.live.name:'')||(s.radio?'':'Tap play to start');$('pbk').classList.toggle('no',!s.dur||!s.radio);
  $('pbpp').innerHTML=s.paused||!s.radio?PLAY:s.live?STOP:PAUSE;if(!pbD)$('pbf').style.width=(s.pos!=null&&s.dur?Math.min(100,s.pos/s.dur*100):0)+'%';
  const ak=artOf(s);document.body.classList.toggle('talk',!!s.show);if(ak!==pbK){pbK=ak;const im=$('pba');artFade(im,ak);if(ak){im.style.visibility='hidden';im.src=ak;}else{im.style.visibility='hidden';im.removeAttribute('src');}if(VIEW==='home')setTimeout(loadHome,1500);}
  const v=$('vol').textContent,n=parseInt(v,10);$('pbv').textContent=(s.listen?(want?'Here':'Browser'):(s.scur||'Speaker'))+(isNaN(n)?'':', '+n+'%');
@@ -6484,10 +6499,10 @@ function drawFol(){folChip();if(!FSEL)return;const by=Object.fromEntries((FOL||[
  if(FOL&&FTOP){FTOP=0;const t=FOL.filter(r=>!r[1].includes('/'));if(t.length===1){FAT=t[0][1];return drawFol();}}
  if(!FOL){$('stfr').innerHTML='<div class="none">Reading the folders\u2026</div>';return;}
  const pre=FAT?FAT+'/':'',kid=r=>r[1]&&r[1].startsWith(pre)&&!r[1].slice(pre.length).includes('/');
- const rows=FOL.filter(q?r=>r[1].toLowerCase().includes(q):r=>FAT?kid(r):!r[1]||kid(r)),has=new Set();FOL.forEach(r=>{const j=r[1].lastIndexOf('/');if(j>0)has.add(r[1].slice(0,j));});
+ const rows=FOL.filter(q?r=>r[1].toLowerCase().includes(q):r=>FAT?r[1]===FAT||kid(r):!r[1]||kid(r)).sort((a,b)=>(b[1]===FAT)-(a[1]===FAT)),has=new Set();FOL.forEach(r=>{const j=r[1].lastIndexOf('/');if(j>0)has.add(r[1].slice(0,j));});
  const sel=FSEL.map(i=>by[i]).filter(Boolean).map(r=>r[1]),above=r=>r[1]&&sel.some(x=>!x||r[1].startsWith(x+'/')),below=r=>sel.some(x=>x&&x!==r[1]&&(!r[1]||x.startsWith(r[1]+'/')));
  $('stfr').innerHTML=rows.slice(0,300).map(r=>{const a=above(r),on=a||sel.includes(r[1]),j=r[1].lastIndexOf('/');
-  return '<div class="fr"><button type="button" role="checkbox" aria-checked="'+(on?'true':below(r)?'mixed':'false')+'" class="fa'+(on?' on':below(r)?' some':'')+'" data-f="'+r[0]+'"'+(a?' disabled title="Comes with the folder it is in"':'')+'><span class="fc"></span><span class="ft">'+esc(folName(r[1]))+(q&&j>0?'<i>'+esc(r[1].slice(0,j))+'</i>':'')+'</span><span class="n">'+r[2].toLocaleString()+'</span></button>'+(r[1]&&has.has(r[1])?'<button type="button" class="fo" data-o="'+esc(r[1])+'" aria-label="Open '+esc(folName(r[1]))+'">\u203a</button>':'')+'</div>';}).join('')
+  return '<div class="fr"><button type="button" role="checkbox" aria-checked="'+(on?'true':below(r)?'mixed':'false')+'" class="fa'+(on?' on':below(r)?' some':'')+'" data-f="'+r[0]+'"'+(a?' disabled title="Comes with the folder it is in"':'')+'><span class="fc"></span><span class="ft">'+esc(folName(r[1]))+(!q&&FAT&&r[1]===FAT?'<i>the whole folder</i>':'')+(q&&j>0?'<i>'+esc(r[1].slice(0,j))+'</i>':'')+'</span><span class="n">'+r[2].toLocaleString()+'</span></button>'+(r[1]&&(q||r[1]!==FAT)&&has.has(r[1])?'<button type="button" class="fo" data-o="'+esc(r[1])+'" aria-label="Open '+esc(folName(r[1]))+'">\u203a</button>':'')+'</div>';}).join('')
   +(rows.length>300?'<div class="none">And '+(rows.length-300).toLocaleString()+' more: search for a name.</div>':'')||'<div class="none">'+(q?'No folder matches.':FAT?'The songs are in this folder itself. Go up to pick it.':'No folders with music.')+'</div>';}
 $('stfb').onclick=()=>{if(!ED)return;if(ED.canFol||ED.fol.length)return openFol();closeEd();go('settings');const x=document.querySelector('#setl details[data-k=src]');if(pinned('sources'))return pinIn().then(ok=>{if(ok)x.open=true;});x.open=true;setTimeout(()=>$('mfb').scrollIntoView({block:'center'}),400);};$('stfc').onclick=closeFol;$('stfp').addEventListener('click',e=>{if(e.target===$('stfp'))closeFol();});
 $('stfd').onclick=()=>{if(!ED||!FSEL)return;ED.fol=FSEL;const r=ED.fol.length===1&&(FOL||[]).find(x=>x[0]===ED.fol[0]);if(r&&r[1]&&!$('stn').value.trim())$('stn').value=folName(r[1]).slice(0,40);closeFol();$('stinfo').textContent='';$('stinfo').className='';drawEd();};
@@ -6578,7 +6593,7 @@ $('stdl').onclick=async()=>{const b=$('stdl');if(!b.classList.contains('sure')){
  const sel=$('schs'),keep=sel.value;sel.innerHTML=d.stations.map(([k,n])=>'<option value="'+esc(k)+'">'+esc(n)+'</option>').join('');if(keep)sel.value=keep;
  const now=new Date(),m=now.getHours()*60+now.getMinutes(),mins=t=>+t.slice(0,2)*60+ +t.slice(3);
  let cur=-1;d.items.forEach((x,i)=>{if(mins(x[0])<=m)cur=i;});if(cur<0)cur=d.items.length-1;
- const nx=d.items.find(x=>mins(x[0])>m)||d.items[0];SUM.sch=d.items.length?d.items.length+(d.items.length>1?' changes':' change')+' · next '+nx[0]+' '+nx[2]:'';sumUpd();
+ const nx=d.items.find(x=>mins(x[0])>m)||d.items[0];SUM.sch=d.items.length?d.items.length+(d.items.length>1?' changes':' change')+' · next '+nx[0]+' '+nx[2]:'No schedule';sumUpd();
  $('schl').innerHTML=d.items.length?d.items.map((x,i)=>'<div class="schr'+(i===cur?' now':'')+'"><input class="t" value="'+x[0]+'" data-t="'+x[0]+'" inputmode="numeric" maxlength="5" autocomplete="off" aria-label="Time, type to change it" title="Type to change the time"><span class="s'+(x[1]==='off'?' off':'')+'">'+esc(x[2])+'</span><button type="button" class="schx" data-t="'+x[0]+'" aria-label="Remove">&times;</button></div>').join(''):'<div class="sche">No schedule. The radio stays on the station you pick.</div>';}
 $('schl').addEventListener('input',e=>e.target.classList.remove('bad'));
 $('schl').addEventListener('focusin',e=>{if(e.target.matches('input.t'))e.target.select();});
@@ -6620,7 +6635,7 @@ async function pollJob(){clearTimeout(jobT);let d;try{d=await (await fetch('/api
  $('jobo').classList.toggle('hid',!show);
  if(rb){$('jobh').textContent='Rebuilding caches...';$('jobl').textContent=(r.lines||[]).join('\n');}
  else if(!bt&&d.name){$('jobh').textContent=d.name+(d.running?'...':d.rc===0?': done':': finished with errors');$('jobl').textContent=d.lines.join('\n');}
- $('sum-tls').textContent=rb?'Rebuilding caches...':(!bt&&d.running?d.name+'...':'');
+ $('sum-tls').textContent=rb?'Rebuilding caches...':(!bt&&d.running?d.name+'...':VERS);
  const bx=$('jobl');bx.scrollTop=bx.scrollHeight;
  document.querySelectorAll('.tlg button').forEach(b=>{if(b.dataset.a==='updatestations')b.disabled=d.running;if(b.dataset.a==='rebuildcaches')b.disabled=rb;});
  $('btsc').disabled=d.running;
@@ -6736,11 +6751,13 @@ window.SCH_RELOAD=()=>{if(!$('setl').classList.contains('hid'))loadSched();};
 $('jobt').addEventListener('click',()=>{$('jobt').classList.toggle('open',!$('jobl').classList.toggle('hid'));});
 /* sections: one open at a time; refresh a section when it opens */
 const LOAD={sch:()=>{loadSched();loadNight();},ngt:()=>loadSpots(),voc:()=>loadVoc(),src:()=>loadPl(),app:()=>loadCol(),pls:()=>loadSpots(),spk:()=>{loadBt();loadOut();},tls:()=>pollJob()};
-async function loadCol(){let d;try{d=await (await fetch('/api/colours')).json();}catch(e){return;}$('colsw').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===d.v));}
+async function loadCol(){let d;try{d=await (await fetch('/api/colours')).json();}catch(e){return;}$('colsw').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===d.v));lookSum(d);}
 $('colsw').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;await act('colours?v='+b.dataset.v);$('colcss').href='/colours.css?t='+Date.now();loadCol();});
 document.querySelectorAll('#setl details').forEach(dt=>dt.addEventListener('toggle',()=>{if(!dt.open)return;
  document.querySelectorAll('#setl details').forEach(o=>{if(o!==dt)o.open=false;});(LOAD[dt.dataset.k]||(()=>{}))();}));
-function loadSums(){loadSched();loadNight();loadBt();loadPl();loadSpots();loadOut();pollJob();}
+function lookSum(d){if(d)lookSum.c=d.v;const l=hwLookGet();$('sum-app').textContent=({auto:'Automatic',light:'Light',dark:'Dark'}[l]||l)+' look'+(lookSum.c==='user'?' \u00b7 your colours':'');}
+const VERS=(document.querySelector('.ver').textContent.match(/v[\d.]+(?:~\w+)?/)||['Homewave'])[0];
+function loadSums(){loadCol();loadVoc();loadSched();loadNight();loadBt();loadPl();loadSpots();loadOut();pollJob();}
 /* Output: AirPlay or AES67 (they share the PTP clock ports, so one at a time) */
 const segVal=(id,v)=>[...$(id).children].forEach(b=>b.classList.toggle('on',b.dataset.v===String(v)));
 async function loadOut(){let d;try{d=await (await fetch('/api/out')).json();}catch(e){return;}
@@ -6756,7 +6773,7 @@ $('aesr').addEventListener('click',async e=>{const b=e.target.closest('button');
 const SUM={night:'',xf:'',pl:'',plays:''};
 function sumUpd(){for(const [k,v] of Object.entries({ngt:[SUM.xf,SUM.plays],sch:[SUM.sch,SUM.night],src:[SUM.src,SUM.pl],pls:[SUM.ha]}))$('sum-'+k).textContent=v.filter(Boolean).join(' \u00b7 ');}
 async function loadSpots(){let d;try{d=await (await fetch('/api/spots')).json();}catch(e){return;}
- SUM.xf=d.xf_on?'Crossfade '+d.xf+' s':'Crossfade off';SUM.plays=d.plays?'plays counted at '+d.pct+'%':'plays not counted';SUM.ha=d.ha?'Home Assistant':'';sumUpd();
+ SUM.xf=d.xf_on?'Crossfade '+d.xf+' s':'Crossfade off';SUM.plays=d.plays?'plays counted after '+d.pct+'%':'plays not counted';SUM.ha='Home Assistant '+(d.ha?'on':'off');sumUpd();
  if(document.activeElement!==$('rsd'))$('rsd').value=d.days;
  if(document.activeElement!==$('plpc'))$('plpc').value=d.pct;
  if(document.activeElement!==$('xfs'))$('xfs').value=d.xf;
@@ -6771,6 +6788,8 @@ const rsSaveT=async()=>{const v=$('rsd').value.trim();if(!/^\d+$/.test(v)||+v<1|
 const xfSaveT=async()=>{const v=$('xfs').value.trim().replace(',','.');if(!/^\d+(\.\d)?$/.test(v)||+v<1||+v>12){$('xfs').classList.add('bad');return;}await act('xfset?on='+(segOn('xfon')?1:0)+'&s='+v);loadSpots();};
 [['xfs',xfSaveT],['plpc',plSaveT],['rsd',rsSaveT]].forEach(([id,f])=>{$(id).addEventListener('change',f);$(id).addEventListener('keydown',e=>{if(e.key==='Enter')e.target.blur();});$(id).addEventListener('input',e=>e.target.classList.remove('bad'));});
 $('haon').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;segSet('haon',b.dataset.v==='1');await act('haset?on='+b.dataset.v);loadSpots();});
+$('vinb').onclick=async()=>{await act('voiceinstall');loadVoc();};
+$('vrem').onclick=async()=>{const b=$('vrem');if(!b.classList.contains('sure')){b.classList.add('sure');b.textContent='Remove? Its voices go too';setTimeout(()=>{b.classList.remove('sure');b.textContent='Remove voice control';},4000);return;}await act('voiceremove');b.classList.remove('sure');b.textContent='Remove voice control';loadVoc();};
 $('sayon').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;sayDraw(b.dataset.v);await act('sayset?to='+b.dataset.v);loadVoc();});
 /* the voices for the answers: tap one to use it, or listen to it first; one that is not on the server yet is downloaded */
 $('btnon').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||b.classList.contains('on'))return;segSet('btnon',b.dataset.v==='1');await act('btnset?on='+b.dataset.v);loadVoc();});
@@ -6779,7 +6798,9 @@ const sayDraw=v=>[...$('sayon').children].forEach(b=>b.classList.toggle('on',b.d
 $('vlan').onchange=()=>{vocG=$('vlan').value;loadVoc();};
 async function vocTry(v){voOpen();vocL='';try{const j=await (await fetch('/api/voicetry?v='+v,{method:'POST'})).json();if(j.again)vocL=v;if(j.sound)voPlay(j.sound,j.more);if(j.status)say(j.status);}catch(e){say('Failed');}loadVoc();}
 async function loadVoc(){clearTimeout(vocT);let d;try{d=await (await fetch('/api/voices')).json();}catch(e){return;}
- segSet('btnon',d.button);$('btnr').classList.toggle('hid',d.button==null);sayDraw(d.say);$('sayr').classList.toggle('hid',!d.speaks);const c=d.voices.find(v=>v.cur);$('sum-voc').textContent=!d.speaks?'':d.say==='off'?'answers only shown':(c?c.name:'')+(d.say==='device'?' \u00b7 on this device':' \u00b7 on the speaker');
+ segSet('btnon',d.button);$('btnr').classList.toggle('hid',d.button==null);sayDraw(d.say);$('sayr').classList.toggle('hid',!d.speaks);const c=d.voices.find(v=>v.cur),P=d.parts;['vtap','vrem'].forEach(x=>$(x).classList.toggle('hid',!P.here));$('vinr').classList.toggle('hid',P.here);$('vinb').disabled=P.on||!P.can;
+ $('vint').textContent=P.on?'Installing, '+P.pct+'%\u2026':P.error||(P.can?'Downloads about '+P.mb+' MB: the speech recognition (whisper.cpp), the program that speaks (Piper) and a voice. Free, and no account is needed.':'Voice control is not available for this system.');if(P.on)vocT=setTimeout(loadVoc,1000);
+ $('sum-voc').textContent=P.on?'Installing, '+P.pct+'%':!P.here?'Not installed':!d.speaks?'No voice yet':d.say==='off'?'Answers only shown':(c?c.name:'')+(d.say==='device'?' \u00b7 on this device':' \u00b7 on the speaker');
  /* the language: the one of the voice in use, until another is picked to look at its voices */
  const langs=[...new Set(d.voices.map(v=>v.lang))].sort(),sel=$('vlan'),lang=langs.includes(vocG)?vocG:c?c.lang:langs[0];$('vlanr').classList.toggle('hid',!langs.length);
  if([...sel.options].map(o=>o.value).join()!==langs.join())sel.innerHTML=langs.map(l=>'<option>'+esc(l)+'</option>').join('');sel.value=lang;
@@ -6919,13 +6940,13 @@ async function loadFolders(){let L=[];try{L=await (await fetch('/api/folderlibs'
  const sig=JSON.stringify(L);if(loadFolders.sig===sig)return;loadFolders.sig=sig;
  document.querySelectorAll('.nav .n5:not(.nh),#libs .fo').forEach(x=>x.remove());const tabs=$('foltabs');tabs.textContent='';
  L.forEach(x=>{const d='fo-'+x.id,q='fq-'+x.id,b='fb-'+x.id;tabs.insertAdjacentHTML('beforeend','<button data-d="'+d+'">'+esc(x.title)+'</button>');
-  $('libs').insertAdjacentHTML('beforeend','<details id="'+d+'" class="tp fo"><summary>'+esc(x.title)+'</summary><div style="padding:0 10px 10px"><input id="'+q+'" class="lsq" type="search" placeholder="Search this folder" autocomplete="off"><div class="bk lbox mus" id="'+b+'"></div></div></details>');
+  $('libs').insertAdjacentHTML('beforeend','<details id="'+d+'" class="tp fo"><summary>'+esc(x.title)+'</summary><div style="padding:0 10px 10px"><input id="'+q+'" class="lsq" type="search" placeholder="Search this folder" autocomplete="off"><div class="ngn fop">'+esc(x.path)+'</div><div class="bk lbox mus" id="'+b+'"></div></div></details>');
   const all=()=>folFill($(b),x.id,true);let T=null,now='';
   $(d).addEventListener('toggle',()=>{if($(d).open&&!$(b).childNodes.length)all();});
   $(q).addEventListener('input',()=>{clearTimeout(T);T=setTimeout(async()=>{const v=now=$(q).value.trim();if(v.length<2){all();return;}let j;try{j=await (await fetch('/api/folderfind?id='+x.id+'&q='+encodeURIComponent(v))).json();}catch(e){return;}
    if(now!==v)return;const w=$(b);w.textContent='';j.folders.forEach(f=>w.append(folRow(f)));folSongs(w,x.id,j.songs,false);if(!w.childNodes.length)w.innerHTML='<div class="trn">Nothing found</div>';},300);});
   wrapQ(q);
-  document.querySelector('.nav').insertAdjacentHTML('beforeend','<a class="ns n5" href="#library/'+d+'" data-sub="library/'+d+'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+ICFO+'"/></svg><span>'+esc(x.title)+'</span></a>');});
+  document.querySelector('.nav').insertAdjacentHTML('beforeend','<a class="ns n5" href="#library/'+d+'" title="'+esc(x.path)+'" data-sub="library/'+d+'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+ICFO+'"/></svg><span>'+esc(x.title)+'</span></a>');});
  $('nfh').classList.toggle('hid',!L.length);tabs.classList.toggle('hid',!L.length);wireTabs(tabs);if(VIEW==='library'&&NSUB.startsWith('fo-'))subView();}
 loadFolders();
 const TIPS=[
@@ -7147,21 +7168,23 @@ class H(BaseHTTPRequestHandler):
     disable_nagle_algorithm = True  # or the second half of each answer waits 40 ms for the first to be confirmed
 
     def handle_one_request(self):
-        self.sized, self.unread = False, False
+        self.sized = self.told = self.unread = False
         self.connection.settimeout(self.IDLE)
         super().handle_one_request()
 
     def send_header(self, k, v):
         self.sized = self.sized or k.lower() == 'content-length'
+        self.told = self.told or k.lower() == 'connection'
         super().send_header(k, v)
 
     def send_response(self, code, message=None):
-        self.sized = code in (204, 304)
+        self.sized, self.told = code in (204, 304), False
         super().send_response(code, message)
 
     def end_headers(self):
         # an answer without a length ends with the connection; and what came with a question may not have been read
-        if not self.close_connection and (not self.sized or self.unread):
+        # either way the other side is told, or it would ask its next question into a closed door
+        if not self.told and (self.close_connection or not self.sized or self.unread):
             super().send_header('Connection', 'close')
         super().end_headers()
 
@@ -7310,7 +7333,7 @@ class H(BaseHTTPRequestHandler):
             self.out(json.dumps([{'kind': radiocfg.slug(l['title']), 'id': l['id'], 'title': l['title'], 'role': l['role']} for l in sorted(radiocfg.C['libraries'], key=lambda l: l['title'].lower())]
                                 + [{'kind': x['id'], 'id': x['id'], 'title': f"{x['title']} ({x['server']})", 'role': 'grouped'} for x in far.libs()]), 'application/json')
         elif self.path == '/api/folderlibs':
-            self.out(json.dumps(folders.tops()), 'application/json')
+            self.out(json.dumps([dict(x, path=folders.where(x['id'])) for x in folders.tops()]), 'application/json')
         elif self.path.startswith(('/api/folder?', '/api/folderfind?')):
             qs = urllib.parse.parse_qs(self.path.split('?', 1)[1])
             i, q = qs.get('id', [''])[0], qs.get('q', [''])[0][:100]
@@ -7489,7 +7512,9 @@ class H(BaseHTTPRequestHandler):
                                  'ha': c.get('ha_announce', True) is not False,
                                  'xf_on': c.get('crossfade_on') is True, 'xf': c.get('crossfade', 4)}), 'application/json')
         elif self.path == '/api/voices':
-            self.out(json.dumps({'button': button_on() if voice.ready() and handsfree.possible() else None, 'say': voice.where(), 'speaks': voice.speaks(), 'voices': voice.voices() if os.path.exists(voice.PIPER) else [],
+            self.out(json.dumps({'button': button_on() if voice.ready() and handsfree.possible() else None, 'say': voice.where(), 'speaks': voice.speaks(), 'voices': voice.voices() if voice.ready() else [],
+                                 'parts': {'here': voice.ready(), 'can': voiceparts.possible(), 'mb': round((voiceparts.missing() + 63e6) / 1e6), 'on': voiceparts.NOW['on'],
+                                           'pct': int(100 * voiceparts.NOW['done'] / voiceparts.NOW['all']), 'error': voiceparts.NOW['error']},
                                  'error': voice.GET['error']}), 'application/json')
         elif self.path == '/api/night':
             self.out(json.dumps(night_get()), 'application/json')
@@ -7602,6 +7627,7 @@ class H(BaseHTTPRequestHandler):
                 # the music goes down while someone speaks; the page says when it is over, and if it doesn't it comes back by itself
                 if a == 'voiceon' and voice.ready():
                     voice.duck.down(voice.SECONDS + 2)
+                    voice.ear.prepare()
                     voice.answers.prepare()
                     threading.Thread(target=voice_warm, daemon=True).start()
                 else:
@@ -7796,6 +7822,10 @@ class H(BaseHTTPRequestHandler):
             elif a.startswith(('voicepick?', 'voicedel?')):
                 v = urllib.parse.parse_qs(a.split('?', 1)[1]).get('v', [''])[0]
                 msg = voice.pick(v) if a.startswith('voicepick?') else voice.remove(v)
+            elif a == 'voiceinstall':
+                msg = voiceparts.start(lambda: voice.current() or voice.pick('en_GB-alba-medium'))
+            elif a == 'voiceremove':
+                msg = voice_remove()
             elif a.startswith('btnset?'):
                 msg = button_set(urllib.parse.parse_qs(a.split('?', 1)[1]).get('on', ['0'])[0])
             elif a.startswith('sayset?'):

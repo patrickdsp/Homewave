@@ -1,4 +1,4 @@
-# Homewave 2.4.2
+# Homewave 2.5.0
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Website](https://patrickdsp.github.io/Homewave/)** · **[Home Assistant](https://github.com/patrickdsp/homewave-ha)**
 
@@ -21,6 +21,7 @@ The [wiki](https://github.com/patrickdsp/Homewave/wiki) is the manual, with ever
 - Made from your own genres, styles, moods, decades and ratings, with rules like Plex's smart playlists.
 - Mix music from Plex, [folders on the server](https://github.com/patrickdsp/Homewave/wiki/Folder-Stations), [podcasts](https://github.com/patrickdsp/Homewave/wiki/Podcasts) and
   [internet radio](https://github.com/patrickdsp/Homewave/wiki/Internet-Radio) in one station.
+- Play from [another Plex server](https://github.com/patrickdsp/Homewave/wiki/Another-Plex-Server) too, your own or one shared with you.
 - Plex playlists as stations, and stations as Plex smart playlists.
 - Each station picks its libraries, plays shuffled or in order, and can resume: good for audiobooks and DJ sets.
 - Groups of your own, one for each person at home if you like.
@@ -33,6 +34,12 @@ The [wiki](https://github.com/patrickdsp/Homewave/wiki) is the manual, with ever
 - **Sonic Adventure:** a path of songs from one to another.
 - **Similar albums** and **Similar songs** from what is playing.
 - Lyrics, star ratings saved in Plex, and plays that count in Plex.
+
+### Voice control
+- Hold the microphone and say it: "Play something by Miles Davis", "Turn it down a bit", "What song is this?"
+- Works with the microphone button of a Bluetooth speaker or headset too, so you need no phone.
+- Understood on your own server, with nothing sent to anyone. [Voice control](https://github.com/patrickdsp/Homewave/wiki/Voice-Control) is an
+  extra you install with one button.
 
 ### Speakers
 - One tap to switch between speakers, or to the browser you are using. Only the speakers you add are ever played to.
@@ -144,7 +151,8 @@ program. `sudo apt remove homewave` removes only the program.
 - AirPlay 2 comes with the packages for Ubuntu 26.04 and Debian 13. It is tested with a Mac's AirPlay Receiver; other
   AirPlay 2 speakers are expected to work. AES67 is tested on a RAVENNA network.
 - AirPlay 2 and AES67 both use the PTP ports, so one of them runs at a time.
-- Homewave talks to your Plex server and your speakers. It contacts plex.tv only to sign in at setup, and
+- Homewave talks to your Plex server and your speakers. It contacts plex.tv to sign in, to show your account's name and for
+  another Plex server you connect, and
   [outside services](https://github.com/patrickdsp/Homewave/wiki#good-to-know) only for podcasts and internet radio.
 - The web player has no login: anyone on your network can use it, so do not open it to the internet. An optional
   [PIN](https://github.com/patrickdsp/Homewave/wiki/Web-Player#pin-lock) keeps others from changing settings and stations.
@@ -168,7 +176,7 @@ Lyrics from Plex's online service need Plex Pass; lyric files (`.lrc`) next to y
 | command | what it does |
 |---|---|
 | `homewave` | show the radio in the terminal |
-| `homewave-setup` | run setup again, or one part of it: `libraries`, `stations`, `speakers`, `network`, `ports`, `schedule`, `night`, `folders` or `signin` |
+| `homewave-setup` | run setup again, or one part of it: `libraries`, `stations`, `speakers`, `network`, `ports`, `schedule`, `night`, `folders`, `servers`, `voice` or `signin` |
 | `homewave-recache` | rebuild years, stations and track lists |
 | `homewave-report` | a report to paste when asking for help, with passwords left out |
 | `homewave-uninstall` | turn off the radio and uninstall |
@@ -177,6 +185,33 @@ Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/p
 [Troubleshooting](https://github.com/patrickdsp/Homewave/wiki/Troubleshooting) when something does not work.
 
 ## Changelog
+
+**2.5.0** (2026-12-22)
+
+*Added*
+- Voice control: hold the microphone and say what you want, understood on your own server (Settings > Voice control)
+- The microphone button on Bluetooth speakers and headsets works too, without a phone
+- Spoken answers, on the speaker or on your device, with natural and fast voices
+- Play from another Plex server: your own somewhere else, or one shared with you
+- Local folders in the menu at the side, to look through, search and play
+- Clear cache, in Settings > Maintenance
+- The previous song in the player, next to Next up
+- More buttons on Bluetooth speakers and headsets: stop, forward and rewind
+
+*Changed*
+- Artists, genres, styles and moods with many songs start within seconds
+- The web player loads faster and uses less of the server
+- Podcasts play as loud as your music
+- Buttons and rows that belong together are joined into one block
+- Settings are in a better order, and each section shows how it is set
+- The player bar stays while the player is open, on computers and tablets
+- Settings shows which Plex account is signed in
+- Every cover fades into the next, also from and to the Homewave logo
+- Messages say what a button did, instead of Done
+
+*Fixed*
+- Changing stations quickly no longer leaves a Bluetooth speaker silent
+- A player that hangs is started again by itself
 
 **2.4.2** (2026-12-22)
 

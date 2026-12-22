@@ -50,6 +50,21 @@ jobs:
           name: deb-${{ strategy.job-index }}
           path: dist/*.deb
 
+  # voice control fetches ready-made parts: does it work on each system? Says so, and holds nothing up
+  voice:
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['ubuntu:26.04', 'debian:13', 'ubuntu:24.04']
+        runner: ['ubuntu-24.04', 'ubuntu-24.04-arm']
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+      - name: Voice control in ${{ matrix.image }}
+        run: docker run --rm -v "$PWD:/src:ro" -w /src ${{ matrix.image }} bash packaging/check-voice.sh
+
   attach:
     needs: [all, airplay2]
     if: ${{ !cancelled() }}

@@ -450,16 +450,37 @@ def _plex_test():
         raise SignIn if e.code == 401 else OSError
 
 
+_who = {}  # sign-in -> (when, name)
+
+
+def account(token, client):
+    """The name of the Plex account a sign-in belongs to, for Settings; '' when Plex does not say. Never its email address."""
+    import hashlib, urllib.request
+    k = hashlib.sha256((token or '').encode()).hexdigest()
+    c = _who.get(k)
+    if token and (not c or time.time() - c[0] > (86400 if c[1] else 3600)):
+        try:
+            r = urllib.request.Request(os.environ.get('RADIO_PLEXTV', 'https://plex.tv') + '/api/v2/user',
+                                       headers={'Accept': 'application/json', 'X-Plex-Token': token, 'X-Plex-Product': 'Homewave', 'X-Plex-Client-Identifier': client or 'homewave'})
+            d = json.load(urllib.request.urlopen(r, timeout=5))
+            n = next((str(d[x]) for x in ('friendlyName', 'title', 'username') if d.get(x) and '@' not in str(d[x])), '')
+        except Exception:
+            n = c[1] if c else ''
+        c = _who[k] = (time.time(), n[:40])
+    return c[1] if c else ''
+
+
 def listing():
     """Every source with its state, and the kinds that can be added. Never a setting, link or sign-in."""
     out = [{'id': 'plex', 'kind': 'plex', 'name': 'Plex', 'builtin': True, 'can': list(ABILITIES),
-            'state': _state('plex', _plex_test), 'libraries': len(radiocfg.fresh().get('libraries') or [])}]
+            'state': _state('plex', _plex_test), 'libraries': len(radiocfg.fresh().get('libraries') or []), 'account': account(radiocfg.token(), radiocfg.fresh().get('client_id'))}]
     ks = kinds()
     for sid, s in load().items():
         m = ks.get(s.get('kind'))
         out.append({'id': sid, 'kind': s.get('kind'), 'name': s.get('name'), 'builtin': False,
                     'can': [a for a in ABILITIES if m and a in m.CAN],
                     'count': m.count(s.get('settings') or {}) if m and hasattr(m, 'count') else '',
+                    'account': account(secrets(sid).get('account'), radiocfg.fresh().get('remote_client_id')),
                     'state': _state(sid, lambda: m.check(s.get('settings') or {}, secrets(sid))) if m else 'unsupported'})
     for k, m in ks.items():  # needs no sign-in: it is there from the start
         if not m.FIELDS and not hasattr(m, 'STEPS') and not any(x['kind'] == k for x in out):

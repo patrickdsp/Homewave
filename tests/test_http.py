@@ -44,6 +44,23 @@ class Travel(unittest.TestCase):
             self.assertFalse(r.will_close)
             self.assertIn('status', json.loads(b))
 
+    def test_a_closed_connection_is_announced(self):
+        """Home Assistant keeps its connections: one that closes without a word breaks its next request."""
+        self.web.post('pinset', {'pin': '4071'})
+        try:
+            for path, h in (('/api/fav', {}), ('/api/pincheck', {'X-Homewave-PIN': '0000'}), ('/api/nothing', {}), ('/api/state', {'Origin': 'https://elsewhere.example'})):
+                c = self.open()
+                for _ in range(3):
+                    r, b = self.ask(c, 'POST', path, **h)
+                    self.assertGreaterEqual(r.status, 403)
+                    s = c.sock
+                    if not r.will_close:
+                        self.assertIsNotNone(s)
+        finally:
+            c = self.box.read('config.json')
+            c['pin'] = ''
+            self.box.write('config.json', c)
+
     def test_answers_are_not_held_back(self):
         c = self.open()
         self.ask(c, 'GET', '/api/colours')

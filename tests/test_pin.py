@@ -5,7 +5,7 @@ from harness import SRC, Plex, Sandbox, WebPlayer, track
 
 LOCKED = ['fav', 'rateup', 'rate/5', 'speaker', 'spk/Bose', 'listenon', 'listenon?id=a', 'listenoff', 'listenoff?id=', 'bt', 'btscan', 'restartradio',
           'updatestations', 'clearcache', 'backupkeep', 'stsave', 'stdel', 'stcopy', 'stopts', 'hwadd', 'stpic?name=jazz', 'airpair', 'restore', 'restorelook',
-          'mfadd', 'schedadd?t=06:30&s=jazz', 'nightset?', 'xfset?on=1&s=4', 'outmode?m=airplay', 'haset?on=0', 'sayset?to=off', 'voicepick?v=x', 'voicetry?v=x', 'plset?', 'btadd?', 'grpsave?',
+          'mfadd', 'schedadd?t=06:30&s=jazz', 'nightset?', 'xfset?on=1&s=4', 'outmode?m=airplay', 'haset?on=0', 'sayset?to=off', 'voiceinstall', 'voiceremove', 'voicepick?v=x', 'voicetry?v=x', 'plset?', 'btadd?', 'grpsave?',
           'groupadd?n=a', 'groupset?n=jazz&g=0', 'listsave?n=a', 'podfollow?u=a', 'liveadd?id=a', 'colours?v=user', 'pinset', 'something-new',
           'pause/../fav', 'pause?x', '%66av']
 READS = ['backup', 'backup/x.json', 'backupinfo', 'airpass?mac=x', 'drives?i=', 'musicfolders', 'schedule', 'night', 'out', 'bt', 'ports', 'job', 'spots', 'voices']

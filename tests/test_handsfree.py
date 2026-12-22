@@ -136,9 +136,7 @@ class Whole(unittest.TestCase):
     def setUpClass(cls):
         cls.plex = Plex([track(i, 'Ann', 'One', i, 1990) for i in range(1, 4)])
         cls.box = Sandbox(cls.plex.url, config={'plex_plays': False}, stations={'funk': ['genre:Jazz']})
-        cls.box.stub('whisper-cli', '#!/bin/sh\necho " $(cat $HOME/say)"\n')
-        os.makedirs(cls.box.cfg + '/voice')
-        open(cls.box.cfg + '/voice/ggml-base-q5_1.bin', 'w').close()
+        cls.box.voice("import os, sys\nprint('ready', flush=True)\nsys.stdin.buffer.read()\nprint(open(os.environ['HOME'] + '/say').read())\n")
         cls.asked = cls.box.dir + '/asked'
         cls.box.stub('systemctl', f'#!/bin/sh\necho "$@" >> {cls.asked}\n')
         cls.web = WebPlayer(cls.box)

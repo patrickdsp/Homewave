@@ -11,10 +11,9 @@ While someone speaks, or the answer is spoken on the speaker, the music goes dow
 the volume of the speaker stays what it was.
 """
 import array, collections, difflib, hashlib, json, mmap, os, queue, re, secrets, shutil, socket, struct, subprocess, sys, threading, time, unicodedata, urllib.parse, urllib.request
-import radiocfg
+import radiocfg, voiceparts
 
-MODEL = radiocfg.CFG + '/voice/ggml-base-q5_1.bin'
-PIPER = radiocfg.CFG + '/voice/piper/bin/python'
+MODEL, program = voiceparts.MODEL, voiceparts.program
 DIR = radiocfg.CFG + '/voice/voices'
 # The voices to choose from: only those whose licence lets anyone use them. Downloaded when picked, each from one fixed version,
 # and checked. Natural ones (Kokoro, Apache 2.0) sound better and take a second or more for an answer; fast ones (Piper) hardly any
@@ -71,7 +70,7 @@ _ready = [0, False]
 def ready():
     """Whether the speech program and its model are here. The page asks every second; looked at again after half a minute."""
     if not _ready[1] or time.monotonic() - _ready[0] > 30:
-        _ready[:] = time.monotonic(), os.path.exists(MODEL) and shutil.which('whisper-cli') is not None
+        _ready[:] = time.monotonic(), voiceparts.installed()
     return _ready[1]
 
 
@@ -146,6 +145,34 @@ class Recording:
             self.fds.clear()
 
 
+class Ear:
+    """hear.py, started when someone begins to speak: its model is loaded by the time they are done."""
+
+    def __init__(self):
+        self.lock, self.p = threading.Lock(), None
+
+    def _start(self):
+        cmd, env = program('hear.py', MODEL, min(8, os.cpu_count() or 2), nice=10)
+        p = subprocess.Popen(cmd, env=env, bufsize=0, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        t = threading.Timer(60, p.kill)  # nothing was said after all
+        t.daemon = True
+        t.start()
+        return p
+
+    def prepare(self):
+        with self.lock:
+            if not self.p or self.p.poll() is not None:
+                self.p = self._start()
+
+    def take(self):
+        with self.lock:
+            p, self.p = self.p, None
+        return p if p and p.poll() is None else self._start()
+
+
+ear = Ear()
+
+
 def hear(rec, hint=''):
     """The words in a Recording: '' when nothing was said. It is forgotten afterwards."""
     busy = not _one.acquire(timeout=5)
@@ -155,25 +182,36 @@ def hear(rec, hint=''):
         raw = rec.memory(rec.sound)
         with rec.lock:
             rec.sound[:] = bytes(len(rec.sound))
-        wav = rec.memory(bytes(44))  # room for the header
+        pcm = rec.memory()
         rec.run(['ffmpeg', '-v', 'error', '-nostdin', '-i', f'/proc/self/fd/{raw}', '-t', str(SECONDS), '-vn', '-ac', '1', '-ar', '16000',
-                 '-f', 's16le', '-'], (raw,), 10, wav)
+                 '-f', 's16le', '-'], (raw,), 10, pcm)
         with rec.lock:
             if rec.gone:
                 raise RuntimeError('That took too long')
-            n = (os.fstat(wav).st_size - 44) // 2 * 2
+            n = os.fstat(pcm).st_size // 2 * 2
             if n < 32000 * .3:
                 return ''
-            with mmap.mmap(wav, 44 + n) as m:  # looked at where it is, without a copy
-                m[:44] = struct.pack('<4sI4s4sIHHIIHH4sI', b'RIFF', 36 + n, b'WAVE', b'fmt ', 16, 1, 1, 16000, 32000, 2, 16, b'data', n)
-                with memoryview(m) as v, v[44:44 + n].cast('h') as pcm:
-                    if max(pcm) < 250 and min(pcm) > -250:
-                        return ''
-        # whisper always looks at 30 seconds; for a short request a third of that is three times as fast
-        ctx = max(512, int((n / 32000 + 1) * 50))
-        t = rec.run(['nice', '-n', '10', shutil.which('whisper-cli'), '-m', MODEL, '-l', 'en', '-t', str(min(8, os.cpu_count() or 2)),
-                     '-ac', str(ctx if ctx < 1500 else 0), '-bs', '1', '-bo', '1', '-nf', '-nt', '-np', *(['--prompt', hint] if hint else []),
-                     '-f', f'/proc/self/fd/{wav}'], (wav,), 25, subprocess.PIPE).decode('utf-8', 'replace')
+            with mmap.mmap(pcm, n) as m, memoryview(m) as v, v.cast('h') as a:  # looked at where it is, without a copy
+                if max(a) < 250 and min(a) > -250:
+                    return ''
+            rec.proc = p = ear.take()
+        h = hint.encode()
+        with mmap.mmap(pcm, n) as m, memoryview(m) as v:
+            for part in (struct.pack('<II', len(h), n), h, v):
+                at = 0
+                while at < len(part):
+                    at += p.stdin.write(memoryview(part)[at:]) or 0
+        try:
+            t = p.communicate(timeout=25)[0]
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.wait()
+            raise
+        if rec.gone:
+            raise RuntimeError('That took too long')
+        if p.returncode or not t.startswith(b'ready\n'):
+            raise subprocess.CalledProcessError(p.returncode or 1, 'hear.py')
+        t = t[6:].decode('utf-8', 'replace')
         t = re.sub(r'\[[^\]]*\]|\([^)]*\)|\*[^*]*\*', ' ', t)  # [BLANK_AUDIO], (music), *sigh*
         return re.sub(r'\s+', ' ', t).strip()[:300]
     finally:
@@ -630,7 +668,7 @@ def current():
 
 
 def speaks():
-    return os.path.exists(PIPER) and current() is not None
+    return ready() and current() is not None
 
 
 def wanted():
@@ -801,8 +839,8 @@ def make(v, text, by):
 
 
 def start(v, nice=5):
-    p = subprocess.Popen(['nice', '-n', str(nice), PIPER, '-B', os.path.dirname(os.path.realpath(__file__)) + '/speak.py', DIR, v],
-                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    cmd, env = program('speak.py', DIR, v, nice=nice)
+    p = subprocess.Popen(cmd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     if nice < 19:
         t = threading.Timer(60, p.kill)  # nothing to say after all
         t.daemon = True

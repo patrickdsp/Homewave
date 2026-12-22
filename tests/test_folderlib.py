@@ -33,7 +33,7 @@ class Look(unittest.TestCase):
 
     def root(self):
         l = self.get('folderlibs')
-        self.assertEqual([x['title'] for x in l], ['Old Music'])
+        self.assertEqual([(x['title'], x['path']) for x in l], [('Old Music', self.top)])
         return l[0]['id']
 
     def test_level_by_level(self):
@@ -46,7 +46,7 @@ class Look(unittest.TestCase):
 
     def test_no_paths_go_out_or_come_in(self):
         r = self.root()
-        self.assertNotIn(self.box.dir, self.web.get('/api/folder?id=' + r) + self.web.get('/api/folderlibs') + self.web.get('/api/folderfind?q=bob&id=' + r))
+        self.assertNotIn(self.box.dir, self.web.get('/api/folder?id=' + r) + self.web.get('/api/folderfind?q=bob&id=' + r))
         import hashlib
         for i in (self.out, '/etc', '../..', '', hashlib.sha256(self.out.encode()).hexdigest()[:12]):
             self.assertEqual(self.get('folder', id=i), {'gone': True}, i)

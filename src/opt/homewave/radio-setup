@@ -10,7 +10,7 @@ keep it. Sections can be skipped, so an update only changes what you want.
   radio-setup speakers          speakers, network, schedule, night)
   radio-setup folders         stations from folders of music on this server
 """
-import json, os, re, shutil, subprocess, sys, urllib.parse, urllib.request
+import json, os, re, shutil, subprocess, sys, time, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 sys.path.insert(0, '/opt/homewave')
 import folders, netports, radiocfg
@@ -603,6 +603,105 @@ def setup_folders():
         print('  Make a station from them on the web page: Stations, New station, Local Folders.')
 
 
+def setup_servers():
+    head('Another Plex server')
+    import source_plexremote as far, sources
+    print('  Homewave can also play from a Plex server somewhere else: your own, or one that is shared with you.')
+    while far.ids():
+        ids = far.ids()
+        for n, i in enumerate(ids, 1):
+            s = sources.load()[i]
+            print(f"    {n}. {s['name']}: {', '.join(l['title'] for l in s['settings'].get('libs') or [])}")
+        a = ask('  Number of one to disconnect (Enter: none)', '').strip()
+        if not a.isdecimal() or not 0 < int(a) <= len(ids):
+            break
+        i = ids[int(a) - 1]
+        name, account = sources.load()[i]['name'], sources.secrets(i).get('account')
+        sources.remove(i)
+        far.forget(i)
+        far.sign_out(account)
+        print(f'  {name} is disconnected.')
+    if not yes('  Connect one now?', False):
+        return
+    try:
+        s = far.sign_in()
+        print(f"\n  {B}Sign in at Plex{X}: scan this code with your phone, or open the link, and approve Homewave.")
+        if shutil.which('qrencode'):
+            subprocess.run(['qrencode', '-t', 'ANSIUTF8', '-m', '2', s['url']])
+        print(f"  {s['url']}\n  {D}Waiting...{X}", flush=True)
+        end = time.time() + 14 * 60
+        while (l := far.servers(s['sign'])) is None and time.time() < end:
+            time.sleep(2)
+        if not l:
+            print('  This account has no other Plex server.' if l == [] else '  Nothing was approved in time.')
+            return
+
+        def one(what, names):
+            for n, x in enumerate(names, 1):
+                print(f'    {n}. {x}')
+            a = ask(f'  {what}', '1').replace(',', ' ').split()
+            return [int(x) - 1 for x in a if x.isdecimal() and 0 < int(x) <= len(names)]
+        i = one('Which server?', [x['name'] + ('' if x['owned'] else f" (shared by {x['by'] or 'someone'})") for x in l])
+        if not i:
+            return
+        libs = far.libraries(s['sign'], i[0])
+        if not libs:
+            print('  It has no music libraries.')
+            return
+        pick = one('Which of its music libraries? (numbers, with spaces)', [x['title'] for x in libs])
+        if not pick:
+            return
+        sid = far.connect_to(s['sign'], i[0], [libs[n]['id'] for n in pick])
+        print('  Connected. Reading its songs...', flush=True)
+        far.read(sid)
+        print(f"  Done: {len(far.index(sid)['files']):,} songs.")
+    except ValueError as e:
+        print(f'  {e}.')
+    except Exception as e:  # its text could hold an address or a sign-in
+        print(f'  That did not work ({type(e).__name__}).')
+
+
+def setup_voice():
+    head('Voice control')
+    import voice, voiceparts
+    print('  Hold the microphone on the web page, or a button on your Bluetooth speaker, and say what you want, in English.')
+    print('  Everything is worked out on this server.')
+    if voiceparts.installed():
+        print('  It is installed. Its settings are on the web page: Settings > Voice control.')
+        if yes('  Remove it?', False):
+            voiceparts.remove()
+            sysctl('restart', 'homewave-gui')
+            print('  Removed.')
+        return
+    if not voiceparts.possible():
+        print('  It is not available for this system.')
+        return
+    size, done = voiceparts.missing(), [0]
+    if not yes(f'  Install it? Downloads about {(size + 63e6) / 1e6:.0f} MB: whisper.cpp, Piper and a voice, all free', False):
+        return
+
+    def tell(n):
+        done[0] += n
+        if sys.stdout.isatty():
+            print(f'\r  Downloading, {100 * done[0] // (size or 1)}%', end='', flush=True)
+    try:
+        voiceparts.install(tell)
+        print()
+        if not voice.current():
+            print('  Downloading a voice...', flush=True)
+            voice.pick('en_GB-alba-medium')
+            while voice.GET['id']:
+                time.sleep(.3)
+    except LookupError as e:
+        print(f'  {e}')
+        return
+    except Exception as e:
+        print(f'\n  It could not be installed ({type(e).__name__}). Try again later.')
+        return
+    sysctl('restart', 'homewave-gui')
+    print('  Installed.' + (f" {voice.GET['error']}. Pick one on the web page." if voice.GET['error'] else ' The microphone is on the web page now.'))
+
+
 # ---------------------------------------------------------------- services
 
 def write_units():
@@ -687,10 +786,10 @@ def restart_all():
 
 
 SECTIONS = {'libraries': setup_libraries, 'speakers': setup_speakers, 'network': setup_network,
-            'schedule': setup_schedule, 'night': setup_night, 'ports': ports_note, 'folders': setup_folders}
+            'schedule': setup_schedule, 'night': setup_night, 'ports': ports_note, 'folders': setup_folders, 'voice': setup_voice, 'servers': setup_servers}
 
 
-QUICK = ('speakers', 'schedule', 'night', 'ports', 'folders')  # sections that need no Plex and no restart
+QUICK = ('speakers', 'schedule', 'night', 'ports', 'folders', 'voice', 'servers')  # sections that need no Plex and no restart
 
 
 def migrate():
@@ -741,7 +840,7 @@ def main():
         elif yes('  Build or update the stations now? (reads every genre and style; can take a few minutes)', True):
             subprocess.run([sys.executable, '/opt/homewave/radio-stations'])
     # schedule and night mode are set on the web page; their sections still run when asked for by name
-    for name in ('speakers', 'network', 'schedule', 'night', 'ports', 'folders'):
+    for name in ('speakers', 'network', 'schedule', 'night', 'ports', 'folders', 'voice', 'servers'):
         if (not only and name in ('speakers', 'network')) or name in only:
             try:
                 SECTIONS[name]()

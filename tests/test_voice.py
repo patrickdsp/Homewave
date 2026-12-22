@@ -4,12 +4,13 @@ from harness import SRC, Plex, Sandbox, WebPlayer, track
 sys.path.insert(0, SRC)
 import voice
 
-# a stand-in for whisper: notes what it was given, and answers with what the test wrote down
-WHISPER = '''#!/usr/bin/env python3
-import os, sys, json
-f = sys.argv[sys.argv.index('-f') + 1]
-json.dump({'args': sys.argv, 'file': os.readlink(f), 'size': os.path.getsize(f)}, open(os.environ['HOME'] + '/heard', 'w'))
-print('\\n ' + open(os.environ['HOME'] + '/say').read())
+# a stand-in for hear.py: notes what it was given, and answers with what the test wrote down
+WHISPER = '''import json, os, struct, sys
+print('ready', flush=True)
+a, b = struct.unpack('<II', sys.stdin.buffer.read(8))
+hint, sound = sys.stdin.buffer.read(a).decode(), sys.stdin.buffer.read(b)
+json.dump({'args': sys.argv, 'hint': hint, 'size': len(sound)}, open(os.environ['HOME'] + '/heard', 'w'))
+print('\\n ' + open(os.environ['HOME'] + '/say').read().strip())
 '''
 
 
@@ -103,19 +104,20 @@ class Gone(unittest.TestCase):
     """A recording does not outlive its use, nor its minute."""
 
     def setUp(self):
-        self.was = voice.KEEP, voice.shutil.which, voice.MODEL
+        self.was = voice.KEEP, voice.program, voice.MODEL
+        voice.ear.p = None
         self.dir = tempfile.TemporaryDirectory()
         self.sound = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'sine=duration=2', '-f', 'wav', '-'], capture_output=True, check=True).stdout
 
     def tearDown(self):
-        voice.KEEP, voice.shutil.which, voice.MODEL = self.was
+        voice.KEEP, voice.program, voice.MODEL = self.was
         self.dir.cleanup()
 
     def whisper(self, text):
         f = self.dir.name + '/whisper'
-        open(f, 'w').write('#!/bin/sh\n' + text)
+        open(f, 'w').write('#!/bin/sh\necho ready\n' + text)
         os.chmod(f, 0o755)
-        voice.shutil.which = lambda n: f
+        voice.program = lambda script, *a, nice=0: ([f], None)
 
     def recording(self):
         r = voice.Recording(len(self.sound))
@@ -129,7 +131,7 @@ class Gone(unittest.TestCase):
         self.assertEqual(voice.KEEP, 60)
 
     def test_wiped_as_soon_as_it_is_heard(self):
-        self.whisper('echo " Pause."')
+        self.whisper('cat > /dev/null; echo " Pause."')
         r = self.recording()
         self.assertEqual(voice.hear(r), 'Pause.')
         self.assertTrue(r.gone and not any(r.sound))
@@ -137,7 +139,7 @@ class Gone(unittest.TestCase):
 
     def test_wiped_when_something_is_stuck(self):
         voice.KEEP = 1.5
-        self.whisper(f'echo $$ > {self.dir.name}/pid; exec sleep 20')
+        self.whisper(f'echo $$ > {self.dir.name}/pid; cat > /dev/null; exec sleep 20')
         r, t = self.recording(), time.time()
         fds = []
         threading.Timer(1, lambda: fds.extend(os.dup(f) for f in r.fds)).start()  # another way to the same memory
@@ -239,9 +241,10 @@ class Spoken(Music):
     def setUp(self):
         super().setUp()
         d = self.dir.name
-        self.keep = voice.PIPER, voice.DIR, voice.duck, os.environ['PATH'], voice.SAID
+        self.keep = voice.program, voice.DIR, voice.duck, os.environ['PATH'], voice.SAID
         voice.SAID = d + '/said'
-        voice.PIPER, voice.DIR, voice.duck = d + '/python', d, voice.Duck()
+        voice.program, voice.DIR, voice.duck = (lambda script, *a, nice=0: ([d + '/python'], None)), d, voice.Duck()
+        voice._ready[:] = time.monotonic(), True
         os.environ['PATH'] = d + ':' + os.environ['PATH']
         for name, text in (('python', PIPER),
                            ('pacat', f'import sys, time\nn = len(sys.stdin.buffer.read())\ntime.sleep(.6)\nopen({d + "/played"!r}, "a").write(sys.argv[2] + " " + str(n) + "\\n")')):
@@ -251,7 +254,8 @@ class Spoken(Music):
         open(d + '/en_GB-alba-medium.onnx.json', 'w').write('{"audio": {"sample_rate": 22050}}')
 
     def tearDown(self):
-        voice.PIPER, voice.DIR, voice.duck, os.environ['PATH'], voice.SAID = self.keep
+        voice.program, voice.DIR, voice.duck, os.environ['PATH'], voice.SAID = self.keep
+        voice._ready[:] = 0, False
         super().tearDown()
 
     def test_music_is_down_only_while_it_speaks(self):
@@ -303,7 +307,7 @@ class Spoken(Music):
     def test_an_answer_made_before_is_there_at_once(self):
         a = voice.Answers()
         a.wav(a.begin('Playing Funk'))
-        voice.PIPER = '/bin/false'  # no need for it any more
+        voice.program = lambda script, *a, nice=0: (['/bin/false'], None)  # no need for it any more
         t = time.time()
         self.assertEqual(len(a.wav(a.begin('Playing Funk'))[0]), 44 + 2000 * 12)
         self.assertLess(time.time() - t, .2)
@@ -312,11 +316,11 @@ class Spoken(Music):
         a = voice.Answers()
         a.make_ahead(['Playing House'])
         self.assertEqual(len(os.listdir(voice.SAID)), len(voice.COMMON) + 1)
-        voice.PIPER = '/bin/false'
+        voice.program = lambda script, *a, nice=0: (['/bin/false'], None)
         self.assertTrue(a.wav(a.begin('Playing House'))[0])
 
     def test_a_program_that_fails_is_no_answer(self):
-        voice.PIPER = '/bin/false'
+        voice.program = lambda script, *a, nice=0: (['/bin/false'], None)
         self.assertEqual(voice.Answers().wav(voice.Answers().begin('Something new')), (b'', ''))
 
 
@@ -399,7 +403,7 @@ class Page(unittest.TestCase):
         cls.box.write('speakers.json', {'Bose': 'AA:BB:CC:DD:EE:01'})
         os.makedirs(cls.box.cfg + '/cache', exist_ok=True)
         cls.box.write('cache/library.json', {'files': ['/music/a.flac'], 'titles': {'/music/a.flac': 'Ann - Blue Morning'}, 'rk': {}})
-        cls.box.stub('whisper-cli', WHISPER)
+        cls.box.voice(WHISPER, PIPER)
         cls.web = WebPlayer(cls.box)
         cls.sound = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'sine=duration=2', '-c:a', 'libopus', '-f', 'webm', '-'],
                                    capture_output=True, check=True).stdout
@@ -411,12 +415,10 @@ class Page(unittest.TestCase):
         cls.plex.close()
 
     def model(self, there=True):
-        os.makedirs(self.box.cfg + '/voice', exist_ok=True)
-        f = self.box.cfg + '/voice/ggml-base-q5_1.bin'
         if there:
-            open(f, 'w').close()
-        elif os.path.exists(f):
-            os.remove(f)
+            self.box.voice()
+        elif os.path.exists(self.box.cfg + '/voice'):
+            shutil.rmtree(self.box.cfg + '/voice')
 
     def ask(self, path, body=b''):
         c = http.client.HTTPSConnection('127.0.0.1', self.web.url.rsplit(':', 1)[1], timeout=30, context=ssl._create_unverified_context())
@@ -437,9 +439,9 @@ class Page(unittest.TestCase):
         self.assertEqual(r['acts'], ['spk/Bose', f'station/{n}'])
         self.assertEqual(self.say('Play Blue Morning by Ann.')['acts'], ['song?f=%2Fmusic%2Fa.flac'])
         heard = json.load(open(self.box.home + '/heard'))
-        self.assertTrue(heard['file'].startswith('/memfd:'), heard['file'])  # memory, not a file
+        self.assertNotIn('/proc/', ' '.join(heard['args']))  # it is handed over directly, never by a file
         self.assertGreater(heard['size'], 60000)
-        self.assertIn('Bose', ' '.join(heard['args']))
+        self.assertIn('Bose', heard['hint'])
         self.assertNotIn('funk on the', self.web.log().lower())
 
     def test_nothing_said_or_not_a_recording(self):
@@ -474,10 +476,7 @@ class Page(unittest.TestCase):
     def test_an_answer_for_the_page_to_play(self):
         self.model()
         d = self.box.cfg + '/voice'
-        os.makedirs(d + '/piper/bin', exist_ok=True)
         os.makedirs(d + '/voices', exist_ok=True)
-        open(d + '/piper/bin/python', 'w').write('#!/usr/bin/python3\n' + PIPER)
-        os.chmod(d + '/piper/bin/python', 0o755)
         open(d + '/voices/en_GB-alba-medium.onnx', 'w').close()
         open(d + '/voices/en_GB-alba-medium.onnx.json', 'w').write('{"audio": {"sample_rate": 22050}}')
         try:
@@ -492,7 +491,7 @@ class Page(unittest.TestCase):
             self.web.post('sayset?to=off')
             self.assertNotIn('sound', self.ask('voicesay?ok=1&k=' + self.say('Something else')['k'])[1])
         finally:
-            shutil.rmtree(d + '/piper')
+            shutil.rmtree(d + '/voices')
             self.web.post('sayset?to=speaker')
 
     def test_the_pin_lock_holds(self):

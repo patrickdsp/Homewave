@@ -103,7 +103,8 @@ class Sandbox:
         for s in STUBS:
             open(f'{self.dir}/bin/{s}', 'w').write('#!/bin/sh\nexit 1\n')
             os.chmod(f'{self.dir}/bin/{s}', 0o755)
-        self.env = dict(os.environ, HOME=self.home, PATH=self.dir + '/bin:' + os.environ['PATH'], PYTHONDONTWRITEBYTECODE='1')
+        self.env = dict(os.environ, HOME=self.home, PATH=self.dir + '/bin:' + os.environ['PATH'], PYTHONDONTWRITEBYTECODE='1',
+                        RADIO_PLEXTV='http://127.0.0.1:9')  # never the real one
         self.write('config.json', dict({'plex_url': plex_url, 'libraries': [
             {'type': 'section', 'id': '1', 'title': 'Music', 'role': 'grouped', 'paths': ['/music/']}]}, **(config or {})))
         self.write('stations.json', stations or {})
@@ -123,6 +124,17 @@ class Sandbox:
         with open(f'{self.dir}/bin/{name}', 'w') as f:
             f.write(text)
         os.chmod(f'{self.dir}/bin/{name}', 0o755)
+
+    def voice(self, hear=None, speak=None):
+        """Voice control as if it were installed, with programs of the test's own in place of hear.py and speak.py."""
+        self.python("""import voiceparts as v, os
+os.makedirs(v.PARTS, exist_ok=True)
+open(v.PARTS + '/.fits', 'w').write(v._mark())
+with open(v.MODEL, 'wb') as f:
+    f.truncate(v.MODEL_FROM[1])""")
+        for n, text in (('hear.py', hear), ('speak.py', speak)):
+            if text:
+                open(f'{self.app}/{n}', 'w').write(text)
 
     def python(self, code):
         """Run a piece of Python with the copy's radiocfg at hand."""
