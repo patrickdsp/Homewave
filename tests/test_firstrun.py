@@ -38,6 +38,7 @@ class FirstRun(unittest.TestCase):
         self.assertEqual(len(self.box.read('cache/jazz-blues.json')['files']), 199)
         self.assertTrue(os.path.getsize(self.box.cfg + '/tls/cert.pem'))
         self.assertIn('systemctl --user enable homewave-gui', self.did)
+        self.assertLess(self.did.index('systemctl --user start dbus.socket'), self.did.index('systemctl --user restart pipewire'))
 
     def test_one_question_and_one_password_for_all_rights(self):
         out = self.run_it(answers=[self.plex.url])

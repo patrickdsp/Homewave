@@ -735,6 +735,8 @@ def start_services():
     print('\nStarting the radio services...')
     step = lambda t: print(f"  {D}{t}{X}", flush=True)
     sysctl('daemon-reload')
+    # what came with the package just now would only start at the next login: the sound system needs this bus
+    sysctl('start', 'dbus.socket')
     # PipeWire reads the package's AirPlay setting when it starts; restart it once if it isn't loaded yet
     try:
         mods = subprocess.run(['pactl', 'list', 'modules', 'short'], capture_output=True, text=True, timeout=10).stdout
