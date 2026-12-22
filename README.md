@@ -18,7 +18,7 @@ The [wiki](https://github.com/patrickdsp/Homewave/wiki) is the manual, with ever
 - Crossfades between songs; albums stay gapless.
 
 ### Stations
-- Made from your own genres, styles, moods, decades and ratings, with rules like Plex's smart playlists.
+- Made from your own genres, styles, moods, artists, albums, decades and ratings, with rules like Plex's smart playlists.
 - Mix music from Plex, [folders on the server](https://github.com/patrickdsp/Homewave/wiki/Folder-Stations), [podcasts](https://github.com/patrickdsp/Homewave/wiki/Podcasts) and
   [internet radio](https://github.com/patrickdsp/Homewave/wiki/Internet-Radio) in one station.
 - Play from [another Plex server](https://github.com/patrickdsp/Homewave/wiki/Another-Plex-Server) too, your own or one shared with you.

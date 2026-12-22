@@ -13,8 +13,8 @@ STUBS = ('systemctl', 'pactl', 'bluetoothctl', 'avahi-publish', 'avahi-browse', 
          'btmgmt', 'hciconfig', 'hcitool', 'parec', 'dpkg-query', 'journalctl')
 
 
-def track(key, artist, album, n, year, genre='Jazz'):
-    return {'key': str(key), 'artist': artist, 'album': album, 'n': n, 'year': year, 'genre': genre,
+def track(key, artist, album, n, year, genre='Jazz', by=''):
+    return {'by': by, 'key': str(key), 'artist': artist, 'album': album, 'n': n, 'year': year, 'genre': genre,
             'file': f'/music/{artist}/{album}/{n:02d} song{key}.flac'}
 
 
@@ -53,9 +53,15 @@ class Plex:
         size = int((qs or {}).get('X-Plex-Container-Size', ['100000'])[0])
         part = tracks[start:start + size]
         rows = ''.join(f'<Track ratingKey="{t["key"]}" title="song{t["key"]}" grandparentTitle={quoteattr(t["artist"])} '
-                       f'parentTitle={quoteattr(t["album"])} parentIndex="1" index="{t["n"]}">'
+                       f'parentTitle={quoteattr(t["album"])} parentIndex="1" index="{t["n"]}"' + (f' originalTitle={quoteattr(t["by"])}' if t.get('by') else '') + '>'
                        f'<Media><Part file={quoteattr(t["file"])}/></Media></Track>' for t in part)
         return f'<MediaContainer size="{len(part)}" totalSize="{len(tracks)}">{rows}</MediaContainer>'
+
+    def artists(self):
+        return list(enumerate(sorted({t['artist'] for t in self.tracks})))
+
+    def albums(self):
+        return list(enumerate(sorted({(t['artist'], t['album']) for t in self.tracks})))
 
     def answer(self, path):
         u = urllib.parse.urlsplit(path)
@@ -76,7 +82,20 @@ class Plex:
         if u.path == '/library/sections/1/all':
             ids = (qs.get('track.genre') or qs.get('album.genre') or [None])[0]
             want = [genres[int(i)] for i in ids.split(',')] if ids else genres
-            return self.xml([t for t in self.tracks if t['genre'] in want], qs)
+            one = lambda k: qs.get(k, [''])[0]
+            has = lambda v: one('title').lower() in v.lower()
+            if one('type') == '8':
+                return '<MediaContainer>' + ''.join(f'<Directory ratingKey="ar-{i}" type="artist" title={quoteattr(a)}/>' for i, a in self.artists() if has(a)) + '</MediaContainer>'
+            if one('type') == '9':
+                return '<MediaContainer>' + ''.join(f'<Directory ratingKey="al-{i}" type="album" title={quoteattr(b)} parentTitle={quoteattr(a)}/>' for i, (a, b) in self.albums() if has(b)) + '</MediaContainer>'
+            t = [t for t in self.tracks if t['genre'] in want]
+            if 'artist.id' in qs:
+                t = [x for x in t if any(f'ar-{i}' in one('artist.id').split(',') and a == x['artist'] for i, a in self.artists())]
+            if 'album.id' in qs:
+                t = [x for x in t if any(f'al-{i}' in one('album.id').split(',') and ab == (x['artist'], x['album']) for i, ab in self.albums())]
+            if 'track.originalTitle' in qs:
+                t = [x for x in t if one('track.originalTitle').lower() in x['by'].lower()]
+            return self.xml(t, qs)
         return None
 
 

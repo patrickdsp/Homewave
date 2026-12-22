@@ -178,6 +178,21 @@ def artists():
 def own_artists():
     return _cached('artists', 3600, lambda: sorted((dict(a, lib=l.get('title') or '') for l in radiocfg.music() for a in _artists_of(l['id'])), key=lambda a: a['name'].lower()))
 
+def named_find(q, n=12):
+    """Artists and albums whose name has these words, for the station editor: [[entry, name, kind, about]]."""
+    q = ' '.join(q.lower().split())
+    if len(q) < 2:
+        return []
+    pick = lambda rows: sorted(rows, key=lambda x: (not x[1].lower().startswith(q), x[1].lower()))[:n]
+    who = {a['name'].lower(): ['artist:' + a['name'], a['name'], 'artist', ''] for a in own_artists() if q in a['name'].lower()}
+    what = {}
+    for l in radiocfg.music():
+        for a in albums_of(l['id']):
+            if q in a['title'].lower() or len(q) > 2 and q in a['artist'].lower():
+                what.setdefault((a['title'].lower(), a['artist'].lower()), ['album:' + a['title'] + '~' + a['artist'], a['title'], 'album', a['artist']])
+    return pick(who.values()) + pick(what.values())
+
+
 def do_artist(k):
     a = next((x for x in artists() if x['k'] == k), None)
     if not a and k:
@@ -2514,7 +2529,7 @@ def st_save(b):
     rat = [x for x in spec if x.startswith('rating:')][:4]
     if not pos and not yrs and not rat:
         if neg:
-            return {'status': 'Add a genre, style or mood, a range of years or a rating, for the exclusions to apply to'}
+            return {'status': 'Add a genre, style, mood, artist or album, a range of years or a rating, for the exclusions to apply to'}
         pos = ['*'] if everything or not (shows or fold) else []  # everything in the station's libraries, or only folders or podcasts
     for y in yrs:
         r = radiocfg.spec_rule(y)
@@ -2702,16 +2717,21 @@ def hw_filters(l, spec):
     sk = {d.get('title'): d.get('key') for d in _plex(base + '/style').iter('Directory')}
     mk = {d.get('title'): d.get('key') for d in _plex(base + '/mood').iter('Directory')} \
         if any(x.startswith(('mood:', '-mood:')) for x in spec) else {}
-    ig = [gk[x] for x in spec if not x.startswith(('style:', 'mood:', '-') + radiocfg.LIMITS) and x in gk]
+    ig = [gk[x] for x in spec if not x.startswith(('style:', 'mood:', '-') + radiocfg.LIMITS + radiocfg.NAMED) and x in gk]
     ist = [sk[x[6:]] for x in spec if x.startswith('style:') and x[6:] in sk]
     im = [mk[x[5:]] for x in spec if x.startswith('mood:') and x[5:] in mk]
-    xg = [gk[x[1:]] for x in spec if x.startswith('-') and not x.startswith(('-style:', '-mood:')) and x[1:] in gk]
+    xg = [gk[x[1:]] for x in spec if x.startswith('-') and not x.startswith(('-style:', '-mood:', '-artist:', '-album:')) and x[1:] in gk]
     xs = [sk[x[7:]] for x in spec if x.startswith('-style:') and x[7:] in sk]
     xm = [mk[x[6:]] for x in spec if x.startswith('-mood:') and x[6:] in mk]
+    ask = lambda p: _plex(base + p, 30)
+    who = [f for f in (radiocfg.named_filter(x, ask) for x in spec if x.startswith(radiocfg.NAMED)) if f]
+    # an artist's songs on albums of others; Plex cannot ask for a name with a comma in it
+    who += ['track.originalTitle%3D=' + urllib.parse.quote(x[7:], safe='') for x in spec if x.startswith('artist:') and ',' not in x]
+    nobody = [f.replace('=', '!=', 1) for f in (radiocfg.named_filter(x, ask) for x in spec if x.startswith(('-artist:', '-album:'))) if f]
     rules = [r for r in map(radiocfg.spec_rule, spec) if r]
-    if any(not x.startswith(('-',) + radiocfg.LIMITS) for x in spec) and not (ig or ist or im):
+    if any(not x.startswith(('-',) + radiocfg.LIMITS) for x in spec) and not (ig or ist or im or who):
         return None
-    anyof = []
+    anyof = list(who)
     if ig:
         anyof += [f"album.genre={','.join(ig)}", f"track.genre={','.join(ig)}"]
     if ist:
@@ -2729,6 +2749,7 @@ def hw_filters(l, spec):
         q.append(f"album.style!={','.join(xs)}")
     if xm:
         q += [f"{f}!={','.join(xm)}" for f in radiocfg.MOOD_FIELDS]
+    q += nobody
     plex_op = {'=': '=', '!=': '!=', '>': '>>=', '<': '<<='}  # Plex: >> and << are greater and less than
     for kind, op, a, b in rules:
         field, v = ('album.year', a) if kind == 'year' else ('track.userRating', a * 2)  # Plex rates 0 to 10
@@ -2763,7 +2784,7 @@ def hw_add(name):
     except (OSError, ValueError):
         spec = None
     if not st_editable(spec) or folders.ids(spec):
-        return {'status': 'Only genre, style and decade stations can be added'}
+        return {'status': 'Only stations made of music from Plex can be added'}
     try:
         if name in hw_map():
             hw_remove(name)
@@ -5863,7 +5884,7 @@ body #vlan{margin-left:auto;flex:none;width:auto;height:var(--h-in);padding:0 34
   <div id="stfol"><div class="chs" id="stfi"></div>
    <button type="button" id="stfb" class="srab">Choose folders</button></div>
   <div id="stgen"><div class="chs" id="sti"></div><div id="sthint"></div>
-   <div class="stadd"><div class="stseg" id="stmode" role="group" aria-label="What picking a name does"><button type="button" data-m="i" class="on" aria-pressed="true">Include</button><button type="button" data-m="x" aria-pressed="false">Exclude</button></div><input id="stq" type="search" placeholder="Add a genre, style or mood" aria-label="Add a genre, style or mood" autocomplete="off"></div><div id="str"></div>
+   <div class="stadd"><div class="stseg" id="stmode" role="group" aria-label="What picking a name does"><button type="button" data-m="i" class="on" aria-pressed="true">Include</button><button type="button" data-m="x" aria-pressed="false">Exclude</button></div><input id="stq" type="search" placeholder="Add a genre, style, mood, artist or album" aria-label="Add a genre, style, mood, artist or album" autocomplete="off"></div><div id="str"></div>
    <div id="syl"></div><div id="srl"></div>
    <div class="erb btng"><button type="button" id="sya" class="srab">+ Add years</button><button type="button" id="sra" class="srab">+ Add rating</button></div></div>
   <div class="er" id="stlw"><span class="erl">Libraries</span><details class="dd"><summary id="stlibt"></summary><div class="ddm" id="stlibs"></div></details></div></div>
@@ -6585,7 +6606,7 @@ const ICB='M17.71 7.71 12 2h-1v7.59L6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 11 14
 const ICL='M17 2H7c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-5 2c1.1 0 2 .9 2 2s-.9 2-2 2-2-.9-2-2 .9-2 2-2zm0 16c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z';
 const ICE='M13 22h8v-7h-3v-4h-5V9h3V2H8v7h3v2H6v4H3v7h8v-7H8v-2h8v2h-3z';  /* AES67: a network */
 /* station editor */let ED=null,TT=null;
-const tagLabel=e=>{const x=e.replace(/^-/,'');return x.startsWith('style:')?['style',x.slice(6)]:x.startsWith('mood:')?['mood',x.slice(5)]:['genre',x];};
+const tagLabel=e=>{const x=e.replace(/^-/,'');return x.startsWith('style:')?['style',x.slice(6)]:x.startsWith('mood:')?['mood',x.slice(5)]:x.startsWith('artist:')?['artist',x.slice(7)]:x.startsWith('album:')?['album',x.slice(6).replace(/~([^~]*)$/,' - $1')]:['genre',x];};
 const tagCount=e=>{if(!TT)return null;const [k,n]=tagLabel(e);const v=(TT[k]||{})[n];return v==null?null:v;};
 async function openEd(name,kind,grp){if(pinned('stations')&&!await pinIn())return;let spec=[];
  if(!TT){try{TT=await (await fetch('/api/tagtotals')).json();}catch(e){TT={genre:{},style:{},mood:{}};}}
@@ -6645,7 +6666,7 @@ function drawEd(){const ch=e=>{const [k,n]=tagLabel(e),c=tagCount(e),no=e[0]==='
  $('sti').innerHTML=pos.concat(neg).map(ch).join('')+rc('y',ED.yr)+rc('r',ED.rat)||'<span class="none">'+'Everything in the chosen libraries.'+'</span>';
  $('sthint').style.display=ED.spec.length?'':'none';$('sthint').innerHTML=(pos.length?'Tap a name with <span class="sw">+</span> to exclude it. ':'')+(neg.length?'Tap a name with <span class="sw no">\u2212</span> to include it.':'');
  drawSrc();drawPods();const tot=pos.reduce((a,e)=>a+(tagCount(e)||0),0);
- if(!$('stinfo').classList.contains('err')&&!$('stsv').disabled)$('stinfo').textContent=!ED.plex||!tot?'':'About '+tot.toLocaleString()+' tracks';}
+ if(!$('stinfo').classList.contains('err')&&!$('stsv').disabled)$('stinfo').textContent=!ED.plex||!tot?'':'About '+tot.toLocaleString()+' tracks'+(pos.some(e=>/^(artist|album):/.test(e))?', and those of the artists and albums':'');}
 /* folders of music on the server: shown by name and number of songs; only their id is ever sent */
 let FOL=null,FAT='';
 async function loadFol(){try{FOL=(await (await fetch('/api/folders')).json()).rows;}catch(e){FOL=[];}if(ED)drawFol();}
@@ -6685,13 +6706,17 @@ $('stfr').addEventListener('click',e=>{const b=e.target.closest('button');if(!b|
  FSEL=FSEL.includes(r[0])?FSEL.filter(i=>i!==r[0]):FSEL.filter(i=>{const y=FOL.find(x=>x[0]===i);return !y||r[1]&&!y[1].startsWith(r[1]+'/');}).concat(r[0]);drawFol();});
 /* whether a picked genre, style or mood goes in the station or is left out of it */
 let EDM='i';
-function edMode(m){EDM=m;[...$('stmode').children].forEach(b=>{const on=b.dataset.m===m;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);});const t=m==='x'?'Leave out a genre, style or mood':'Add a genre, style or mood';$('stq').placeholder=t;$('stq').setAttribute('aria-label',t);}
+function edMode(m){EDM=m;[...$('stmode').children].forEach(b=>{const on=b.dataset.m===m;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);});const t=m==='x'?'Leave out a genre, style, mood, artist or album':'Add a genre, style, mood, artist or album';$('stq').placeholder=t;$('stq').setAttribute('aria-label',t);}
 $('stmode').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&ED){edMode(b.dataset.m);$('stq').focus();}});
-function drawRes(){const q=$('stq').value.trim().toLowerCase(),r=[];
+/* artists and albums are looked up at the server, a moment after the typing */
+let NMD={q:'',r:[]},NMT;
+function namedRes(q){if(NMD.q===q)return NMD.r;clearTimeout(NMT);NMT=setTimeout(async()=>{let r=[];try{r=await (await fetch('/api/named?q='+encodeURIComponent(q))).json();}catch(e){}if($('stq').value.trim().toLowerCase()!==q)return;NMD={q,r};if(ED)drawRes();},200);return null;}
+function drawRes(){const q=$('stq').value.trim().toLowerCase(),r=[],N=q.length>1?namedRes(q):[];
  if(q&&TT){for(const k of ['genre','style','mood'])for(const [n,c] of Object.entries(TT[k]||{}))if(n.toLowerCase().includes(q))r.push([k,n,c]);}
  r.sort((a,b)=>{const s=x=>x[1].toLowerCase().startsWith(q)?0:1;return s(a)-s(b)||(b[2]||0)-(a[2]||0)||a[1].localeCompare(b[1]);});
- $('str').innerHTML=r.slice(0,40).map(([k,n,c])=>{const e=(k==='genre'?'':k+':')+n,used=ED.spec.includes(e)||ED.spec.includes('-'+e);
-  return '<button type="button" class="'+(used?'used':'')+'" data-e="'+esc(e)+'">'+esc(n)+'<i>'+k+'</i><span class="n">'+(c!=null?c.toLocaleString():'')+'</span></button>';}).join('')||(q?'<div class="none" style="padding:6px 10px;color:var(--mut)">No genre, style or mood matches.</div>':'');}
+ const used=e=>ED.spec.includes(e)||ED.spec.includes('-'+e);
+ $('str').innerHTML=r.slice(0,N&&N.length?15:40).map(([k,n,c])=>{const e=(k==='genre'?'':k+':')+n;
+  return '<button type="button" class="'+(used(e)?'used':'')+'" data-e="'+esc(e)+'">'+esc(n)+'<i>'+k+'</i><span class="n">'+(c!=null?c.toLocaleString():'')+'</span></button>';}).join('')+(N||[]).map(([e,n,k,by])=>'<button type="button" class="'+(used(e)?'used':'')+'" data-e="'+esc(e)+'">'+esc(n)+'<i>'+k+(by?' \u00b7 '+esc(by):'')+'</i></button>').join('')||(!q?'':'<div class="none" style="padding:6px 10px;color:var(--mut)">'+(N?'Nothing in Plex matches.':'Looking\u2026')+'</div>');}
 $('stq').addEventListener('input',drawRes);
 function autoName(){const Y=(ED&&ED.yr)||[];if(Y.length!==1)return '';const r=Y[0],a=r.a,b=r.op==='..'?r.b:a;if(r.op!=='..'&&r.op!=='=')return '';if(!/^\d{4}$/.test(a)||!/^\d{4}$/.test(b))return '';return (+a%10===0&&+b===+a+9)?a+'s':a===b?a:a+'-'+b;}
 function edAuto(){$('stn').placeholder=autoName()||'';}
@@ -6744,7 +6769,7 @@ $('stsv').onclick=async()=>{if(!ED.full){edBusy(true);$('stinfo').className='';$
  const pl=ED.plex,fo=ED.fold;let spec=pl?ED.spec.slice():[];if(fo&&!ED.fol.length)return edErr('Choose a folder first, or turn '+folWord()+' off.');if(!pl&&!fo&&!ED.pod.length)return edErr('Pick Plex, Local Folders or both for the music.');
  for(const r of (pl?ED.yr||[]:[])){if(!/^\d{4}$/.test(r.a)&&!(r.op==='..'&&/^\d{1,4}$/.test(r.a))||(r.op==='..'&&(!/^\d{4}$/.test(r.b)||+r.a>+r.b)))return edErr('Each year rule needs 4-digit years, the first not after the second.');spec.push(r.op==='..'?'years:'+r.a+'-'+r.b:'year:'+r.op+r.a);}
  if(pl)(ED.rat||[]).forEach(r=>spec.push('rating:'+r.op+r.v));
- if(!$('stn').value.trim()){const a=pl?autoName():'';if(!a)return edErr('Give the station a name.');$('stn').value=a;}if(spec.length&&!spec.some(e=>!e.startsWith('-')))return edErr('Add a genre, style or mood to include, a range of years or a rating, for the exclusions to apply to.');
+ if(!$('stn').value.trim()){const a=pl?autoName():'';if(!a)return edErr('Give the station a name.');$('stn').value=a;}if(spec.length&&!spec.some(e=>!e.startsWith('-')))return edErr('Add a genre, style, mood, artist or album to include, a range of years or a rating, for the exclusions to apply to.');
  if(pl&&!spec.length)spec.push('*');if(fo)ED.fol.forEach(i=>spec.push('folder:'+i));ED.pod.forEach(k=>spec.push('source:'+k));
  edBusy(true);$('stinfo').className='';$('stinfo').textContent='Saving and building the station. Large stations can take a minute...';
  let j;try{j=await edPost('stsave',{old:ED.old,name:$('stn').value,spec,opts:ED.opts,grp:ED.grp});}catch(e){j={status:'Failed'};}
@@ -7518,6 +7543,13 @@ class H(BaseHTTPRequestHandler):
             try:
                 d = albums()
             except Exception:
+                d = []
+            self.out(json.dumps(d), 'application/json')
+        elif self.path.startswith('/api/named?'):
+            try:
+                d = named_find(urllib.parse.parse_qs(self.path.split('?', 1)[1]).get('q', [''])[0])
+            except Exception as e:
+                print('artists and albums:', type(e).__name__, flush=True)
                 d = []
             self.out(json.dumps(d), 'application/json')
         elif self.path == '/api/artists':

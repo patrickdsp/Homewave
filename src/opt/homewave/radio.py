@@ -225,8 +225,24 @@ if bookmode and '~' in bk:  # a show of another source, such as a podcast: it kn
 MOODF = radiocfg.MOOD_FIELDS
 
 
-def excluded(xg, xs, xm=()):
-    """ratingKeys of tracks in these genres (xg), styles (xs) or moods (xm)."""
+def named_songs(entry, b):
+    """The songs of an artist or album ('artist:Name', 'album:Title~Artist') in one library, guest songs of an artist included."""
+    out = []
+    f = radiocfg.named_filter(entry, lambda p: get(p, b))
+    if f:
+        out.append(get_all(f'/all?type=10&{f}', base=b))
+    if entry.lstrip('-').startswith('artist:'):
+        p, mine = radiocfg.named_guest(entry)
+        r = get_all(p, base=b)
+        for t in list(r):
+            if not mine(t):
+                r.remove(t)
+        out.append(r)
+    return out
+
+
+def excluded(xg, xs, xm=(), xn=()):
+    """ratingKeys of tracks in these genres (xg), styles (xs) or moods (xm), or of these artists and albums (xn)."""
     ex = set()
     for b in sections():
         try:
@@ -244,6 +260,9 @@ def excluded(xg, xs, xm=()):
                 ids = ','.join(mkeys[x] for x in xm if x in mkeys)
                 for f in (MOODF if ids else ()):
                     ex.update(t.get('ratingKey') for t in get_all(f"/all?type=10&{f}={ids}", base=b).iter('Track'))
+            for e in xn:
+                for r in named_songs(e, b):
+                    ex.update(t.get('ratingKey') for t in r.iter('Track'))
         except OSError:
             pass
     return ex
@@ -297,8 +316,8 @@ def tag_songs(quick):
 
 # station entries and their rules: see radiocfg (spec_rule)
 LIMITS = radiocfg.LIMITS
-TAGPRE = ('style:', 'mood:', '-') + LIMITS
-_xgen = lambda sp: [g[1:] for g in sp if g.startswith('-') and not g.startswith(('-style:', '-mood:'))]
+TAGPRE = ('style:', 'mood:', '-') + LIMITS + radiocfg.NAMED
+_xgen = lambda sp: [g[1:] for g in sp if g.startswith('-') and not g.startswith(('-style:', '-mood:', '-artist:', '-album:'))]
 _rules = [r for r in map(radiocfg.spec_rule, spec if isinstance(spec, list) else []) if r]
 RATING = [r for r in _rules if r[0] == 'rating']
 YEARS = [r for r in _rules if r[0] == 'year']
@@ -348,8 +367,9 @@ elif spec == ['*'] or _decade:
     _xg = _xgen(spec)
     _xs = [g[7:] for g in spec if g.startswith('-style:')]
     _xm = [g[6:] for g in spec if g.startswith('-mood:')]
-    if _decade and (_xg or _xs or _xm):
-        _ex = excluded(_xg, _xs, _xm)
+    _xn = [g for g in spec if g.startswith(('-artist:', '-album:'))]
+    if _decade and (_xg or _xs or _xm or _xn):
+        _ex = excluded(_xg, _xs, _xm, _xn)
         for t in list(root):
             if t.get('ratingKey') in _ex:
                 root.remove(t)
@@ -363,6 +383,7 @@ else:
     xm = [g[6:] for g in spec if g.startswith('-mood:')]
     styles = [g[6:] for g in spec if g.startswith('style:')]
     moods = [g[5:] for g in spec if g.startswith('mood:')]
+    xn = [g for g in spec if g.startswith(('-artist:', '-album:'))]
     for b in sections():
         try:
             keys = {d.get('title'): d.get('key') for d in get('/genre', b).iter('Directory')}
@@ -388,18 +409,24 @@ else:
                 for f in (MOODF if mhave else ()):
                     found.append(get_all(f"/all?type=10&{f}={','.join(mkeys[x] for x in mhave)}", base=b))
                     seen.update('mood:' + x for x in mhave)
+            for e in spec:
+                if e.startswith(radiocfg.NAMED):
+                    rs = [r for r in named_songs(e, b) if len(r)]
+                    found += rs
+                    if rs:
+                        seen.add(e)
         except OSError:
             if b == BASE:
                 raise
-    if xg or xs or xm:
-        ex = excluded(xg, xs, xm)
+    if xg or xs or xm or xn:
+        ex = excluded(xg, xs, xm, xn)
         for r in found:
             for t in list(r):
                 if t.get('ratingKey') in ex:
                     r.remove(t)
     missing = [g for g in spec if g not in seen and not g.startswith(('-',) + LIMITS)]
     if missing:
-        print("genres not in Plex (skipped): " + ", ".join(missing), flush=True)
+        print("not in Plex (skipped): " + ", ".join(missing), flush=True)
     if not found and not (FSONGS and FSONGS['files']):
         sys.exit("no tracks for this station")
     root = join(found) if found else ET.Element('MediaContainer')

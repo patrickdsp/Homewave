@@ -1,6 +1,6 @@
 """Stations hold the right songs, in the right order."""
-import unittest
-from harness import Plex, Sandbox, track
+import json, unittest
+from harness import Plex, Sandbox, WebPlayer, track
 
 TRACKS = [track(1, 'Zed', 'Late', 2, 1975), track(2, 'Zed', 'Late', 1, 1975), track(3, 'Abe', 'Early', 1, 1972),
           track(4, 'Abe', 'New', 1, 1999), track(5, 'Moe', 'Rock', 1, 1974, 'Rock')]
@@ -44,6 +44,45 @@ class Stations(unittest.TestCase):
 
     def test_plex_playlist_in_order_is_album_by_album(self):
         self.assertEqual(list(dict.fromkeys(self.box.build('plex list in order'))), [F[3], F[4], F[2], F[1]])
+
+
+
+class Named(unittest.TestCase):
+    """Artists and albums in a station, next to genres."""
+    T = [track(1, 'Earth, Wind & Fire', 'Hits', 1, 1978), track(2, 'Abe', 'Early', 1, 1972), track(3, 'Abe', 'Hits', 1, 1999),
+         track(4, 'Various Artists', 'Mix', 1, 1980, 'Pop', by='Abe feat. Zoe'), track(5, 'Various Artists', 'Mix', 2, 1980, 'Pop', by='Abel'),
+         track(6, 'Moe', 'Rock', 1, 1974, 'Rock'), track(7, 'Abel', 'Other', 1, 1990, 'Pop')]
+
+    def setUp(self):
+        self.plex = Plex(self.T)
+        self.addCleanup(self.plex.close)
+        st = {'one': ['artist:Abe'], 'comma': ['artist:Earth, Wind & Fire'], 'album': ['album:Hits~Abe'], 'mixed': ['Rock', 'album:Hits~abe'],
+              'old': ['artist:Abe', 'years:1970-1989'], 'without': ['Jazz', '-artist:Abe'], 'less one': ['artist:Abe', '-album:Early~Abe'],
+              'gone': ['Rock', 'artist:Nobody'], 'all but': ['years:1900-2030', '-artist:Abe']}
+        self.box = Sandbox(self.plex.url, years={t['file']: [0, t['year']] for t in self.T}, stations=st, config={'plex_plays': False})
+        self.addCleanup(self.box.close)
+
+    def test_songs(self):
+        for name, want in (('one', [2, 3, 4]), ('comma', [1]), ('album', [3]), ('mixed', [3, 6]), ('old', [2, 4]), ('without', [1]),
+                           ('less one', [3, 4]), ('gone', [6]), ('all but', [1, 5, 6, 7])):
+            got = self.box.build(name)
+            self.assertEqual(sorted(want), sorted(int(f.rsplit('song', 1)[1][:-5]) for f in got), name)
+
+    def test_names_with_a_comma(self):
+        self.assertEqual(['Wind%20%26%20Fire', 'Maniacs', 'Abe'], json.loads(self.box.python(
+            "import radiocfg, json; print(json.dumps([radiocfg._part(x) for x in ('Earth, Wind & Fire', '10,000 Maniacs', 'Abe')]))")))
+
+    def test_picked_in_the_editor(self):
+        web = WebPlayer(self.box)
+        self.addCleanup(web.close)
+        find = lambda q: [x[0] for x in json.loads(web.get('/api/named?q=' + q))]
+        self.assertEqual(['artist:Abe', 'artist:Abel', 'album:Early~Abe', 'album:Hits~Abe', 'album:Other~Abel'], find('abe'))
+        self.assertEqual(['album:Hits~Abe', 'album:Hits~Earth, Wind & Fire'], sorted(find('hits')))
+        self.assertEqual([], find('a'))
+        r = json.loads(web.get('/api/stsave', {'name': 'Mine', 'spec': ['artist:Abe', '-album:Early~Abe', 'Rock'], 'opts': {}}))
+        self.assertEqual(3, r.get('tracks'), r)
+        self.assertEqual(['artist:Abe', 'Rock', '-album:Early~Abe'], self.box.read('stations.json')['mine'])
+        self.assertTrue(json.loads(web.get('/api/station?name=mine'))['editable'])
 
 
 if __name__ == '__main__':

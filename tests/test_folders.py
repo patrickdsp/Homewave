@@ -108,7 +108,7 @@ class Folders(unittest.TestCase):
         self.assertEqual(self.box.read('stations.json')['old shows'], ['folder:' + rows['OTR']])
         d = json.loads(web.get('/api/station?name=old%20shows'))
         self.assertEqual((d['kind'], d['editable'], d['folders'], d['opts']['libs']), ('folder', True, True, 'all'))
-        self.assertIn('Only genre', web.post('hwadd', {'name': 'old shows'})['status'])
+        self.assertIn('Only stations made of music from Plex', web.post('hwadd', {'name': 'old shows'})['status'])
         art = web.get  # a picture, by the id of the song's place
         i = self.id('OTR/1970-05-20 Show.mp3')
         u = harness.urllib.request.urlopen(web.url + '/api/folderart?f=' + i, context=harness.ssl._create_unverified_context())

@@ -4,7 +4,7 @@ Everything that depends on the server it runs on lives in
 ~/Homewave/config.json, written by homewave-setup. This module reads it
 and fills in safe defaults, so the other scripts never hardcode a setup.
 """
-import json, os, re, subprocess, time
+import json, os, re, subprocess, time, urllib.parse
 
 HOME = os.path.expanduser('~')
 APP = os.path.dirname(os.path.realpath(__file__))   # the program (/opt/homewave)
@@ -651,6 +651,43 @@ LIMITS = ('years:', 'year:', 'rating:')
 # a mood counts through the track, its album or its artist (libraries mostly tag artists and albums)
 MOOD_FIELDS = ('track.mood', 'album.mood', 'artist.mood')
 RULE_OPS = {'=': lambda v, a: v == a, '!=': lambda v, a: v != a, '>': lambda v, a: v > a, '<': lambda v, a: v < a}
+
+
+# 'artist:Name' and 'album:Title~Artist' (and '-artist:', '-album:'): by name, so a station outlives a new Plex server
+NAMED = ('artist:', 'album:')
+
+
+def named(entry):
+    """(kind, name, by) of an artist or album entry, without its minus sign; by: the artist of an album."""
+    kind, _, v = entry.lstrip('-').partition(':')
+    if kind == 'album' and '~' in v:
+        return (kind, *v.rsplit('~', 1))
+    return kind, v, ''
+
+
+def _part(name):
+    """What to ask Plex for: a comma would separate two names, so the longest part between commas; the longest whole
+    word when one is inside a word, as in 10,000."""
+    parts = [w for w in name.split() if ',' not in w.rstrip(',')] if re.search(r',\S', name) else name.split(',')
+    return urllib.parse.quote(max(parts or name.split(','), key=len).strip(' ,'), safe='')
+
+
+def named_filter(entry, ask):
+    """'artist.id=1,2' for an artist or album of one library section, or '' when it has none.
+    ask(path): Plex's answer for a path below the section."""
+    kind, name, by = named(entry)
+    same = lambda a, b: (a or '').strip().lower() == b.strip().lower()
+    ids = [d.get('ratingKey') for d in ask(f"/all?type={8 if kind == 'artist' else 9}&title={_part(name)}").iter('Directory')
+           if d.get('ratingKey') and same(d.get('title'), name) and (not by or same(d.get('parentTitle'), by))]
+    return f"{kind}.id={','.join(ids)}" if ids else ''
+
+
+def named_guest(entry):
+    """The question for songs of an artist on albums of others, such as compilations, and the test for each answer."""
+    _, name, _ = named(entry)
+    n = name.strip().lower()
+    ends = tuple(n + x for x in (' feat', ' ft', ' &', ' and ', ', ', ' x ', ' vs', ' with '))
+    return f'/all?type=10&track.originalTitle={_part(name)}', lambda t: (t.get('originalTitle') or '').strip().lower() == n or (t.get('originalTitle') or '').lower().startswith(ends)
 
 
 def spec_rule(entry):
