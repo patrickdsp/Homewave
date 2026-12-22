@@ -34,7 +34,7 @@ AREAS = [(k, name, part, re.compile(f'({acts})', re.S), re.compile(f'/api/({read
      'airpass|bt|out|job'),
     ('playback', 'Playback', 'Settings', r'(xfset|spotdays|playsset)\?.*', 'spots'),
     ('schedule', 'Schedule and night', 'Settings', r'(schedadd|scheddel|schedmove|nightset)\?.*', 'schedule|night'),
-    ('voice', 'Voice control', 'Settings', r'(sayset|voicepick|voicetry|voicedel)\?.*', 'voices'),
+    ('voice', 'Voice control', 'Settings', r'(sayset|btnset|voicepick|voicetry|voicedel)\?.*', 'voices'),
     ('colours', 'Colours', 'Settings', r'colours\?.*', ''),
     ('connections', 'Connections', 'Settings', r'haset\?.*', 'ports|spots'),
     ('maintenance', 'Maintenance', 'Settings', r'restartradio|restartweb|updatestations|rebuildcaches|clearcache|backupkeep|restore|restorelook|restoreundo',

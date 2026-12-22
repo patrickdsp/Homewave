@@ -45,6 +45,7 @@ DEFAULTS = {
     # voice control: the answers spoken (when Piper is there), not only shown; on the 'speaker' or the 'device' asked on
     'voice_answers': True,
     'voice_where': 'speaker',
+    'voice_button': False,  # the microphone button of a Bluetooth speaker, see handsfree.py
     'voice': 'en_GB-alba-medium',  # which voice (VOICES in voice.py)
     # saved spots in albums (In order stations with Resume on) are forgotten after this many days
     'spot_days': 60,

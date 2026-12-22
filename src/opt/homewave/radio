@@ -316,8 +316,14 @@ def speaker():
             r = subprocess.run(['bluetoothctl', 'info', mac()], capture_output=True, text=True, timeout=3)
             _sp[1] = sname() + ': ' + ('connected' if 'Connected: yes' in r.stdout else 'not connected')
             mb = re.search(r'Battery Percentage: 0x[0-9a-fA-F]+ \((\d+)\)', r.stdout)
+            mb = mb.group(1) if mb else ''
+            if not mb and os.path.exists('/tmp/radio-battery.json'):  # with the voice button on it comes that way (handsfree.py)
+                try:
+                    mb = str(json.load(open('/tmp/radio-battery.json')).get(mac(), ''))
+                except (OSError, ValueError):
+                    pass
             if mb and 'Connected: yes' in r.stdout:
-                _sp[1] += '   Battery: ' + mb.group(1) + '%'
+                _sp[1] += '   Battery: ' + mb + '%'
         except Exception:
             _sp[1] = '-'
         _sp[0] = time.time()
@@ -771,14 +777,14 @@ def get(what):
         return None
 
 
-TKEYS = '123456789abcdefgjkmnp'  # without h and i, which are Home and Settings
+TKEYS = '123456789abcdefgjkmnpr'  # without h and i, which are Home and Settings
 # the web page's Settings, section by section
 TOOLS = [
     ('Audio Sources', [('Local folders', ['radio-setup', 'folders'])]),
     ('Speakers', [('Add, change or remove speakers', ['radio-setup', 'speakers'])]),
     ('Playback', [('Crossfade between songs', 'xf'), ('Forget resume spots', 'spots'), ('Count as played', 'plays')]),
     ('Schedule and night', [('Start and stop times', ['radio-setup', 'schedule']), ('Night mode', ['radio-setup', 'night'])]),
-    ('Voice control', [('Spoken answers', 'say'), ('Voice', 'voices')]),
+    ('Voice control', [('Spoken answers', 'say'), ('Voice', 'voices'), ('Button on the Bluetooth speaker', 'btn')]),
     ('Connections', [('Home Assistant can find Homewave', 'ha'), ('Check ports', 'ports')]),
     ('Security', [('PIN lock', 'pin'), ('What the PIN locks', 'areas')]),
     ('Maintenance', [('Restart radio', 'restartradio'), ('Restart web page', 'restartweb'),
@@ -804,6 +810,9 @@ def _switch(what):
     if what == 'say':
         at, order = voice.where(), ['off', 'device', 'speaker']
         return 'Spoken answers: ' + {'off': 'Off', 'device': 'On the device you ask', 'speaker': 'On the speaker'}[at], 'sayset?to=' + order[(order.index(at) + 1) % 3]
+    if what == 'btn':
+        on = c.get('voice_button') is True
+        return f"Button on the Bluetooth speaker: {'On' if on else 'Off'}", f"btnset?on={0 if on else 1}"
     if what == 'voices':
         return 'Voice: ' + voice.VOICES[voice.current()].name, ''
     if what == 'xf':
@@ -886,7 +895,7 @@ def tools_menu():
             out.append('      ' + ' \u00b7 '.join(x['name'] + ', ' + (x.get('count') or states.get(x['state'], x['state'])) for x in src))
         for label, what in tools:
             at[len(out) + 1] = len(items)
-            out.append(f"   {SGR['key']}{TKEYS[len(items)]}\033[0m  {_switch(what)[0] if what in ('xf', 'plays', 'spots', 'pin', 'ha', 'say', 'voices') else label}")
+            out.append(f"   {SGR['key']}{TKEYS[len(items)]}\033[0m  {_switch(what)[0] if what in ('xf', 'plays', 'spots', 'pin', 'ha', 'say', 'voices', 'btn') else label}")
             items.append((label, what))
     sys.stdout.write("\033[H\033[2J" + '\n'.join(out) + '\n')
     try:
@@ -922,7 +931,7 @@ def tools_menu():
         return check_ports()
     if what == 'voices':
         return pick_voice()
-    if what in ('xf', 'plays', 'spots', 'ha', 'say'):
+    if what in ('xf', 'plays', 'spots', 'ha', 'say', 'btn'):
         return web(_switch(what)[1])
     if isinstance(what, str):
         return web(what)
@@ -988,7 +997,7 @@ if len(sys.argv) > 1:
     elif a in names():
         print(switch(a))
     elif a in ('next', 'prev'):
-        print(skip(1 if a == 'next' else -1) or 'Done')
+        print(skip(1 if a == 'next' else -1) or ('Next song' if a == 'next' else 'Previous song'))
     else:
         sys.exit("unknown station: " + a)
     sys.exit(0)

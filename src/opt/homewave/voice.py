@@ -366,7 +366,7 @@ def understand(text, st):
         return _do(f'Playing on {n}', 'spk/' + _q(n))
 
     # ---- something to play
-    m = re.fullmatch(r'(?:play|switch to|change to|place|played|plays) (.+)', t) \
+    m = re.fullmatch(r'(?:play|switch to|change to|place|played|plays|find|playing) (.+)', t) \
         or re.fullmatch('please (.+)', plain(text))  # what "play" is often heard as
     if not m:
         return _do("I didn't understand that")

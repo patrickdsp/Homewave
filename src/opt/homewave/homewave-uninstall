@@ -5,6 +5,8 @@ ask() { local a; read -r -p "$1 " a; [[ "$a" =~ ^[Yy] ]]; }
 echo "${B}Homewave: uninstall${X}"
 systemctl --user disable --now homewave homewave-gui homewave-web homewave-bt-watch homewave-bt-reconnect \
   homewave-refresh.timer homewave-schedule.timer homewave-airplay2 homewave-airplay2-engine >/dev/null 2>&1
+VB="$HOME/.config/wireplumber/wireplumber.conf.d/90-homewave-voice-button.conf"
+[ -f "$VB" ] && rm -f "$VB" && systemctl --user restart wireplumber
 SYSD="$HOME/.config/systemd/user"
 [ -f "$SYSD/homewave-schedule.timer" ] && mv "$SYSD/homewave-schedule.timer" "$SYSD/homewave-schedule.timer.old"
 systemctl --user daemon-reload

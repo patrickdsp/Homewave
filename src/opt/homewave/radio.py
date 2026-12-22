@@ -39,7 +39,11 @@ for _ in range(0 if os.environ.get('RADIO_WARM') or SINK else 20):
     time.sleep(1)
 if not SINK and not os.environ.get('RADIO_WARM'):
     sys.exit("speaker output not found for " + MAC)
-KEYS = {163: ["playlist-next"], 165: ["playlist-prev"], 200: ["cycle", "pause"], 201: ["cycle", "pause"]}
+# the media buttons of a Bluetooth speaker or headset (AVRCP), as Linux names them. A speaker does not always know whether
+# music plays, so its play and its pause both do the other of the two
+_PP, _STOP = ["cycle", "pause"], ["set_property", "pause", True]
+KEYS = {163: ["playlist-next"], 165: ["playlist-prev"], 164: _PP, 200: _PP, 201: _PP, 207: _PP, 119: _PP, 166: _STOP, 128: _STOP,
+        208: ["seek", 10, "relative"], 159: ["seek", 10, "relative"], 168: ["seek", -10, "relative"], 158: ["seek", -10, "relative"]}
 CFG = os.path.expanduser('~/Homewave')
 sys.path.insert(0, '/opt/homewave')
 import radiocfg
