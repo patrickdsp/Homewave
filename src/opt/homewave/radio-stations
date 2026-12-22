@@ -24,7 +24,6 @@ GEN = CFG + '/stations-generated.json'
 MAP = {
  "yacht rock": [
   "Yacht Rock",
-  "Funk",
   "Easy Listening",
   "style:Soft Rock",
   "style:AM Pop",
@@ -389,7 +388,6 @@ MAP = {
   "style:Ambient Pop",
   "style:Experimental Ambient",
   "style:Minimalism",
-  "style:Obscuro",
   "style:Contemporary Instrumental",
   "style:Dark Ambient",
   "-Techno",
