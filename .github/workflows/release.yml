@@ -1,6 +1,7 @@
 # Builds the Homewave packages for a release and attaches them to it:
 #   homewave_<version>_all.deb                  any Debian or Ubuntu, without AirPlay 2
 #   homewave_<version>+<system>_<arch>.deb      with AirPlay 2, for Ubuntu 26.04 and Debian 13 on amd64 and arm64
+#   SHA256SUMS                                  their checksums, for docs/install.sh
 # Runs when a release is published, or by hand (Actions > Release packages > Run workflow) for an existing tag.
 name: Release packages
 
@@ -65,6 +66,44 @@ jobs:
       - name: Voice control in ${{ matrix.image }}
         run: docker run --rm -v "$PWD:/src:ro" -w /src ${{ matrix.image }} bash packaging/check-voice.sh
 
+  # from nothing to a radio that plays, with the one line from the README, and an update of the version before this one.
+  # Says whether it works, and holds nothing up either: run it for a branch before a release
+  install:
+    needs: [all, airplay2]
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['ubuntu:26.04', 'debian:13', 'ubuntu:24.04']
+        runner: ['ubuntu-24.04', 'ubuntu-24.04-arm']
+        over: ['nothing']
+        include:
+          - {image: 'debian:12', runner: 'ubuntu-24.04', over: 'nothing'}
+          - {image: 'ubuntu:22.04', runner: 'ubuntu-24.04', over: 'nothing'}
+          - {image: 'ubuntu:26.04', runner: 'ubuntu-24.04', over: 'the version before'}
+          - {image: 'debian:13', runner: 'ubuntu-24.04', over: 'the version before'}
+          - {image: 'ubuntu:24.04', runner: 'ubuntu-24.04', over: 'the version before'}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: deb-*
+          merge-multiple: true
+          path: dist
+      - name: The version before this one
+        if: matrix.over != 'nothing'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          this=v$(sed -n 's/^Version: //p' src/DEBIAN/control)
+          before=$(gh release list -R "$REPO" --exclude-drafts --limit 9 --json tagName --jq "map(.tagName) - [\"$this\"] | .[0]")
+          gh release download "$before" -R "$REPO" -p '*.deb' -D older
+      - name: Install on ${{ matrix.image }}, over ${{ matrix.over }}
+        run: python3 packaging/check-install.py ${{ matrix.image }} ${{ matrix.over != 'nothing' && 'older' || '' }}
+
   attach:
     needs: [all, airplay2]
     if: ${{ !cancelled() }}
@@ -79,9 +118,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ls -l dist
+          (cd dist && sha256sum *.deb > SHA256SUMS && cat SHA256SUMS)
           if ! gh release view "$TAG" -R "${{ github.repository }}" >/dev/null 2>&1; then
             echo "No release named $TAG: a test build. The packages stay with this run (Artifacts)."
             exit 0
           fi
-          gh release upload "$TAG" dist/*.deb --clobber -R "${{ github.repository }}"
+          gh release upload "$TAG" dist/*.deb dist/SHA256SUMS --clobber -R "${{ github.repository }}"

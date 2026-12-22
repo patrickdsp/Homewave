@@ -30,7 +30,7 @@ class Plex:
 
     A song's 'genre' is the one of its album. It has that one itself too, unless 'own' says another, or None. 'rating': 0 to 10."""
 
-    def __init__(self, tracks, playlists=None, one_filter=False):
+    def __init__(self, tracks, playlists=None, one_filter=False, port=0):
         self.tracks, self.playlists, self.deleted, self.extra = tracks, playlists or {}, [], {}  # extra: path -> answer
         self.one_filter = one_filter  # a Plex that looks at one genre filter only, whatever else it is asked
         self.sent = 0  # songs told, over all questions
@@ -51,7 +51,7 @@ class Plex:
                 self.send_response(200)
                 self.end_headers()
 
-        self.srv = ThreadingHTTPServer(('127.0.0.1', 0), H)
+        self.srv = ThreadingHTTPServer(('127.0.0.1', port), H)
         self.url = 'http://127.0.0.1:%d' % self.srv.server_port
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
 
