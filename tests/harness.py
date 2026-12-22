@@ -19,10 +19,14 @@ def track(key, artist, album, n, year, genre='Jazz', by=''):
 
 
 class Plex:
-    """Just enough of Plex for building stations: one music library, its genres, and playlists."""
+    """Just enough of Plex for building stations: one music library, its genres, and playlists.
 
-    def __init__(self, tracks, playlists=None):
+    A song's 'genre' is the one of its album. It has that one itself too, unless 'own' says another, or None. 'rating': 0 to 10."""
+
+    def __init__(self, tracks, playlists=None, one_filter=False):
         self.tracks, self.playlists, self.deleted, self.extra = tracks, playlists or {}, [], {}  # extra: path -> answer
+        self.one_filter = one_filter  # a Plex that looks at one genre filter only, whatever else it is asked
+        self.sent = 0  # songs told, over all questions
         plex = self
 
         class H(BaseHTTPRequestHandler):
@@ -52,10 +56,16 @@ class Plex:
         start = int((qs or {}).get('X-Plex-Container-Start', ['0'])[0])
         size = int((qs or {}).get('X-Plex-Container-Size', ['100000'])[0])
         part = tracks[start:start + size]
+        self.sent += len(part)
         rows = ''.join(f'<Track ratingKey="{t["key"]}" title="song{t["key"]}" grandparentTitle={quoteattr(t["artist"])} '
-                       f'parentTitle={quoteattr(t["album"])} parentIndex="1" index="{t["n"]}"' + (f' originalTitle={quoteattr(t["by"])}' if t.get('by') else '') + '>'
-                       f'<Media><Part file={quoteattr(t["file"])}/></Media></Track>' for t in part)
+                       f'parentTitle={quoteattr(t["album"])} parentIndex="1" index="{t["n"]}"' + (f' originalTitle={quoteattr(t["by"])}' if t.get('by') else '')
+                       + (f' userRating="{t["rating"]}"' if t.get('rating') else '') + '>'
+                       f'<Media><Part file={quoteattr(t["file"])}/></Media>' + ('<Genre/>' if self.own(t) else '') + '</Track>' for t in part)
         return f'<MediaContainer size="{len(part)}" totalSize="{len(tracks)}">{rows}</MediaContainer>'
+
+    @staticmethod
+    def own(t):
+        return t.get('own', t['genre'])
 
     def artists(self):
         return list(enumerate(sorted({t['artist'] for t in self.tracks})))
@@ -72,7 +82,7 @@ class Plex:
         if m:
             by = {t['key']: t for t in self.tracks}
             return self.xml([by[str(k)] for k in self.playlists[m.group(1)]])
-        genres = sorted({t['genre'] for t in self.tracks})
+        genres = sorted({g for t in self.tracks for g in (t['genre'], self.own(t)) if g})
         if u.path == '/library/sections/1/genre':
             return '<MediaContainer>' + ''.join(f'<Directory title="{g}" key="{i}"/>' for i, g in enumerate(genres)) + '</MediaContainer>'
         styles = sorted({s for t in self.tracks for s in t.get('styles', ())})
@@ -83,18 +93,25 @@ class Plex:
         if u.path == '/library/sections':
             return '<MediaContainer><Directory key="1" type="artist" title="Music"/></MediaContainer>'
         if u.path == '/library/sections/1/all':
-            ids = (qs.get('track.genre') or qs.get('album.genre') or [None])[0]
-            want = [genres[int(i)] for i in ids.split(',')] if ids else genres
             one = lambda k: qs.get(k, [''])[0]
             has = lambda v: one('title').lower() in v.lower()
             if one('type') == '8':
                 return '<MediaContainer>' + ''.join(f'<Directory ratingKey="ar-{i}" type="artist" title={quoteattr(a)}/>' for i, a in self.artists() if has(a)) + '</MediaContainer>'
             if one('type') == '9':
                 return '<MediaContainer>' + ''.join(f'<Directory ratingKey="al-{i}" type="album" title={quoteattr(b)} parentTitle={quoteattr(a)}/>' for i, (a, b) in self.albums() if has(b)) + '</MediaContainer>'
-            t = [t for t in self.tracks if t['genre'] in want]
+            t = self.tracks
+            for k, of in (('track.genre', self.own), ('album.genre', lambda x: x['genre'])):
+                for q, inside in ((k, True), (k + '!', False)):
+                    for v in qs.get(q, [])[:1 if self.one_filter else None]:
+                        ask = {genres[int(i)] for i in v.split(',')}
+                        t = [x for x in t if (of(x) in ask) == inside]
+                if self.one_filter and k in qs:
+                    break
+            if 'track.userRating>>' in qs:  # more than
+                t = [x for x in t if x.get('rating') and x['rating'] > float(one('track.userRating>>'))]
             for k, inside in (('album.style', True), ('album.style!', False)):
-                if k in qs:
-                    ask = {styles[int(i)] for i in one(k).split(',')}
+                for v in qs.get(k, []):
+                    ask = {styles[int(i)] for i in v.split(',')}
                     t = [x for x in t if bool(ask & set(x.get('styles', ()))) == inside]
             if 'artist.id' in qs:
                 t = [x for x in t if any(f'ar-{i}' in one('artist.id').split(',') and a == x['artist'] for i, a in self.artists())]

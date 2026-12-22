@@ -86,6 +86,45 @@ class Named(unittest.TestCase):
 
 
 
+class Asked(unittest.TestCase):
+    """Plex is asked for the songs a station needs, not for whole genres to leave out, and the station is the same."""
+
+    def songs(self, many):
+        """Four songs of each kind to look at, among MANY others; 'own' is the genre of the song itself, when not its album's."""
+        kinds = [dict(genre='Jazz'), dict(genre='Jazz', own=None), dict(genre='Jazz', own='Rock'), dict(genre='Rock', own='Jazz'), dict(genre='Rock'),
+                 dict(genre='Rock', styles=['Swing']), dict(genre='Pop', styles=['Swing', 'Lounge']), dict(genre='Pop', own=None, styles=['Lounge'], rating=10)]
+        out = [dict(track(8 * n + i + 1, f'Artist {i}', 'Album', n, 1990), **k) for i, k in enumerate(kinds) for n in range(4)]
+        return out + [track(100 + i, 'Many', f'Album {i // 20}', i, 1990) for i in range(many)]
+
+    def kinds(self, spec, plex):
+        """Which kinds (0 to 7) a station has, all four songs of each, or 'Many' for the others."""
+        box = Sandbox(plex.url, stations={'mine': spec})
+        self.addCleanup(box.close)
+        got = [f.split('/')[2] for f in box.build('mine')]
+        self.assertTrue(all(got.count(a) == 4 for a in set(got) - {'Many'}), got)
+        return sorted({a.removeprefix('Artist ') for a in got})
+
+    def test_the_same_station_whatever_plex_can_do(self):
+        for many, one_filter in ((0, False), (1200, False), (1200, True)):  # few and many songs; and a Plex that takes one of two genre filters
+            plex = Plex(self.songs(many), one_filter=one_filter)
+            self.addCleanup(plex.close)
+            m = ['Many'] if many else []
+            for spec, want in ((['Jazz'], ['0', '1', '3'] + m),  # a song with a genre of its own goes by that
+                               (['Rock', '-Jazz'], ['4', '5']),  # left out: by the song's genre and by the album's
+                               (['style:Swing', '-Rock'], ['6']), (['Jazz', 'style:Lounge', '-style:Swing'], ['0', '1', '3', '7'] + m),
+                               (['rating:=5'], ['7']), (['rating:=5', '-style:Lounge'], [])):
+                if want:
+                    self.assertEqual(want, self.kinds(spec, plex), (spec, many, one_filter))
+
+    def test_few_songs_are_sent_for_a_small_station(self):
+        plex = Plex(self.songs(1500))
+        self.addCleanup(plex.close)
+        for spec, most in ((['Rock', '-Jazz'], 60), (['rating:=5'], 10), (['Jazz'], 1600)):
+            plex.sent = 0
+            self.kinds(spec, plex)
+            self.assertLessEqual(plex.sent, most, spec)
+
+
 class Count(unittest.TestCase):
     """The number of songs in the editor is the number the station gets."""
 

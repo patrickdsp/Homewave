@@ -2,7 +2,7 @@ import glob, json, math, os, random, re, socket, struct, subprocess, sys, thread
 import xml.etree.ElementTree as ET
 
 SOCK = '/tmp/radio-mpv.sock'
-MAC = subprocess.run(['/opt/homewave/radio-speaker'], capture_output=True, text=True).stdout.strip()
+MAC = '' if os.environ.get('RADIO_WARM') else subprocess.run(['/opt/homewave/radio-speaker'], capture_output=True, text=True).stdout.strip()
 
 def sink_for(mac):
     if mac.startswith(('airplay:', 'line:', 'cast:')) or mac == 'aes67':
@@ -89,9 +89,23 @@ if not os.environ.get('RADIO_WARM'):
     except OSError:
         pass
 
+USED = ('ratingKey', 'title', 'originalTitle', 'grandparentTitle', 'parentTitle', 'parentIndex', 'index', 'userRating')
+
+
+def slim(root):
+    """Only what is used of each song. Plex tells ten times as much, which adds up with a whole library."""
+    for t in root.iter('Track'):
+        inside = [ET.Element('Part', {'file': p.get('file')}) for p in t.iter('Part') if p.get('file')]
+        if t.find('Genre') is not None:
+            inside.append(ET.Element('Genre'))
+        t.attrib = {k: t.get(k) for k in USED if t.get(k) is not None}
+        t[:] = inside
+    return root
+
+
 def get(path, base=BASE):
     sep = '&' if '?' in path else '?'
-    return ET.parse(urllib.request.urlopen(f"{base}{path}{sep}X-Plex-Token={tok}")).getroot()
+    return slim(ET.parse(urllib.request.urlopen(f"{base}{path}{sep}X-Plex-Token={tok}")).getroot())
 
 def sections():
     return [b for b, _ in SECTIONS]
@@ -242,15 +256,51 @@ if bookmode and '~' in bk:  # a show of another source, such as a podcast: it kn
 MOODF = radiocfg.MOOD_FIELDS
 
 
-def named_songs(entry, b):
+ASKED = {}  # library: what its songs were asked for with, and how many came
+
+
+def songs(flt, b, paged=True):
+    """The songs of one library with this Plex filter, for the station."""
+    r = get_all(f'/all?type=10&{flt}', base=b) if paged else get(f'/all?type=10&{flt}', b)
+    ASKED.setdefault(b, []).append((flt, len(r)))
+    return r
+
+
+def album_genre(ids, b):
+    """The songs of one library whose album has one of these genres. Those that have it themselves came with track.genre already; in
+    a big library that is nearly all of them, so they are not asked for again, if this Plex can tell the two apart."""
+    def count(f):
+        r = get(f'/all?type=10&{f}&X-Plex-Container-Start=0&X-Plex-Container-Size=0', b)
+        return int(r.get('totalSize') or r.get('size') or 0)
+    f, rest = f'album.genre={ids}', f'album.genre={ids}&track.genre!={ids}'
+    n = count(f)
+    return songs(rest if n > 1000 and count(f'{f}&track.genre={ids}') + count(rest) == n else f, b, False)
+
+
+def leave_out(flt, b):
+    """ratingKeys of the songs with this filter: only those the station would have, which can be a few of tens of thousands."""
+    asked = ASKED.get(b)  # None: every song of this library, so everything with this filter counts
+    if asked is not None and len(asked) <= 6:
+        out, kind = set(), flt.split('=')[0]
+        for f, n in asked:
+            r = get_all(f'/all?type=10&{f}&{flt}', base=b)
+            if n and len(r) >= n and kind in f:
+                break  # every one of them: this Plex may take only one of two filters of a kind
+            out.update(t.get('ratingKey') for t in r.iter('Track'))
+        else:
+            return out
+    return {t.get('ratingKey') for t in get_all(f'/all?type=10&{flt}', base=b).iter('Track')}
+
+
+def named_songs(entry, b, ask=lambda f, b: get_all(f'/all?type=10&{f}', base=b)):
     """The songs of an artist or album ('artist:Name', 'album:Title~Artist') in one library, guest songs of an artist included."""
     out = []
     f = radiocfg.named_filter(entry, lambda p: get(p, b))
     if f:
-        out.append(get_all(f'/all?type=10&{f}', base=b))
+        out.append(ask(f, b))
     if entry.lstrip('-').startswith('artist:'):
         p, mine = radiocfg.named_guest(entry)
-        r = get_all(p, base=b)
+        r = ask(p.split('&', 1)[1], b)
         for t in list(r):
             if not mine(t):
                 r.remove(t)
@@ -267,16 +317,16 @@ def excluded(xg, xs, xm=(), xn=()):
             ids = ','.join(gkeys[g] for g in xg if g in gkeys)
             if ids:
                 for f in ('track.genre', 'album.genre'):
-                    ex.update(t.get('ratingKey') for t in get_all(f"/all?type=10&{f}={ids}", base=b).iter('Track'))
+                    ex |= leave_out(f'{f}={ids}', b)
             skeys = {d.get('title'): d.get('key') for d in get('/style', b).iter('Directory')}
             ids = ','.join(skeys[x] for x in xs if x in skeys)
             if ids:
-                ex.update(t.get('ratingKey') for t in get_all(f"/all?type=10&album.style={ids}", base=b).iter('Track'))
+                ex |= leave_out(f'album.style={ids}', b)
             if xm:
                 mkeys = {d.get('title'): d.get('key') for d in get('/mood', b).iter('Directory')}
                 ids = ','.join(mkeys[x] for x in xm if x in mkeys)
                 for f in (MOODF if ids else ()):
-                    ex.update(t.get('ratingKey') for t in get_all(f"/all?type=10&{f}={ids}", base=b).iter('Track'))
+                    ex |= leave_out(f'{f}={ids}', b)
             for e in xn:
                 for r in named_songs(e, b):
                     ex.update(t.get('ratingKey') for t in r.iter('Track'))
@@ -375,8 +425,8 @@ elif spec and all(x.startswith('decade:') for x in spec):
 elif spec == ['*'] or _decade:
     parts = []
     for b in sections():
-        try:
-            parts.append(get_all("/all?type=10", base=b))
+        try:  # with a rating rule: only the songs that have a rating (Plex: more than -1), the rule itself is looked at below
+            parts.append(songs('track.userRating%3E%3E=-1', b) if RATING else get_all("/all?type=10", base=b))
         except OSError:
             if b == BASE:
                 raise
@@ -402,13 +452,14 @@ else:
     moods = [g[5:] for g in spec if g.startswith('mood:')]
     xn = [g for g in spec if g.startswith(('-artist:', '-album:'))]
     for b in sections():
+        ASKED[b] = []
         try:
             keys = {d.get('title'): d.get('key') for d in get('/genre', b).iter('Directory')}
             have = [g for g in genres if g in keys]
             if have:
                 ids = ','.join(keys[g] for g in have)
-                found.append(get(f"/all?type=10&track.genre={ids}", b))
-                ar = get(f"/all?type=10&album.genre={ids}", b)
+                found.append(songs(f'track.genre={ids}', b, False))
+                ar = album_genre(ids, b)
                 for t in list(ar):
                     if t.find('Genre') is not None:
                         ar.remove(t)
@@ -418,17 +469,17 @@ else:
                 skeys = {d.get('title'): d.get('key') for d in get('/style', b).iter('Directory')}
                 shave = [x for x in styles if x in skeys]
                 if shave:
-                    found.append(get_all(f"/all?type=10&album.style={','.join(skeys[x] for x in shave)}", base=b))
+                    found.append(songs(f"album.style={','.join(skeys[x] for x in shave)}", b))
                     seen.update('style:' + x for x in shave)
             if moods:
                 mkeys = {d.get('title'): d.get('key') for d in get('/mood', b).iter('Directory')}
                 mhave = [x for x in moods if x in mkeys]
                 for f in (MOODF if mhave else ()):
-                    found.append(get_all(f"/all?type=10&{f}={','.join(mkeys[x] for x in mhave)}", base=b))
+                    found.append(songs(f"{f}={','.join(mkeys[x] for x in mhave)}", b))
                     seen.update('mood:' + x for x in mhave)
             for e in spec:
                 if e.startswith(radiocfg.NAMED):
-                    rs = [r for r in named_songs(e, b) if len(r)]
+                    rs = [r for r in named_songs(e, b, songs) if len(r)]
                     found += rs
                     if rs:
                         seen.add(e)
