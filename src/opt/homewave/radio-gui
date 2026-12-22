@@ -1413,6 +1413,53 @@ def set_rate(rate):
         R['send'](['set_property', 'pause', False])
     print('browser stream now at', rate, 'Hz', flush=True)
 
+AHEAD = 200  # songs
+RATES = {}   # file: its sample rate, 0 when it cannot be told
+RATED = [None]  # the player (its pid) the rate was chosen for
+
+def file_rate(path):
+    if path not in RATES:
+        rate = 0
+        if path.startswith('/'):
+            try:
+                import mutagen
+                rate = int(getattr(getattr(mutagen.File(path), 'info', None), 'sample_rate', 0) or 0)
+            except Exception:
+                pass
+        if len(RATES) > 50000:
+            RATES.clear()
+        RATES[path] = rate
+    return RATES[path]
+
+def need_rate(now):
+    """The rate for the browser's output, with a song of rate now. Another rate means a new output, and a gap in the sound,
+    so with crossfade on it is the highest one of the songs to come: each plays in full and nothing stops in between."""
+    if radiocfg.crossfade() <= 0:
+        return now
+    files = []
+
+    def look():
+        n, pos = R['q']('playlist-count') or 0, R['q']('playlist-pos') or 0
+        for k in range(min(n, AHEAD)):
+            files.append(R['q']('playlist/%d/filename' % ((pos + k) % n)) or '')
+            file_rate(files[-1])
+
+    def quiet():
+        try:
+            look()
+        except OSError:
+            pass
+    t = threading.Thread(target=quiet, daemon=True)  # a slow disk: what is known by then, the rest is read for next time
+    t.start()
+    t.join(1.5)
+    return max([now] + [RATES.get(f) or 0 for f in list(files)])
+
+def rate_fits(r):
+    """Can the song of rate r go on in the output there is? With crossfade on, a higher rate than needed stays."""
+    if radiocfg.crossfade() <= 0:
+        return r == WEBRATE[0]
+    return R['q']('pid') == RATED[0] and r <= (WEBRATE[0] or 0)
+
 def rate_watch():
     while True:
         time.sleep(0.4)
@@ -1420,17 +1467,22 @@ def rate_watch():
             if not os.path.exists(LISTEN):
                 continue
             r = mpv_rate()
-            if r and r != WEBRATE[0]:
+            if r and not rate_fits(r):
                 with RLOCK:
-                    if os.path.exists(LISTEN) and mpv_rate() == r and r != WEBRATE[0]:
-                        set_rate(r)
+                    if os.path.exists(LISTEN) and mpv_rate() == r and not rate_fits(r):
+                        pid, rate = R['q']('pid'), need_rate(r)
+                        if rate != WEBRATE[0]:
+                            set_rate(rate)
+                        RATED[0] = pid
         except Exception as e:
             print('rate_watch:', e, flush=True)
 
 def listen_on(lid=None):
     OWNER[0] = lid
     with RLOCK:
-        rate = mpv_rate() or WEBRATE[0] or 44100
+        now = mpv_rate()
+        rate = need_rate(now) if now else WEBRATE[0] or 44100
+        RATED[0] = R['q']('pid') if now else None  # no song yet: rate_watch chooses when there is one
         if 'radio_web' not in pa_sinks() or sink_rate() != rate:
             make_sink(rate)
         else:
