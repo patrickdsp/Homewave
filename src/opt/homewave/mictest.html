@@ -1,0 +1,40 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Homewave microphone test</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes">
+<!-- Only for trying out voice control: does this browser give the microphone to a page with Homewave's own certificate?
+     The recording stays in the browser. Nothing is sent to the server. -->
+<style>
+body{margin:0;padding:24px 18px;background:#0e1014;color:#cdd2da;font:16px/1.45 -apple-system,system-ui,sans-serif;text-align:center}
+h1{font-size:20px;margin:0 0 6px}p{margin:6px auto;max-width:420px;color:#9aa3b0}
+#b{width:150px;height:150px;margin:24px auto;border:0;border-radius:50%;background:#5a9be2;color:#fff;font:600 17px/1.3 inherit;font-family:inherit;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
+#b.on{background:#df6f68}#b:disabled{background:#333a45}
+#l{height:10px;max-width:300px;margin:0 auto 18px;border-radius:5px;background:#222833;overflow:hidden}#l i{display:block;height:100%;width:0;background:#5fcf8a}
+#r{max-width:420px;margin:14px auto;padding:12px 14px;border-radius:12px;background:#1a1f27;text-align:left;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+a{color:#5a9be2}audio{width:100%;max-width:320px}
+</style></head><body><h1>Microphone test</h1><p id="t">Hold the button, say something, and let go. You then hear yourself. Do it twice.</p>
+<button id="b" type="button">Hold<br>and speak</button><div id="l"><i></i></div><audio id="a" controls hidden></audio><div id="r"></div>
+<script>
+const $=i=>document.getElementById(i),R=[],say=t=>{R.push(t);$('r').textContent=R.join('\n');};
+let n=0,held=false,st=null,ctx=null,rec=null,parts=[],peak=0,t0=0,t1=0,raf=0,max=0,busy=false;
+const ios=(navigator.userAgent.match(/OS (\d+[_\d]*) like Mac/)||navigator.userAgent.match(/Version\/([\d.]+)/)||[])[1];
+say('Page: '+location.protocol.replace(':','')+', secure: '+(isSecureContext?'yes':'no')+(navigator.standalone?', from the Home Screen':''));
+say('Browser: '+(ios?ios.replace(/_/g,'.')+' ':'')+(/CriOS|Chrome/.test(navigator.userAgent)?'Chrome':/FxiOS|Firefox/.test(navigator.userAgent)?'Firefox':'Safari')+', touch: '+navigator.maxTouchPoints);
+if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){$('b').disabled=true;say('Result: NO, this page is not offered a microphone');
+ if(location.protocol==='http:'){$('t').textContent='The microphone needs the https address: ';const a=document.createElement('a');a.href='https://'+location.host+location.pathname;a.textContent='open it';$('t').append(a);}}
+function off(){clearTimeout(max);cancelAnimationFrame(raf);$('l').firstChild.style.width=0;if(st)st.getTracks().forEach(t=>t.stop());st=null;if(ctx)ctx.close();ctx=null;$('b').classList.remove('on');}
+async function down(){if(held||busy)return;held=busy=true;n++;t0=performance.now();parts=[];peak=0;$('b').classList.add('on');
+ try{st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});}
+ catch(e){say('Try '+n+': NO, '+e.name+': '+e.message);held=busy=false;off();return;}
+ const wait=Math.round(performance.now()-t0);
+ if(!held){say('Try '+n+': microphone allowed after '+wait+' ms, but the button was no longer held. Hold it again.');busy=false;off();return;}
+ try{ctx=new (window.AudioContext||window.webkitAudioContext)();const an=ctx.createAnalyser(),d=new Float32Array(an.fftSize);ctx.createMediaStreamSource(st).connect(an);
+  const tick=()=>{an.getFloatTimeDomainData(d);let m=0;for(const x of d)m=Math.max(m,Math.abs(x));peak=Math.max(peak,m);$('l').firstChild.style.width=Math.min(100,m*140)+'%';raf=requestAnimationFrame(tick);};tick();
+  rec=new MediaRecorder(st);rec.ondataavailable=e=>{if(e.data.size)parts.push(e.data);};const rate=ctx.sampleRate;
+  rec.onstop=()=>{const s=(t1-t0-wait)/1000,b=new Blob(parts,{type:rec.mimeType});say('Try '+n+': YES, '+s.toFixed(1)+' s, ready after '+wait+' ms, loudest '+Math.round(peak*100)+'%, '+rate+' Hz, '+(rec.mimeType||'?')+', '+Math.round(b.size/1024)+' kB'+(peak<.01?' (SILENT)':''));
+   if($('a').src)URL.revokeObjectURL($('a').src);$('a').hidden=false;$('a').src=URL.createObjectURL(b);$('a').play().catch(()=>{});busy=false;off();};
+  rec.start();max=setTimeout(up,20000);}
+ catch(e){say('Try '+n+': allowed, but recording failed: '+e.name+': '+e.message);held=busy=false;off();}}
+function up(){if(!held)return;held=false;t1=performance.now();if(rec&&rec.state==='recording')rec.stop();}
+$('b').addEventListener('pointerdown',e=>{e.preventDefault();try{$('b').setPointerCapture(e.pointerId);}catch(x){}down();});
+['pointerup','pointercancel','lostpointercapture'].forEach(k=>$('b').addEventListener(k,up));
+$('b').addEventListener('contextmenu',e=>e.preventDefault());document.addEventListener('visibilitychange',()=>{if(document.hidden)up();});
+</script></body></html>

@@ -6684,7 +6684,9 @@ class H(BaseHTTPRequestHandler):
         self.wfile.write(b)
 
     def do_GET(self):
-        if self.path == '/api/state':
+        if self.path == '/mic-test':  # only while voice control is being tried out
+            self.out(open(os.path.join(os.path.dirname(os.path.realpath(__file__)), 'mictest.html')).read(), 'text/html; charset=utf-8')
+        elif self.path == '/api/state':
             with LOCK:
                 d = state()
             # 0: no PIN, 1: locked, 2: this browser is unlocked
