@@ -1,5 +1,5 @@
 """Voice control: what sentences mean, that a recording stays in memory, and that the music always comes back up."""
-import http.client, json, os, socket, ssl, subprocess, sys, tempfile, threading, time, unittest
+import hashlib, http.client, json, os, socket, ssl, subprocess, sys, tempfile, threading, time, unittest
 from harness import SRC, Plex, Sandbox, WebPlayer, track
 sys.path.insert(0, SRC)
 import voice
@@ -67,11 +67,11 @@ class Sentences(unittest.TestCase):
         self.assertLess(time.time() - t, 8)
 
     def test_title_and_artist(self):
-        songs = [('Take Five', 'The Dave Brubeck Quartet', 1), ('Take Five', 'Al Jarreau', 2), ('Stand by Me', 'Ben E. King', 3)]
-        self.assertEqual(voice.best_by('take five by dave brubek', songs)[1], 1)
-        self.assertEqual(voice.best_by('take five by al jarreau', songs)[1], 2)
-        self.assertEqual(voice.best_by('stand by me', songs)[1], 3)
-        self.assertEqual(voice.best_by('stand by me by ben e king', songs)[1], 3)
+        songs = [('Take Five', 1, 'The Dave Brubeck Quartet'), ('Take Five', 2, 'Al Jarreau'), ('Stand by Me', 3, 'Ben E. King')]
+        self.assertEqual(voice.Names(songs).best_by('take five by dave brubek')[1], 1)
+        self.assertEqual(voice.Names(songs).best_by('take five by al jarreau')[1], 2)
+        self.assertEqual(voice.Names(songs).best_by('stand by me')[1], 3)
+        self.assertEqual(voice.Names(songs).best_by('stand by me by ben e king')[1], 3)
 
 
 class Gone(unittest.TestCase):
@@ -214,18 +214,18 @@ class Spoken(Music):
     def setUp(self):
         super().setUp()
         d = self.dir.name
-        self.keep = voice.PIPER, voice.VOICE, voice.duck, os.environ['PATH']
-        voice.PIPER, voice.VOICE, voice.duck = d + '/python', d + '/voice.onnx', voice.Duck()
+        self.keep = voice.PIPER, voice.DIR, voice.duck, os.environ['PATH']
+        voice.PIPER, voice.DIR, voice.duck = d + '/python', d, voice.Duck()
         os.environ['PATH'] = d + ':' + os.environ['PATH']
         for name, text in (('python', 'import sys\nt = sys.stdin.readline()\nsys.stdout.buffer.write(b"xy" * 1000 * len(t))'),
                            ('pacat', f'import sys, time\nn = len(sys.stdin.buffer.read())\ntime.sleep(.6)\nopen({d + "/played"!r}, "a").write(sys.argv[2] + " " + str(n) + "\\n")')):
             open(f'{d}/{name}', 'w').write('#!/usr/bin/python3\n' + text)
             os.chmod(f'{d}/{name}', 0o755)
-        open(voice.VOICE, 'w').close()
-        open(voice.VOICE + '.json', 'w').write('{"audio": {"sample_rate": 22050}}')
+        open(d + '/en_GB-alba-medium.onnx', 'w').close()
+        open(d + '/en_GB-alba-medium.onnx.json', 'w').write('{"audio": {"sample_rate": 22050}}')
 
     def tearDown(self):
-        voice.PIPER, voice.VOICE, voice.duck, os.environ['PATH'] = self.keep
+        voice.PIPER, voice.DIR, voice.duck, os.environ['PATH'] = self.keep
         super().tearDown()
 
     def test_music_is_down_only_while_it_speaks(self):
@@ -255,6 +255,66 @@ class Spoken(Music):
         a = voice.Answers()
         k = a.keep('Paused')
         self.assertEqual((a.take(k), a.take(k), a.take('x')), ('Paused', None, None))
+
+
+class Voices(unittest.TestCase):
+    """Another voice is downloaded, checked, and only then used."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        d = self.dir.name
+        self.was = {k: getattr(voice, k) for k in ('DIR', 'FROM', 'VOICES')}, voice.radiocfg.load, voice.radiocfg.save, voice.radiocfg.fresh
+        self.conf = {}
+        voice.radiocfg.load = voice.radiocfg.fresh = lambda: self.conf
+        voice.radiocfg.save = lambda c: None
+        os.makedirs(d + '/web/a')
+        for n, t in (('one.onnx', b'sound' * 1000), ('one.onnx.json', b'{}'), ('two.onnx', b'broken'), ('two.onnx.json', b'{}')):
+            open(f'{d}/web/a/{n}', 'wb').write(t)
+        sha = lambda b: hashlib.sha256(b).hexdigest()
+        voice.DIR, voice.FROM = d + '/voices', f'file://{d}/web/'
+        voice.VOICES = {'one': ('One', 'English', 'CC0', 'a/', 5000, sha(b'sound' * 1000), sha(b'{}')),
+                        'two': ('Two', 'English', 'CC0', 'a/', 5000, sha(b'whole'), sha(b'{}'))}
+
+    def tearDown(self):
+        for k, v in self.was[0].items():
+            setattr(voice, k, v)
+        voice.radiocfg.load, voice.radiocfg.save, voice.radiocfg.fresh = self.was[1:]
+        self.dir.cleanup()
+
+    def get(self, v):
+        voice.pick(v)
+        t = time.time()
+        while voice.GET['id'] and time.time() - t < 10:
+            time.sleep(.02)
+
+    def test_pick_use_remove(self):
+        self.assertIsNone(voice.current())
+        self.assertEqual(voice.pick('../../etc'), 'Unknown voice')
+        self.get('one')
+        self.assertEqual((voice.current(), self.conf['voice'], voice.GET['error']), ('one', 'one', ''))
+        self.assertIn('in use', voice.remove('one'))
+        for x in ('', '.json'):
+            open(f'{voice.DIR}/two.onnx{x}', 'w').close()
+        self.assertEqual(voice.pick('two'), 'Voice: Two')
+        self.assertEqual(voice.remove('one'), 'One removed')
+        self.assertEqual([(v['id'], v['have'], v['cur']) for v in voice.voices()], [('one', False, False), ('two', True, True)])
+
+    def test_listen_first(self):
+        heard = []
+        self.assertIn('then you hear it', voice.pick('one', heard.append))
+        t = time.time()
+        while voice.GET['id'] and time.time() - t < 10:
+            time.sleep(.02)
+        self.assertEqual(voice.pick('one', heard.append), '')
+        self.assertEqual(heard, ['one', 'one'])
+        self.assertNotIn('voice', self.conf)  # listening does not pick it
+
+    def test_a_broken_download_is_not_used(self):
+        self.get('two')
+        self.assertIn('could not be downloaded', voice.GET['error'])
+        self.assertFalse(voice.have('two'))
+        self.assertFalse(any(f.endswith(('.part', '.onnx')) for f in os.listdir(voice.DIR)))
+        self.assertNotIn('voice', self.conf)
 
 
 class Page(unittest.TestCase):
@@ -331,9 +391,9 @@ class Page(unittest.TestCase):
         self.assertEqual(self.ask('voicesay?k=Hello&ok=1')[1], {'spoken': False})
         self.assertTrue(self.say('Next song')['k'])
         self.assertIn('only shown', self.web.post('sayset?on=0')['status'])
-        self.assertFalse(json.loads(self.web.get('/api/spots'))['say'])
+        self.assertFalse(json.loads(self.web.get('/api/voices'))['say'])
         self.web.post('sayset?on=1')
-        self.assertTrue(json.loads(self.web.get('/api/spots'))['say'])
+        self.assertTrue(json.loads(self.web.get('/api/voices'))['say'])
 
     def test_the_pin_lock_holds(self):
         self.model()

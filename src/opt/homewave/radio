@@ -4,7 +4,7 @@ import urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 sys.path.insert(0, '/opt/homewave')
 import folders, radiocfg, sources
-import pinlock
+import pinlock, voice
 PLEX = radiocfg.plex()
 
 def mac():
@@ -776,6 +776,7 @@ TKEYS = '123456789abcdefgjkmn'  # without h and i, which are Home and Settings
 TOOLS = [
     ('Speakers', [('Add, change or remove speakers', ['radio-setup', 'speakers'])]),
     ('Playback', [('Crossfade between songs', 'xf'), ('Forget resume spots', 'spots'), ('Count as played', 'plays')]),
+    ('Voice control', [('Speak the answers', 'say'), ('Voice', 'voices')]),
     ('Schedule and night', [('Start and stop times', ['radio-setup', 'schedule']), ('Night mode', ['radio-setup', 'night'])]),
     ('Audio Sources', [('Music folders, for folder stations', ['radio-setup', 'folders'])]),
     ('Connections', [('Home Assistant can find Homewave', 'ha'), ('Check ports', 'ports')]),
@@ -799,6 +800,11 @@ def _switch(what):
     if what == 'ha':
         on = c.get('ha_announce', True) is not False
         return f"Home Assistant can find Homewave: {'On' if on else 'Off'}", f"haset?on={0 if on else 1}"
+    if what == 'say':
+        on = c.get('voice_answers', True) is not False
+        return f"Speak the answers on the speaker: {'On' if on else 'Off'}", f"sayset?on={0 if on else 1}"
+    if what == 'voices':
+        return 'Voice: ' + voice.VOICES[voice.current()][0], ''
     if what == 'xf':
         on, n = c.get('crossfade_on') is True, c.get('crossfade', 4)
         return f"Crossfade between songs, {n:g} s: {'On' if on else 'Off'}", f"xfset?on={0 if on else 1}&s={n:g}"
@@ -825,6 +831,18 @@ def pin_areas():
             return ''
         k = pinlock.AREAS[int(n) - 1][0]
         said = web('pinopen', {'open': [x for x in free if x != k] + ([] if k in free else [k])})
+
+
+def pick_voice():
+    """The voice of the answers, as in Settings > Voice control on the web page."""
+    vs = (get('voices') or {}).get('voices') or []
+    out = ['', '  \033[1mVoice\033[0m', '']
+    for i, v in enumerate(vs):
+        about = f"downloading, {v['pct']}%" if v['pct'] is not None else 'in use' if v['cur'] else '' if v['have'] else f"{v['mb']} MB to download"
+        out.append(f"   {SGR['key']}{i + 1:2}\033[0m  {v['name']}: {v['about']}{', ' + about if about else ''}")
+    sys.stdout.write('\033[H\033[2J' + '\n'.join(out) + '\n\n  ')
+    n = ask('Number of the voice, empty to leave it: ')
+    return web('voicepick?v=' + vs[int(n) - 1]['id']) if n.isdigit() and 1 <= int(n) <= len(vs) else ''
 
 
 def check_ports():
@@ -858,12 +876,14 @@ def tools_menu():
     states = {'signin': 'sign in again', 'unreachable': 'not answering', 'unsupported': 'not supported by this version'}
     items, at = [], {}
     for head, tools in TOOLS:
+        if head == 'Voice control' and not (voice.ready() and voice.speaks()):
+            continue
         out.append('  ' + SGR['head'] + head + '\033[0m')
         if src and head == 'Audio Sources':
             out.append('      ' + ' \u00b7 '.join(x['name'] + ', ' + (x.get('count') or states.get(x['state'], x['state'])) for x in src))
         for label, what in tools:
             at[len(out) + 1] = len(items)
-            out.append(f"   {SGR['key']}{TKEYS[len(items)]}\033[0m  {_switch(what)[0] if what in ('xf', 'plays', 'spots', 'pin', 'ha') else label}")
+            out.append(f"   {SGR['key']}{TKEYS[len(items)]}\033[0m  {_switch(what)[0] if what in ('xf', 'plays', 'spots', 'pin', 'ha', 'say', 'voices') else label}")
             items.append((label, what))
     sys.stdout.write("\033[H\033[2J" + '\n'.join(out) + '\n')
     try:
@@ -897,7 +917,9 @@ def tools_menu():
         return web('pinset', {'pin': '' if on and p == 'off' else p})
     if what == 'ports':
         return check_ports()
-    if what in ('xf', 'plays', 'spots', 'ha'):
+    if what == 'voices':
+        return pick_voice()
+    if what in ('xf', 'plays', 'spots', 'ha', 'say'):
         return web(_switch(what)[1])
     if isinstance(what, str):
         return web(what)

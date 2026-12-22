@@ -9,12 +9,32 @@ The answer is spoken on the speaker in use, by Piper (speak.py), when that is in
 While someone speaks, or the answer is spoken, the music goes down by 18 dB, on the player's own volume, which nothing else in Homewave uses:
 the volume of the speaker stays what it was.
 """
-import difflib, json, mmap, os, re, secrets, shutil, socket, struct, subprocess, sys, threading, time, unicodedata, urllib.parse
+import difflib, hashlib, json, mmap, os, re, secrets, shutil, socket, struct, subprocess, sys, threading, time, unicodedata, urllib.parse, urllib.request
 import radiocfg
 
 MODEL = radiocfg.CFG + '/voice/ggml-base-q5_1.bin'
 PIPER = radiocfg.CFG + '/voice/piper/bin/python'
-VOICE = radiocfg.CFG + '/voice/voice.onnx'  # with voice.onnx.json next to it
+DIR = radiocfg.CFG + '/voice/voices'  # each voice: id.onnx, with id.onnx.json next to it
+# The voices to choose from: only those whose licence lets anyone use them. Downloaded when picked, from one fixed version,
+# and checked. id: name, what it sounds like, licence, place, bytes, sha256 of the voice and of its settings
+FROM = 'https://huggingface.co/rhasspy/piper-voices/resolve/97f2183611472245675bc257b5849a85ad0e853e/'
+VOICES = {
+    'en_GB-alba-medium': ('Alba', 'British English, Scottish', 'CC BY 4.0', 'en/en_GB/alba/medium/', 63221984,
+                          '1f9da809b6da1ef4190bb5dd6cce4f4af803274539e9cf9e0693085150bac3d7', 'ed4b1f015a8aae5eb26d4bdeed7b712c660f5698a0dd954aa6df9c8be60b900b'),
+    'en_GB-cori-medium': ('Cori', 'British English', 'CC BY 4.0', 'en/en_GB/cori/medium/', 63221984,
+                          '2e0a55e140de672aa19b182602b407607bd2e6c35fc6020c0b1516053c02e995', '7204f5ead17759278419129290e51ebb414f09f7ac6cd0e567532592956bbbac'),
+    'en_GB-northern_english_male-medium': ('Northern', 'British English, northern', 'CC BY-SA 4.0', 'en/en_GB/northern_english_male/medium/', 63221984,
+                                           '41199d55776c142c151e018cf77bea80ca5f01b7b834f81cd781df5b751bf2fb', '0159d481609238e47e31114496d004b86d7b49d1f95a81adfb6e5ff758d99013'),
+    'en_US-joe-medium': ('Joe', 'American English', 'CC0', 'en/en_US/joe/medium/', 63221984,
+                         'abf4b998e34045cbd00eaf050de2de620f81ded6eb8b85a24b022a1c2b3f08d2', '9b91a652090ffa8a49e36569afa9acc8ead2b3a22a950e8e6ca11914f3e85d56'),
+    'en_US-john-medium': ('John', 'American English', 'public domain', 'en/en_US/john/medium/', 63531379,
+                          '789c6c875726e627ddee93d51d8727859abe9c091c3d141591f4b83c2072e988', 'af60f177b6b550f3d7a302720c0fb89e7f94a82b5dca464775ef63b1c69ba09a'),
+    'en_US-kristin-medium': ('Kristin', 'American English', 'public domain', 'en/en_US/kristin/medium/', 63531379,
+                             '5849957f929cbf720c258f8458692d6103fff2f0e3d3b19c8259474bb06a18d4', '5681426d4aead22195de70531eeeeddb46493cfaffc5764b2ea3db73428b651c'),
+    'en_US-ljspeech-medium': ('LJ', 'American English', 'public domain', 'en/en_US/ljspeech/medium/', 63531379,
+                              '6f52a751e2349abe7a76735eb09dc1875298c77ea2342ffd2fef79ff81b87f22', '141d612cc0a95ed7efc1ca936b845c2364967f2e9217c5dbfcf69fc4d6c65860'),
+    'en_US-norman-medium': ('Norman', 'American English', 'public domain', 'en/en_US/norman/medium/', 63531379,
+                            'b9739443232a80a59c7d18810dd856899bf16a7964725f5ab81ea49b1351cb71', '6c2db7f558a4a8deb9fe822583c1c5105f6c4e834dd0f9de8ad17a888ee9fe1d')}
 SECONDS = 20          # the longest recording
 KEEP = 60             # seconds a recording can exist at the very most; it is usually gone after one or two
 LIMIT = 4 << 20       # bytes: more than 20 seconds in any format a browser records
@@ -180,45 +200,63 @@ def _short(t):
     return re.sub(r'^(the|a|an) ', '', t)
 
 
+class Names:
+    """Names to choose from, made ready once: a library has a hundred thousand of them.
+    items: a name, what it stands for, and for an album or a song its artist."""
+
+    def __init__(self, items):
+        self.rows, self.exact = [], {}
+        for name, value, *artist in items:
+            p = _short(plain(name))
+            if p:
+                self.rows.append((p, name, value, artist[0] if artist else ''))
+                self.exact.setdefault(p, len(self.rows) - 1)
+                self.exact.setdefault(p.replace(' ', ''), len(self.rows) - 1)
+        self.artists = {r[3] for r in self.rows}
+
+    def best(self, said, least=.8, by=None):
+        """(name, what it stands for, how close from 0 to 1) of the closest name, or None. by: only of these artists."""
+        q = _short(plain(said))
+        if not q:
+            return None
+        if by is None:
+            i = self.exact.get(q, self.exact.get(q.replace(' ', '')))
+            if i is not None:
+                return (*self.rows[i][1:3], 1.0)
+            if least >= 1:
+                return None
+        top, sm = (least, None), difflib.SequenceMatcher(autojunk=False)
+        sm.set_seq2(q)
+        for row in self.rows:
+            p = row[0]
+            if by is not None and row[3] not in by:
+                continue
+            if p == q:
+                return (*row[1:3], 1.0)
+            if abs(len(p) - len(q)) > max(3, len(q) * .4):
+                continue
+            sm.set_seq1(p)
+            if sm.real_quick_ratio() >= top[0] and sm.quick_ratio() >= top[0]:
+                r = sm.ratio()
+                if r >= top[0] and (top[1] is None or r > top[0]):
+                    top = (r, row)
+        return (*top[1][1:3], top[0]) if top[1] else None
+
+    def best_by(self, said, least=.8):
+        """The album or song meant by "title" or "title by artist". Of the artist one word is enough: "Dave Brubeck" is
+        found as "The Dave Brubeck Quartet"."""
+        title, _, artist = said.rpartition(' by ')
+        word = max(plain(artist).split() or [''], key=len)
+        if title and word:
+            by = {a for a in self.artists if any(difflib.SequenceMatcher(None, word, w).ratio() >= .75 for w in plain(a).split())}
+            x = by and self.best(title, least, by)
+            if x:
+                return x
+        return self.best(said, least)
+
+
 def best(said, names, least=.8):
-    """The name closest to what was heard, or None. names: pairs of a name and what it stands for."""
-    q = _short(plain(said))
-    if not q:
-        return None
-    top, sm = (least, None), difflib.SequenceMatcher(autojunk=False)
-    sm.set_seq2(q)
-    for n, v in names:
-        p = _short(plain(n))
-        if not p:
-            continue
-        if p == q or p.replace(' ', '') == q.replace(' ', ''):
-            return n, v, 1.0
-        if abs(len(p) - len(q)) > max(3, len(q) * .4):
-            continue
-        sm.set_seq1(p)
-        if sm.real_quick_ratio() >= top[0] and sm.quick_ratio() >= top[0]:
-            r = sm.ratio()
-            if r >= top[0] and (top[1] is None or r > top[0]):
-                top = (r, (n, v))
-    return (*top[1], top[0]) if top[1] else None
-
-
-def best_by(said, items, least=.8):
-    """The album or song meant by "title" or "title by artist". items: title, artist, what it stands for. Of the artist one
-    word is enough: "Dave Brubeck" is found as "The Dave Brubeck Quartet"."""
-    title, _, artist = said.rpartition(' by ')
-    word = max(plain(artist).split() or [''], key=len)
-    if title and word:
-        known = {}
-
-        def fits(a):
-            if a not in known:
-                known[a] = any(difflib.SequenceMatcher(None, word, w).ratio() >= .75 for w in plain(a).split())
-            return known[a]
-        x = best(title, [(t, v) for t, a, v in items if fits(a)], least)
-        if x:
-            return x
-    return best(said, [(t, v) for t, a, v in items], least)
+    return Names(names).best(said, least)
 
 
 def _q(s):
@@ -443,20 +481,109 @@ duck = Duck()
 
 
 # ---------------------------------------------------------------- the answer, spoken
+def have(v):
+    return v in VOICES and all(os.path.exists(f'{DIR}/{v}.onnx{x}') for x in ('', '.json'))
+
+
+def current():
+    """The voice that was picked, or another that is there; None when there is none."""
+    v = radiocfg.fresh().get('voice')
+    return v if have(v) else next(filter(have, VOICES), None)
+
+
 def speaks():
-    return os.path.exists(PIPER) and os.path.exists(VOICE)
+    return os.path.exists(PIPER) and current() is not None
 
 
 def wanted():
     return speaks() and radiocfg.fresh().get('voice_answers', True) is not False
 
 
+GET = {'id': None, 'done': 0, 'error': ''}  # the voice being downloaded
+_get = threading.Lock()
+
+
+def voices():
+    now = current()
+    return [{'id': k, 'name': v[0], 'about': v[1], 'mb': round(v[4] / 1e6), 'have': have(k), 'cur': k == now,
+             'pct': int(100 * GET['done'] / v[4]) if GET['id'] == k else None} for k, v in VOICES.items()]
+
+
+def pick(v, then=None):
+    """Use this voice; one that is not here yet is downloaded first, and used when it is there. then: something else to do
+    with it, such as hearing it, without using it."""
+    if v not in VOICES:
+        return 'Unknown voice'
+    if have(v):
+        (then or _use)(v)
+        return '' if then else f'Voice: {VOICES[v][0]}'
+    with _get:
+        if GET['id']:
+            return f"Still downloading {VOICES[GET['id']][0]}"
+        os.makedirs(DIR, exist_ok=True)
+        if shutil.disk_usage(DIR).free < VOICES[v][4] + 500e6:
+            return 'Not enough space on the server for another voice'
+        GET.update(id=v, done=0, error='')
+    threading.Thread(target=_fetch, args=(v, then or _use), daemon=True).start()
+    return f'Downloading {VOICES[v][0]}' + (', then you hear it' if then else '')
+
+
+def _use(v):
+    c = radiocfg.load()
+    c['voice'] = v
+    radiocfg.save(c)
+    radiocfg.fresh()
+    answers.renew()
+
+
+def _fetch(v, then):
+    name, _, _, place, size, sha, shaj = VOICES[v]
+    part = f'{DIR}/{v}.part'
+    try:
+        for end, want, most in (('.json', shaj, 100000), ('', sha, size)):
+            h, n = hashlib.sha256(), 0
+            with urllib.request.urlopen(FROM + place + v + '.onnx' + end, timeout=30) as r, open(part, 'wb') as f:
+                while n <= most and (b := r.read(1 << 18)):
+                    f.write(b)
+                    h.update(b)
+                    n += len(b)
+                    if not end:
+                        GET['done'] = n
+            if h.hexdigest() != want:
+                raise ValueError('not what was expected')
+            os.replace(part, f'{DIR}/{v}.onnx{end}')
+        then(v)
+    except Exception as e:
+        print('voice: download:', type(e).__name__, file=sys.stderr, flush=True)
+        GET['error'] = f'{name} could not be downloaded'
+        if os.path.exists(part):
+            os.remove(part)
+    finally:
+        GET['id'] = None
+
+
+def remove(v):
+    """Give back the space of a voice that is not in use."""
+    if not have(v) or v == current():
+        return 'This voice is in use' if v in VOICES and v == current() else 'Unknown voice'
+    for x in ('', '.json'):
+        os.remove(f'{DIR}/{v}.onnx{x}')
+    return f'{VOICES[v][0]} removed'
+
+
 class Answers:
     def __init__(self):
         self.lock, self.turn, self.waiting, self.playing, self.kept = threading.Lock(), threading.Lock(), None, None, {}
 
-    def _start(self):
-        p = subprocess.Popen(['nice', '-n', '5', PIPER, '-B', os.path.dirname(os.path.realpath(__file__)) + '/speak.py', VOICE],
+    def renew(self):
+        """Another voice was picked: the one that was made ready is not needed."""
+        with self.lock:
+            if self.waiting:
+                self.waiting.kill()
+            self.waiting = None
+
+    def _start(self, v=None):
+        p = subprocess.Popen(['nice', '-n', '5', PIPER, '-B', os.path.dirname(os.path.realpath(__file__)) + '/speak.py', f'{DIR}/{v or current()}.onnx'],
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         t = threading.Timer(60, p.kill)  # nothing to say after all
         t.daemon = True
@@ -484,18 +611,20 @@ class Answers:
         with self.lock:
             return self.kept.pop(k, None)
 
-    def say(self, text, sink):
-        """Speak on this output, with the music down only for as long as that takes."""
-        with self.lock:
-            p, self.waiting = self.waiting, None
+    def say(self, text, sink, v=None):
+        """Speak on this output, with the music down only for as long as that takes. v: another voice, to hear how it sounds."""
+        p, v = None, v or current()
+        if v == current():
+            with self.lock:
+                p, self.waiting = self.waiting, None
         if not p or p.poll() is not None:
-            p = self._start()
+            p = self._start(v)
         try:
             sound = p.communicate((' '.join(text.split())[:300] + '\n').encode(), timeout=30)[0]
         except subprocess.TimeoutExpired:
             p.kill()
             return
-        rate = json.load(open(VOICE + '.json'))['audio']['sample_rate']
+        rate = json.load(open(f'{DIR}/{v}.onnx.json'))['audio']['sample_rate']
         with self.turn:
             if not sound:
                 return
