@@ -66,6 +66,12 @@ if [ "$1" = configure ]; then
       fi
     done
     install -o "$u" -g "$(id -gn "$u")" -m 644 /usr/share/doc/homewave/README.md "$h/Homewave/README.md" 2>/dev/null || true
+    # the session bus that came with the packages: on a bare server nothing has started it before the next restart. Without
+    # it, "-M" below reaches nobody, so an update would leave the old version running, and WirePlumber 0.4 gives up
+    bus=
+    if [ -S "/run/user/$uid/systemd/private" ] && [ ! -S "/run/user/$uid/bus" ]; then
+      runuser -u "$u" -- env XDG_RUNTIME_DIR="/run/user/$uid" systemctl --user start dbus.socket 2>/dev/null && bus=new || true
+    fi
     if [ -n "$moved" ]; then
       # turn this user's radio back on under the new names
       if [ -S "/run/user/$uid/bus" ]; then
@@ -79,6 +85,11 @@ if [ "$1" = configure ]; then
       # an update: restart the web page, speaker watcher and, if it is playing, the radio
       # (it saves its place when it stops and carries on from there)
       systemctl --user -M "$u@" daemon-reload 2>/dev/null || true
+      [ -z "$bus" ] || systemctl --user -M "$u@" restart wireplumber 2>/dev/null || true
+      # set up before 2.6, and not restarted since: the daily rebuild was turned on but never started
+      if systemctl --user -M "$u@" is-enabled --quiet homewave-refresh.timer 2>/dev/null; then
+        systemctl --user -M "$u@" start homewave-refresh.timer 2>/dev/null || true
+      fi
       systemctl --user -M "$u@" try-restart homewave-gui homewave-bt-watch homewave homewave-aes67 2>/dev/null || true
       if [ -x /opt/homewave/airplay2/bin/pw-airplayd ] && ! grep -q '"output_mode": *"aes67"' "$h/Homewave/config.json" 2>/dev/null; then
         # the 1.2.0 add-on's services for this user would compete for the same speakers and ports

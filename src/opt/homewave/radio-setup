@@ -749,7 +749,8 @@ def start_services():
     sysctl('enable', *SERVICES)
     step('Restarting the web page and speaker watcher...')
     restart_all()
-    sysctl('start', '--no-block', 'homewave-bt-reconnect')  # reconnecting speakers can take a while; don't wait
+    # turned on is not started yet; reconnecting speakers and the AirPlay 2 engine can take a while: don't wait
+    sysctl('start', '--no-block', 'homewave-refresh.timer', 'homewave-bt-reconnect', *['homewave-airplay2'] * (C.get('output_mode') != 'aes67'))
     try:
         lin = subprocess.run(['loginctl', 'show-user', os.environ.get('USER', ''), '-p', 'Linger'],
                              capture_output=True, text=True, timeout=10).stdout
