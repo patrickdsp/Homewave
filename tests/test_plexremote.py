@@ -14,6 +14,7 @@ class Far:
 
     def __init__(self, folder):
         me = self
+        self.out = []
         self.approved, self.asked, self.bad, self.folder, self.moved = False, [], [], folder, None
 
         class H(BaseHTTPRequestHandler):
@@ -34,6 +35,11 @@ class Far:
             def do_POST(self):
                 self.rfile.read(int(self.headers.get('Content-Length') or 0))
                 self.answer(201, {'id': 7, 'code': 'pin-code'}) if self.path == '/api/v2/pins' else self.answer(404, b'')
+
+            def do_DELETE(self):
+                if self.path == '/api/v2/users/signout':
+                    me.out.append(self.headers.get('X-Plex-Token'))
+                self.answer(204, b'')
 
             def do_GET(self):
                 u = urllib.parse.urlsplit(self.path)
@@ -172,6 +178,12 @@ class Remote(unittest.TestCase):
         self.assertFalse(os.path.exists(f) or os.path.exists(self.box.cfg + '/cache/remote-plexremote.json'))
         self.assertEqual([l for l in self.get('libs') if l['id'].startswith('r-')], [])
         self.assertEqual(self.get('songs?q=second'), [])
+        t = time.time()
+        while not self.far.out and time.time() - t < 5:
+            time.sleep(.05)
+        self.assertEqual(self.far.out, ['account-token'])  # handed back to Plex
+        c = self.box.read('config.json')
+        self.assertTrue(c['remote_client_id'] and c['remote_client_id'] != c.get('client_id'))
         self.assertEqual(self.do('plexdel', {'id': '../config'})['status'], 'That server is not connected')
 
     def test_only_safe_addresses_are_tried(self):

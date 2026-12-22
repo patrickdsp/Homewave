@@ -28,13 +28,13 @@ def _index(sid):
 
 
 def _headers(token='', accept='application/json'):
-    c = radiocfg.fresh()
-    if not c.get('client_id'):
+    c = radiocfg.fresh()  # another device to Plex than the one the built-in Plex was signed in with, so that stays as it is
+    if not c.get('remote_client_id'):
         c = radiocfg.load()
-        c['client_id'] = str(uuid.uuid4())
+        c['remote_client_id'] = str(uuid.uuid4())
         radiocfg.save(c)
         radiocfg.fresh()
-    h = {'Accept': accept, 'X-Plex-Product': 'Homewave', 'X-Plex-Client-Identifier': c['client_id']}
+    h = {'Accept': accept, 'X-Plex-Product': 'Homewave', 'X-Plex-Client-Identifier': c['remote_client_id']}
     return dict(h, **{'X-Plex-Token': token}) if token else h
 
 
@@ -318,6 +318,18 @@ def read(sid):
     with open(tmp, 'w') as f:
         json.dump({'files': list(titles), 'titles': titles, 'albums': albums, 'libs': libs}, f)
     os.replace(tmp, _index(sid))
+
+
+def sign_out(account):
+    """Hand the sign-in back to Plex, unless another connected server still uses it."""
+    if account and not any(sources.secrets(k).get('account') == account for k in ids()):
+        try:
+            r = urllib.request.Request(PLEXTV + '/api/v2/users/signout', headers=_headers(account), method='DELETE')
+            urllib.request.urlopen(r, timeout=10).read()
+            return True
+        except Exception:
+            pass
+    return False
 
 
 def forget(sid):

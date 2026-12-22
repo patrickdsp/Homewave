@@ -818,9 +818,10 @@ def far_step(a, b):
         sid = str(b.get('id'))
         if sid not in far.ids():
             return {'status': 'That server is not connected'}
-        name = sources.load()[sid]['name']
+        name, account = sources.load()[sid]['name'], sources.secrets(sid).get('account')
         sources.remove(sid)
         far.forget(sid)
+        threading.Thread(target=far.sign_out, args=(account,), daemon=True).start()
         return {'ok': True, 'status': name + ' is disconnected'}
     except ValueError as e:
         return {'status': str(e)}
