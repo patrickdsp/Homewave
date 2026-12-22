@@ -4,37 +4,60 @@ The page sends one recording. It is kept in memory only (never a file on a disk)
 as soon as that is done, and after a minute at the very latest. understand() then says which of the page's own actions was meant; the page carries it
 out, so a voice can do nothing that a tap could not, and the PIN lock holds for both.
 
-The answer is spoken on the speaker in use, by Piper (speak.py), when that is installed and switched on.
+The answer is spoken by Piper (speak.py), when that is installed and switched on: on the speaker in use, or by the page
+it was asked on.
 
 While someone speaks, or the answer is spoken, the music goes down by 18 dB, on the player's own volume, which nothing else in Homewave uses:
 the volume of the speaker stays what it was.
 """
-import difflib, hashlib, json, mmap, os, re, secrets, shutil, socket, struct, subprocess, sys, threading, time, unicodedata, urllib.parse, urllib.request
+import collections, difflib, hashlib, json, mmap, os, re, secrets, shutil, socket, struct, subprocess, sys, threading, time, unicodedata, urllib.parse, urllib.request
 import radiocfg
 
 MODEL = radiocfg.CFG + '/voice/ggml-base-q5_1.bin'
 PIPER = radiocfg.CFG + '/voice/piper/bin/python'
-DIR = radiocfg.CFG + '/voice/voices'  # each voice: id.onnx, with id.onnx.json next to it
-# The voices to choose from: only those whose licence lets anyone use them. Downloaded when picked, from one fixed version,
-# and checked. id: name, what it sounds like, licence, place, bytes, sha256 of the voice and of its settings
-FROM = 'https://huggingface.co/rhasspy/piper-voices/resolve/97f2183611472245675bc257b5849a85ad0e853e/'
-VOICES = {
-    'en_GB-alba-medium': ('Alba', 'British English, Scottish', 'CC BY 4.0', 'en/en_GB/alba/medium/', 63221984,
-                          '1f9da809b6da1ef4190bb5dd6cce4f4af803274539e9cf9e0693085150bac3d7', 'ed4b1f015a8aae5eb26d4bdeed7b712c660f5698a0dd954aa6df9c8be60b900b'),
-    'en_GB-cori-medium': ('Cori', 'British English', 'CC BY 4.0', 'en/en_GB/cori/medium/', 63221984,
-                          '2e0a55e140de672aa19b182602b407607bd2e6c35fc6020c0b1516053c02e995', '7204f5ead17759278419129290e51ebb414f09f7ac6cd0e567532592956bbbac'),
-    'en_GB-northern_english_male-medium': ('Northern', 'British English, northern', 'CC BY-SA 4.0', 'en/en_GB/northern_english_male/medium/', 63221984,
-                                           '41199d55776c142c151e018cf77bea80ca5f01b7b834f81cd781df5b751bf2fb', '0159d481609238e47e31114496d004b86d7b49d1f95a81adfb6e5ff758d99013'),
-    'en_US-joe-medium': ('Joe', 'American English', 'CC0', 'en/en_US/joe/medium/', 63221984,
-                         'abf4b998e34045cbd00eaf050de2de620f81ded6eb8b85a24b022a1c2b3f08d2', '9b91a652090ffa8a49e36569afa9acc8ead2b3a22a950e8e6ca11914f3e85d56'),
-    'en_US-john-medium': ('John', 'American English', 'public domain', 'en/en_US/john/medium/', 63531379,
-                          '789c6c875726e627ddee93d51d8727859abe9c091c3d141591f4b83c2072e988', 'af60f177b6b550f3d7a302720c0fb89e7f94a82b5dca464775ef63b1c69ba09a'),
-    'en_US-kristin-medium': ('Kristin', 'American English', 'public domain', 'en/en_US/kristin/medium/', 63531379,
-                             '5849957f929cbf720c258f8458692d6103fff2f0e3d3b19c8259474bb06a18d4', '5681426d4aead22195de70531eeeeddb46493cfaffc5764b2ea3db73428b651c'),
-    'en_US-ljspeech-medium': ('LJ', 'American English', 'public domain', 'en/en_US/ljspeech/medium/', 63531379,
-                              '6f52a751e2349abe7a76735eb09dc1875298c77ea2342ffd2fef79ff81b87f22', '141d612cc0a95ed7efc1ca936b845c2364967f2e9217c5dbfcf69fc4d6c65860'),
-    'en_US-norman-medium': ('Norman', 'American English', 'public domain', 'en/en_US/norman/medium/', 63531379,
-                            'b9739443232a80a59c7d18810dd856899bf16a7964725f5ab81ea49b1351cb71', '6c2db7f558a4a8deb9fe822583c1c5105f6c4e834dd0f9de8ad17a888ee9fe1d')}
+DIR = radiocfg.CFG + '/voice/voices'
+# The voices to choose from: only those whose licence lets anyone use them. Downloaded when picked, each from one fixed version,
+# and checked. Natural ones (Kokoro, Apache 2.0) sound better and take a second or more for an answer; fast ones (Piper) hardly any
+Voice = collections.namedtuple('Voice', 'name about natural files')  # files: name in DIR, address, bytes, sha256
+KOKORO = 'https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/'
+PIPERS = 'https://huggingface.co/rhasspy/piper-voices/resolve/97f2183611472245675bc257b5849a85ad0e853e/'
+SHARED = [('kokoro/tokenizer.json', KOKORO + 'tokenizer.json', 3497, '77a02c8e164413299b4b4c403b14f8e0e1c1b727db4d46a09d6327b861060a34'),
+          ('kokoro/model.onnx', KOKORO + 'onnx/model_quantized.onnx', 92361116, 'fbae9257e1e05ffc727e951ef9b9c98418e6d79f1c9b6b13bd59f5c9028a1478')]
+
+
+def _natural(k, name, about, sha):
+    return 'kokoro-' + k, Voice(name, about, True, SHARED + [(f'kokoro/{k}.bin', f'{KOKORO}voices/{k}.bin', 522240, sha)])
+
+
+def _fast(k, name, about, size, sha, shaj):
+    at = f"{PIPERS}en/{k.split('-')[0]}/{k.split('-')[1]}/medium/{k}.onnx"
+    return k, Voice(name, about, False, [(k + '.onnx.json', at + '.json', None, shaj), (k + '.onnx', at, size, sha)])
+
+
+VOICES = dict([
+    _natural('af_heart', 'Heart', 'American English', 'd583ccff3cdca2f7fae535cb998ac07e9fcb90f09737b9a41fa2734ec44a8f0b'),
+    _natural('af_bella', 'Bella', 'American English', 'f69d836209b78eb8c66e75e3cda491e26ea838a3674257e9d4e5703cbaf55c8b'),
+    _natural('am_michael', 'Michael', 'American English', '1d1f21dd8da39c30705cd4c75d039d265e9bc4a2a93ed09bc9e1b1225eb95ba1'),
+    _natural('am_fenrir', 'Fenrir', 'American English', 'c27989f741f7ee34d273a39d8a595cc0837d35f5ced9a29b7cc162614616df43'),
+    _natural('bf_emma', 'Emma', 'British English', '669fe0647f9dd04fcab92f1439a40eeb4c8b4ab1f82e4996fe3d918ce4a63b73'),
+    _natural('bm_george', 'George', 'British English', 'c4b235a4c1f2cd3b939fed08b899ce9385638b763f7b73a59616c4fc9bd6c9bc'),
+    _fast('en_GB-alba-medium', 'Alba', 'British English, Scottish', 63221984,
+          '1f9da809b6da1ef4190bb5dd6cce4f4af803274539e9cf9e0693085150bac3d7', 'ed4b1f015a8aae5eb26d4bdeed7b712c660f5698a0dd954aa6df9c8be60b900b'),  # CC BY 4.0
+    _fast('en_GB-cori-medium', 'Cori', 'British English', 63221984,
+          '2e0a55e140de672aa19b182602b407607bd2e6c35fc6020c0b1516053c02e995', '7204f5ead17759278419129290e51ebb414f09f7ac6cd0e567532592956bbbac'),  # CC BY 4.0
+    _fast('en_GB-northern_english_male-medium', 'Northern', 'British English', 63221984,
+          '41199d55776c142c151e018cf77bea80ca5f01b7b834f81cd781df5b751bf2fb', '0159d481609238e47e31114496d004b86d7b49d1f95a81adfb6e5ff758d99013'),  # CC BY-SA 4.0
+    _fast('en_US-joe-medium', 'Joe', 'American English', 63221984,
+          'abf4b998e34045cbd00eaf050de2de620f81ded6eb8b85a24b022a1c2b3f08d2', '9b91a652090ffa8a49e36569afa9acc8ead2b3a22a950e8e6ca11914f3e85d56'),  # CC0
+    _fast('en_US-john-medium', 'John', 'American English', 63531379,
+          '789c6c875726e627ddee93d51d8727859abe9c091c3d141591f4b83c2072e988', 'af60f177b6b550f3d7a302720c0fb89e7f94a82b5dca464775ef63b1c69ba09a'),  # public domain
+    _fast('en_US-kristin-medium', 'Kristin', 'American English', 63531379,
+          '5849957f929cbf720c258f8458692d6103fff2f0e3d3b19c8259474bb06a18d4', '5681426d4aead22195de70531eeeeddb46493cfaffc5764b2ea3db73428b651c'),  # public domain
+    _fast('en_US-ljspeech-medium', 'LJ', 'American English', 63531379,
+          '6f52a751e2349abe7a76735eb09dc1875298c77ea2342ffd2fef79ff81b87f22', '141d612cc0a95ed7efc1ca936b845c2364967f2e9217c5dbfcf69fc4d6c65860'),  # public domain
+    _fast('en_US-norman-medium', 'Norman', 'American English', 63531379,
+          'b9739443232a80a59c7d18810dd856899bf16a7964725f5ab81ea49b1351cb71', '6c2db7f558a4a8deb9fe822583c1c5105f6c4e834dd0f9de8ad17a888ee9fe1d'),  # public domain
+])
 SECONDS = 20          # the longest recording
 KEEP = 60             # seconds a recording can exist at the very most; it is usually gone after one or two
 LIMIT = 4 << 20       # bytes: more than 20 seconds in any format a browser records
@@ -482,7 +505,11 @@ duck = Duck()
 
 # ---------------------------------------------------------------- the answer, spoken
 def have(v):
-    return v in VOICES and all(os.path.exists(f'{DIR}/{v}.onnx{x}') for x in ('', '.json'))
+    return v in VOICES and not _missing(v)
+
+
+def _missing(v):
+    return [f for f in VOICES[v].files if not os.path.exists(f'{DIR}/{f[0]}')]
 
 
 def current():
@@ -499,14 +526,17 @@ def wanted():
     return speaks() and radiocfg.fresh().get('voice_answers', True) is not False
 
 
-GET = {'id': None, 'done': 0, 'error': ''}  # the voice being downloaded
+GET = {'id': None, 'done': 0, 'all': 1, 'error': ''}  # the voice being downloaded
 _get = threading.Lock()
 
 
 def voices():
-    now = current()
-    return [{'id': k, 'name': v[0], 'about': v[1], 'mb': round(v[4] / 1e6), 'have': have(k), 'cur': k == now,
-             'pct': int(100 * GET['done'] / v[4]) if GET['id'] == k else None} for k, v in VOICES.items()]
+    now, out = current(), []
+    for k, v in VOICES.items():
+        need = sum(f[2] or 0 for f in _missing(k))
+        out.append({'id': k, 'name': v.name, 'about': v.about, 'lang': v.about.split(', ')[0], 'natural': v.natural, 'mb': max(1, round(need / 1e6)) if need else 0, 'have': have(k), 'cur': k == now,
+                    'pct': int(100 * GET['done'] / GET['all']) if GET['id'] == k else None})
+    return out
 
 
 def pick(v, then=None):
@@ -516,16 +546,16 @@ def pick(v, then=None):
         return 'Unknown voice'
     if have(v):
         (then or _use)(v)
-        return '' if then else f'Voice: {VOICES[v][0]}'
+        return '' if then else f'Voice: {VOICES[v].name}'
     with _get:
         if GET['id']:
-            return f"Still downloading {VOICES[GET['id']][0]}"
+            return f"Still downloading {VOICES[GET['id']].name}"
         os.makedirs(DIR, exist_ok=True)
-        if shutil.disk_usage(DIR).free < VOICES[v][4] + 500e6:
+        if shutil.disk_usage(DIR).free < sum(f[2] or 0 for f in _missing(v)) + 500e6:
             return 'Not enough space on the server for another voice'
-        GET.update(id=v, done=0, error='')
+        GET.update(id=v, done=0, all=sum(f[2] or 0 for f in _missing(v)) or 1, error='')
     threading.Thread(target=_fetch, args=(v, then or _use), daemon=True).start()
-    return f'Downloading {VOICES[v][0]}' + (', then you hear it' if then else '')
+    return f'Downloading {VOICES[v].name}' + (', then you hear it' if then else '')
 
 
 def _use(v):
@@ -537,25 +567,24 @@ def _use(v):
 
 
 def _fetch(v, then):
-    name, _, _, place, size, sha, shaj = VOICES[v]
     part = f'{DIR}/{v}.part'
     try:
-        for end, want, most in (('.json', shaj, 100000), ('', sha, size)):
+        for name, address, size, want in _missing(v):
             h, n = hashlib.sha256(), 0
-            with urllib.request.urlopen(FROM + place + v + '.onnx' + end, timeout=30) as r, open(part, 'wb') as f:
-                while n <= most and (b := r.read(1 << 18)):
+            with urllib.request.urlopen(address, timeout=30) as r, open(part, 'wb') as f:
+                while n <= (size or 100000) and (b := r.read(1 << 18)):
                     f.write(b)
                     h.update(b)
                     n += len(b)
-                    if not end:
-                        GET['done'] = n
+                    GET['done'] += len(b) if size else 0
             if h.hexdigest() != want:
                 raise ValueError('not what was expected')
-            os.replace(part, f'{DIR}/{v}.onnx{end}')
+            os.makedirs(os.path.dirname(f'{DIR}/{name}'), exist_ok=True)
+            os.replace(part, f'{DIR}/{name}')
         then(v)
     except Exception as e:
         print('voice: download:', type(e).__name__, file=sys.stderr, flush=True)
-        GET['error'] = f'{name} could not be downloaded'
+        GET['error'] = f'{VOICES[v].name} could not be downloaded'
         if os.path.exists(part):
             os.remove(part)
     finally:
@@ -566,9 +595,17 @@ def remove(v):
     """Give back the space of a voice that is not in use."""
     if not have(v) or v == current():
         return 'This voice is in use' if v in VOICES and v == current() else 'Unknown voice'
-    for x in ('', '.json'):
-        os.remove(f'{DIR}/{v}.onnx{x}')
-    return f'{VOICES[v][0]} removed'
+    others = {f[0] for k in VOICES if k != v and have(k) for f in VOICES[k].files}  # natural voices share a model
+    for f in VOICES[v].files:
+        if f[0] not in others:
+            os.remove(f'{DIR}/{f[0]}')
+    return f'{VOICES[v].name} removed'
+
+
+def where():
+    """Where answers are spoken: 'speaker', 'device' (the page they were asked on), or 'off'."""
+    c = radiocfg.fresh()
+    return 'off' if c.get('voice_answers', True) is False else 'device' if c.get('voice_where') == 'device' else 'speaker'
 
 
 class Answers:
@@ -583,7 +620,7 @@ class Answers:
             self.waiting = None
 
     def _start(self, v=None):
-        p = subprocess.Popen(['nice', '-n', '5', PIPER, '-B', os.path.dirname(os.path.realpath(__file__)) + '/speak.py', f'{DIR}/{v or current()}.onnx'],
+        p = subprocess.Popen(['nice', '-n', '5', PIPER, '-B', os.path.dirname(os.path.realpath(__file__)) + '/speak.py', DIR, v or current()],
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         t = threading.Timer(60, p.kill)  # nothing to say after all
         t.daemon = True
@@ -611,8 +648,8 @@ class Answers:
         with self.lock:
             return self.kept.pop(k, None)
 
-    def say(self, text, sink, v=None):
-        """Speak on this output, with the music down only for as long as that takes. v: another voice, to hear how it sounds."""
+    def make(self, text, v=None):
+        """(the sound of a sentence, samples a second). v: another voice than the one in use, to hear how it sounds."""
         p, v = None, v or current()
         if v == current():
             with self.lock:
@@ -623,8 +660,20 @@ class Answers:
             sound = p.communicate((' '.join(text.split())[:300] + '\n').encode(), timeout=30)[0]
         except subprocess.TimeoutExpired:
             p.kill()
-            return
-        rate = json.load(open(f'{DIR}/{v}.onnx.json'))['audio']['sample_rate']
+            sound = b''
+        return sound[4:], struct.unpack('<I', sound[:4])[0] if len(sound) > 4 else 1
+
+    def wav(self, text, v=None):
+        """The sentence as a sound file, for the page to play where someone spoke. The music goes down for as long as it lasts."""
+        sound, rate = self.make(text, v)
+        if not sound:
+            return b''
+        duck.down(len(sound) / 2 / rate + 1)
+        return struct.pack('<4sI4s4sIHHIIHH4sI', b'RIFF', 36 + len(sound), b'WAVE', b'fmt ', 16, 1, 1, rate, 2 * rate, 2, 16, b'data', len(sound)) + sound
+
+    def say(self, text, sink, v=None):
+        """Speak on this output, with the music down only for as long as that takes."""
+        sound, rate = self.make(text, v)
         with self.turn:
             if not sound:
                 return

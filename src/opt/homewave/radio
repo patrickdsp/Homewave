@@ -776,7 +776,7 @@ TKEYS = '123456789abcdefgjkmn'  # without h and i, which are Home and Settings
 TOOLS = [
     ('Speakers', [('Add, change or remove speakers', ['radio-setup', 'speakers'])]),
     ('Playback', [('Crossfade between songs', 'xf'), ('Forget resume spots', 'spots'), ('Count as played', 'plays')]),
-    ('Voice control', [('Speak the answers', 'say'), ('Voice', 'voices')]),
+    ('Voice control', [('Speak the answers on', 'say'), ('Voice', 'voices')]),
     ('Schedule and night', [('Start and stop times', ['radio-setup', 'schedule']), ('Night mode', ['radio-setup', 'night'])]),
     ('Audio Sources', [('Music folders, for folder stations', ['radio-setup', 'folders'])]),
     ('Connections', [('Home Assistant can find Homewave', 'ha'), ('Check ports', 'ports')]),
@@ -801,10 +801,10 @@ def _switch(what):
         on = c.get('ha_announce', True) is not False
         return f"Home Assistant can find Homewave: {'On' if on else 'Off'}", f"haset?on={0 if on else 1}"
     if what == 'say':
-        on = c.get('voice_answers', True) is not False
-        return f"Speak the answers on the speaker: {'On' if on else 'Off'}", f"sayset?on={0 if on else 1}"
+        at, order = voice.where(), ['off', 'device', 'speaker']
+        return 'Speak the answers on: ' + {'off': 'Off', 'device': 'The device you ask on', 'speaker': 'Speaker'}[at], 'sayset?to=' + order[(order.index(at) + 1) % 3]
     if what == 'voices':
-        return 'Voice: ' + voice.VOICES[voice.current()][0], ''
+        return 'Voice: ' + voice.VOICES[voice.current()].name, ''
     if what == 'xf':
         on, n = c.get('crossfade_on') is True, c.get('crossfade', 4)
         return f"Crossfade between songs, {n:g} s: {'On' if on else 'Off'}", f"xfset?on={0 if on else 1}&s={n:g}"
@@ -839,6 +839,8 @@ def pick_voice():
     out = ['', '  \033[1mVoice\033[0m', '']
     for i, v in enumerate(vs):
         about = f"downloading, {v['pct']}%" if v['pct'] is not None else 'in use' if v['cur'] else '' if v['have'] else f"{v['mb']} MB to download"
+        if i == 0 or v['natural'] != vs[i - 1]['natural']:
+            out.append('  ' + SGR['head'] + ('Natural, an answer takes a second or more' if v['natural'] else 'Fast, answers right away') + '\033[0m')
         out.append(f"   {SGR['key']}{i + 1:2}\033[0m  {v['name']}: {v['about']}{', ' + about if about else ''}")
     sys.stdout.write('\033[H\033[2J' + '\n'.join(out) + '\n\n  ')
     n = ask('Number of the voice, empty to leave it: ')

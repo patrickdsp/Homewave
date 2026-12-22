@@ -42,8 +42,9 @@ DEFAULTS = {
     # stations: songs of different albums overlap by this many seconds; songs on one album stay gapless
     'crossfade': 4,
     'crossfade_on': False,
-    # voice control: the answers spoken on the speaker (when Piper is there), not only shown
+    # voice control: the answers spoken (when Piper is there), not only shown; on the 'speaker' or the 'device' asked on
     'voice_answers': True,
+    'voice_where': 'speaker',
     'voice': 'en_GB-alba-medium',  # which voice (VOICES in voice.py)
     # saved spots in albums (In order stations with Resume on) are forgotten after this many days
     'spot_days': 60,

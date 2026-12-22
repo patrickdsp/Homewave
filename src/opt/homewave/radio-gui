@@ -8,7 +8,7 @@ HOME = os.path.expanduser('~')
 import sys
 sys.path.insert(0, '/opt/homewave')
 import backup, folders, netports, radiocfg, sources
-import hashlib, pinlock, stationart, suggest, voice
+import base64, hashlib, pinlock, stationart, suggest, voice
 PLEX = radiocfg.plex()
 HEAD = open('/opt/homewave/radio').read().split('\nif len(sys.argv) > 1:')[0]
 tree = ast.parse(HEAD)
@@ -2746,26 +2746,36 @@ def ha_set(on):
 
 
 def voice_try(v):
-    """Voice control: how a voice sounds, on the speaker in use."""
+    """Voice control: how a voice sounds, where answers are spoken: on the speaker in use or on the page. A voice that is
+    not here yet is downloaded first."""
     if not os.path.exists(voice.PIPER):
-        return 'Voice control is not installed'
+        return {'status': 'Voice control is not installed'}
+    if v not in voice.VOICES:
+        return {'status': 'Unknown voice'}
+    text = f'Hello, I am {voice.VOICES[v].name}. Playing something by Miles Davis.'
+    if voice.where() == 'device':  # the page asks again when the download is done
+        return {'status': '', 'sound': base64.b64encode(voice.answers.wav(text, v)).decode()} if voice.have(v) else {'status': voice.pick(v, lambda v: None), 'again': True}
     if not R['sink_name']():
-        return 'No speaker to play it on'
+        return {'status': 'No speaker to play it on'}
 
     def hear(v):
         sink = R['sink_name']()
         if sink:
-            threading.Thread(target=voice.answers.say, args=(f'Hello, I am {voice.VOICES[v][0]}. Playing something by Miles Davis.', sink, v), daemon=True).start()
-    return voice.pick(v, hear)
+            threading.Thread(target=voice.answers.say, args=(text, sink, v), daemon=True).start()
+    return {'status': voice.pick(v, hear)}
 
 
-def say_set(on):
-    """Voice control: the answers of voice control spoken on the speaker, or only shown."""
+def say_set(to):
+    """Voice control: where the answers are spoken, or only shown."""
+    if to not in ('off', 'device', 'speaker'):
+        return 'Unknown'
     c = radiocfg.load()
-    c['voice_answers'] = on == '1'
+    c['voice_answers'] = to != 'off'
+    if to != 'off':
+        c['voice_where'] = to
     radiocfg.save(c)
     radiocfg.fresh()
-    return 'Voice answers are spoken on the speaker' if on == '1' else 'Voice answers are only shown'
+    return {'off': 'Answers are only shown', 'device': 'Answers are spoken on the device you ask on', 'speaker': 'Answers are spoken on the speaker'}[to]
 
 
 def spot_days(on, v):
@@ -5286,7 +5296,7 @@ body:is([data-view=stations],[data-view=library]) .rfw .hr{padding-top:4px;paddi
 #vob{width:40px;height:36px;margin-right:-8px}
 #vob::after{content:"";position:absolute;inset:-6px -8px}  /* easier to hit with a thumb */
 #pbvo{flex:none;width:42px;height:44px}
-.vob.hid,#vop.hid,#vop:not(.rec) #vol5,#vos:empty,#sayr.hid,#setl>.hid{display:none!important}
+.vob.hid,#vop.hid,#vop:not(.rec) #vol5,#vos:empty,#sayr.hid,#vlanr.hid,#setl>.hid{display:none!important}
 .nhead:has(#vob:not(.hid)) #nst{margin-right:0}
 .vob:is(.wait,.rec):not(#_h){color:var(--acc)}
 .vob.rec{background:var(--ctl)}
@@ -5296,6 +5306,11 @@ body[data-view=now] #vop{top:calc(62px + env(safe-area-inset-top));bottom:auto}
 @media (min-width:900px){#vop{left:200px;max-width:min(520px,calc(100% - 240px))}body[data-view=now] #vop{top:78px}}
 #vocl .lrm small{display:block;color:var(--lab);font-size:var(--f-s)}
 #vocl{margin-top:6px}
+#vlanr{flex-wrap:nowrap!important}
+#vlanr .tlk{order:-1}
+body #vlan{margin-left:auto;flex:none;width:auto;height:var(--h-in);padding:0 34px 0 12px!important;border:0!important;border-radius:8px!important;background-color:var(--btn)!important;color:var(--hi);font-family:inherit;font-size:var(--f-m)}
+#vocl .ngh{margin:14px 2px 0!important}
+#vocl .ngh+.ngn{margin:2px 2px 4px}
 #vocl .lrd[aria-label^=Listen]{order:2}  /* the Listen buttons under each other */
 #vos{display:block;color:var(--lab);font-size:var(--f-s)}
 #vot{font-weight:600}
@@ -5363,9 +5378,10 @@ body[data-view=now] #vop{top:calc(62px + env(safe-area-inset-top));bottom:auto}
 </div></details>
 <details data-k="voc" class="hid"><summary><span class="an">Voice control</span><span class="as" id="sum-voc"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab">
 <div class="ngn">Hold the microphone, say what you want in English, and let go: "Play something by Miles Davis", "Next song", "Turn it down a bit", "What song is this?" Everything is worked out on this server.</div>
-<div class="tlr" id="sayr"><div class="stseg" id="sayon"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></div><span class="tlk">Speak the answers on the speaker</span></div>
+<div class="tlr" id="sayr"><div class="stseg" id="sayon"><button type="button" data-v="off">Off</button><button type="button" data-v="device">This device</button><button type="button" data-v="speaker">Speaker</button></div><span class="tlk">Speak the answers on</span></div>
+<div class="tlr" id="vlanr"><select id="vlan" aria-label="Language"></select><span class="tlk">Language</span></div>
 <div id="vocl"></div>
-<div class="ngn">Tap a voice to use it, or the speaker to hear it. One with a size is downloaded first.</div>
+<div class="ngn">Tap a voice to use it, or the speaker sign to hear it. One with a size is downloaded first.</div>
 </div></details>
 <details data-k="sch"><summary><span class="an">Schedule and night</span><span class="as" id="sum-sch"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab" id="sch">
 <div id="schl"></div><div class="scha"><input type="text" id="scht" placeholder="06:30" inputmode="numeric" maxlength="5" autocomplete="off" aria-label="Start time, 24-hour"><select id="schs"></select><button type="button" id="schb">Add</button></div>
@@ -6489,17 +6505,24 @@ const rsSaveT=async()=>{const v=$('rsd').value.trim();if(!/^\d+$/.test(v)||+v<1|
 const xfSaveT=async()=>{const v=$('xfs').value.trim().replace(',','.');if(!/^\d+(\.\d)?$/.test(v)||+v<1||+v>12){$('xfs').classList.add('bad');return;}await act('xfset?on='+(segOn('xfon')?1:0)+'&s='+v);loadSpots();};
 [['xfs',xfSaveT],['plpc',plSaveT],['rsd',rsSaveT]].forEach(([id,f])=>{$(id).addEventListener('change',f);$(id).addEventListener('keydown',e=>{if(e.key==='Enter')e.target.blur();});$(id).addEventListener('input',e=>e.target.classList.remove('bad'));});
 $('haon').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;segSet('haon',b.dataset.v==='1');await act('haset?on='+b.dataset.v);loadSpots();});
-$('sayon').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;segSet('sayon',b.dataset.v==='1');await act('sayset?on='+b.dataset.v);loadVoc();});
+$('sayon').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;sayDraw(b.dataset.v);await act('sayset?to='+b.dataset.v);loadVoc();});
 /* the voices for the answers: tap one to use it, or listen to it first; one that is not on the server yet is downloaded */
-let vocT=0;
+let vocT=0,vocG='',vocL='';  // vocL: the voice to hear when its download is done
+const sayDraw=v=>[...$('sayon').children].forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+$('vlan').onchange=()=>{vocG=$('vlan').value;loadVoc();};
+async function vocTry(v){voOpen();vocL='';try{const j=await (await fetch('/api/voicetry?v='+v,{method:'POST'})).json();if(j.again)vocL=v;if(j.sound)voPlay(j.sound);if(j.status)say(j.status);}catch(e){say('Failed');}loadVoc();}
 async function loadVoc(){clearTimeout(vocT);let d;try{d=await (await fetch('/api/voices')).json();}catch(e){return;}
- segSet('sayon',d.say);$('sayr').classList.toggle('hid',!d.speaks);const c=d.voices.find(v=>v.cur);$('sum-voc').textContent=!d.speaks?'':d.say?(c?c.name:''):'answers only shown';
- $('vocl').innerHTML='';for(const v of d.voices){const r=document.createElement('div');r.className='lrw'+(v.cur?' on':'');r.innerHTML='<button type="button" class="lrm"><span><b></b><small></small></span></button><button type="button" class="lrd" title="Listen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+ICV+'"/></svg></button>'+(v.have&&!v.cur?'<button type="button" class="lrd" aria-label="More" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M6 10c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm12 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg></button>':'');
-  r.querySelector('b').textContent=v.name;r.querySelector('small').textContent=v.about+(v.pct!=null?' \u00b7 downloading, '+v.pct+'%':v.cur?' \u00b7 in use':v.have?'':' \u00b7 '+v.mb+' MB');
+ sayDraw(d.say);$('sayr').classList.toggle('hid',!d.speaks);const c=d.voices.find(v=>v.cur);$('sum-voc').textContent=!d.speaks?'':d.say==='off'?'answers only shown':(c?c.name:'')+(d.say==='device'?' \u00b7 on this device':' \u00b7 on the speaker');
+ /* the language: the one of the voice in use, until another is picked to look at its voices */
+ const langs=[...new Set(d.voices.map(v=>v.lang))].sort(),sel=$('vlan'),lang=langs.includes(vocG)?vocG:c?c.lang:langs[0];$('vlanr').classList.toggle('hid',!langs.length);
+ if([...sel.options].map(o=>o.value).join()!==langs.join())sel.innerHTML=langs.map(l=>'<option>'+esc(l)+'</option>').join('');sel.value=lang;
+ $('vocl').innerHTML='';let kind=null;for(const v of d.voices){if(v.lang!==lang)continue;if(v.natural!==kind){kind=v.natural;$('vocl').insertAdjacentHTML('beforeend','<div class="ngh">'+(kind?'Natural':'Fast')+'</div><div class="ngn">'+(kind?'Sound best. An answer takes a second or more.':'Answer right away.')+'</div>');}const r=document.createElement('div');r.className='lrw'+(v.cur?' on':'');r.innerHTML='<button type="button" class="lrm"><span><b></b><small></small></span></button><button type="button" class="lrd" title="Listen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+ICV+'"/></svg></button>'+(v.have&&!v.cur?'<button type="button" class="lrd" aria-label="More" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M6 10c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm12 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg></button>':'');
+  r.querySelector('b').textContent=v.name;r.querySelector('small').textContent=[(v.about.split(', ')[1]||'').replace(/^./,x=>x.toUpperCase()),v.pct!=null?'downloading, '+v.pct+'%':v.cur?'in use':v.have?'':v.mb+' MB'].filter(Boolean).join(' \u00b7 ');
   const pick=async()=>{await act('voicepick?v='+v.id);loadVoc();};r.firstChild.onclick=pick;
-  const l=r.children[1],m=r.children[2];l.setAttribute('aria-label','Listen to '+v.name);l.onclick=async()=>{await act('voicetry?v='+v.id);loadVoc();};if(m)m.onclick=()=>menu(m,[['Use',pick],['Remove',async()=>{await act('voicedel?v='+v.id);loadVoc();}]]);
+  const l=r.children[1],m=r.children[2];l.setAttribute('aria-label','Listen to '+v.name);l.onclick=()=>vocTry(v.id);if(m)m.onclick=()=>menu(m,[['Use',pick],['Remove',async()=>{await act('voicedel?v='+v.id);loadVoc();}]]);
   $('vocl').append(r);}
  if(d.error)$('vocl').insertAdjacentHTML('beforeend','<div class="ngn">'+esc(d.error)+'</div>');
+ if(vocL&&d.voices.some(v=>v.id===vocL&&v.have))return vocTry(vocL);
  if(d.voices.some(v=>v.pct!=null))vocT=setTimeout(loadVoc,1000);}
 [['xfon',xfSaveT],['plon',plSaveT],['rson',rsSaveT]].forEach(([id,f])=>$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;segSet(id,b.dataset.v==='1');f();}));
 /* playlists */
@@ -6686,12 +6709,17 @@ document.querySelector('.nhead').onclick=()=>go(VPREV);
 /* voice control: hold, speak, let go. The recording goes to this server and nowhere else; what was meant comes back as
    actions of this page, which are then done as if they were tapped */
 const VOB=[$('vob'),$('pbvo')],voCl=(on,...c)=>VOB.forEach(b=>c.forEach(x=>b.classList.toggle(x,on)));
-const VO={held:false,busy:false,st:null,cx:null,rec:null,raf:0,max:0,hide:0,ses:null};
+const VO={held:false,busy:false,st:null,cx:null,rec:null,raf:0,max:0,hide:0,ses:null,out:null,src:null};
+/* an answer spoken by this device: a browser only plays what a tap has allowed, so the player is opened when the button is touched */
+function voOpen(){try{if(!VO.out)VO.out=new (window.AudioContext||window.webkitAudioContext)();if(VO.out.state!=='running')VO.out.resume().catch(()=>{});}catch(e){}}
+function voQuiet(){if(VO.src){const s=VO.src;VO.src=null;try{s.stop();}catch(e){}voMusic(false);}}
+async function voPlay(b64){voOpen();voQuiet();try{const b=await VO.out.decodeAudioData(Uint8Array.from(atob(b64),c=>c.charCodeAt(0)).buffer);const s=VO.src=VO.out.createBufferSource();s.buffer=b;s.connect(VO.out.destination);
+  s.onended=()=>{if(VO.src===s){VO.src=null;voMusic(false);}};s.start();}catch(e){VO.src=null;voMusic(false);}}
 function voSay(t,said,keep){clearTimeout(VO.hide);$('vop').classList.remove('hid','rec');$('vos').textContent=said?'You said: '+said:'';$('vot').textContent=t;if(!keep)VO.hide=setTimeout(()=>$('vop').classList.add('hid'),said?7000:5000);}
 const voMusic=on=>fetch('/api/voice'+(on?'on':'off'),{method:'POST'}).catch(()=>{});
 function voEnd(){clearTimeout(VO.max);cancelAnimationFrame(VO.raf);if(VO.st)VO.st.getTracks().forEach(t=>t.stop());VO.st=null;if(VO.cx)VO.cx.close().catch(()=>{});VO.cx=null;VO.rec=null;voCl(false,'rec','wait');
  try{if(VO.ses!==null)navigator.audioSession.type=VO.ses;}catch(e){}VO.ses=null;}
-async function voDown(){if(VO.held||VO.busy)return;
+async function voDown(){if(VO.held||VO.busy)return;voOpen();voQuiet();
  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.MediaRecorder){voSay('');$('vot').textContent=location.protocol==='http:'?'The microphone needs the https address: ':'This browser does not offer a microphone';
   if(location.protocol==='http:'){const a=document.createElement('a');a.href='https://'+location.host+'/#now';a.textContent='open it';$('vot').append(a);}return;}
  VO.held=VO.busy=true;voSay('One moment\u2026','',true);voCl(true,'wait');let st,music;
@@ -6708,10 +6736,10 @@ async function voDown(){if(VO.held||VO.busy)return;
    VO.busy=false;};
   rec.start();music=voMusic(true);tick();voCl(false,'wait');voCl(true,'rec');voSay('Speak now','',true);$('vop').classList.add('rec');VO.max=setTimeout(voUp,20000);}
  catch(e){VO.held=VO.busy=false;voEnd();if(music)music.then(()=>voMusic(false));voSay('Recording failed: '+e.name);}}
-function voUp(){if(!VO.held)return;VO.held=false;if(VO.rec&&VO.rec.state==='recording')VO.rec.stop();}
+function voUp(){voOpen();if(!VO.held)return;VO.held=false;if(VO.rec&&VO.rec.state==='recording')VO.rec.stop();}
 async function voSend(b){try{const j=await (await fetch('/api/voice',{method:'POST',body:b})).json();let t=j.say||j.status||'Failed',ok=1;
   for(const a of j.acts||[]){voSay(t+'\u2026',j.said,true);const m=(await (await fetch('/api/'+a,{method:'POST'})).json()).status||'';if(/fail|\bnot?\b|cannot|can't|unknown|nothing|still|unavailable|lock|PIN/i.test(m)){t=m;ok=0;break;}}
-  voSay(t,j.said);if(j.k)fetch('/api/voicesay?ok='+ok+'&k='+encodeURIComponent(j.k),{method:'POST'}).catch(()=>{});}
+  voSay(t,j.said);if(j.k)fetch('/api/voicesay?ok='+ok+'&k='+encodeURIComponent(j.k),{method:'POST'}).then(r=>r.json()).then(a=>{if(a.sound&&!VO.held)voPlay(a.sound);}).catch(()=>{});}
  catch(e){voSay('Homewave did not answer');}refresh();}
 $('vop').onclick=e=>{if(!VO.busy&&e.target.tagName!=='A')$('vop').classList.add('hid');};
 VOB.forEach(b=>{b.onclick=e=>e.stopPropagation();b.oncontextmenu=e=>e.preventDefault();
@@ -7100,7 +7128,7 @@ class H(BaseHTTPRequestHandler):
                                  'ha': c.get('ha_announce', True) is not False,
                                  'xf_on': c.get('crossfade_on') is True, 'xf': c.get('crossfade', 4)}), 'application/json')
         elif self.path == '/api/voices':
-            self.out(json.dumps({'say': radiocfg.fresh().get('voice_answers', True) is not False, 'speaks': voice.speaks(), 'voices': voice.voices() if os.path.exists(voice.PIPER) else [],
+            self.out(json.dumps({'say': voice.where(), 'speaks': voice.speaks(), 'voices': voice.voices() if os.path.exists(voice.PIPER) else [],
                                  'error': voice.GET['error']}), 'application/json')
         elif self.path == '/api/night':
             self.out(json.dumps(night_get()), 'application/json')
@@ -7206,10 +7234,19 @@ class H(BaseHTTPRequestHandler):
             if a.startswith('voicesay?'):  # what was asked for is done (or not): say so on the speaker
                 qs = urllib.parse.parse_qs(a.split('?', 1)[1])
                 text = voice.answers.take(qs.get('k', [''])[0])
-                sink = R['sink_name']() if text and voice.wanted() and radio_on(False) else None
+                if text and qs.get('ok', ['1'])[0] != '1':
+                    text = "That didn't work"
+                d, on = {'spoken': False}, voice.where() if text and voice.wanted() else 'off'
+                if on == 'device':
+                    d['sound'] = base64.b64encode(voice.answers.wav(text)).decode()
+                sink = R['sink_name']() if on == 'speaker' and radio_on(False) else None
                 if sink:
-                    threading.Thread(target=voice.answers.say, args=(text if qs.get('ok', ['1'])[0] == '1' else "That didn't work", sink), daemon=True).start()
-                self.out(json.dumps({'spoken': bool(sink)}), 'application/json')
+                    threading.Thread(target=voice.answers.say, args=(text, sink), daemon=True).start()
+                d['spoken'] = bool(sink or d.get('sound'))
+                self.out(json.dumps(d), 'application/json')
+                return
+            if a.startswith('voicetry?'):
+                self.out(json.dumps(voice_try(urllib.parse.parse_qs(a.split('?', 1)[1]).get('v', [''])[0])), 'application/json')
                 return
             if a == 'voice':
                 n = int(self.headers.get('Content-Length') or 0)
@@ -7360,11 +7397,11 @@ class H(BaseHTTPRequestHandler):
             elif a.startswith('plset?'):
                 qs = urllib.parse.parse_qs(a.split('?', 1)[1])
                 msg = do_plset(qs.get('st', [''])[0])
-            elif a.startswith(('voicepick?', 'voicetry?', 'voicedel?')):
+            elif a.startswith(('voicepick?', 'voicedel?')):
                 v = urllib.parse.parse_qs(a.split('?', 1)[1]).get('v', [''])[0]
-                msg = voice.pick(v) if a.startswith('voicepick?') else voice.remove(v) if a.startswith('voicedel?') else voice_try(v)
+                msg = voice.pick(v) if a.startswith('voicepick?') else voice.remove(v)
             elif a.startswith('sayset?'):
-                msg = say_set(urllib.parse.parse_qs(a.split('?', 1)[1]).get('on', ['1'])[0])
+                msg = say_set(urllib.parse.parse_qs(a.split('?', 1)[1]).get('to', [''])[0])
             elif a.startswith('xfset?'):
                 qs = urllib.parse.parse_qs(a.split('?', 1)[1])
                 msg = xf_set(qs.get('on', ['0'])[0], qs.get('s', ['4'])[0])

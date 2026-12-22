@@ -1,5 +1,5 @@
 """Voice control: what sentences mean, that a recording stays in memory, and that the music always comes back up."""
-import hashlib, http.client, json, os, socket, ssl, subprocess, sys, tempfile, threading, time, unittest
+import base64, hashlib, http.client, io, json, os, shutil, socket, ssl, subprocess, sys, tempfile, threading, time, unittest, wave
 from harness import SRC, Plex, Sandbox, WebPlayer, track
 sys.path.insert(0, SRC)
 import voice
@@ -217,7 +217,7 @@ class Spoken(Music):
         self.keep = voice.PIPER, voice.DIR, voice.duck, os.environ['PATH']
         voice.PIPER, voice.DIR, voice.duck = d + '/python', d, voice.Duck()
         os.environ['PATH'] = d + ':' + os.environ['PATH']
-        for name, text in (('python', 'import sys\nt = sys.stdin.readline()\nsys.stdout.buffer.write(b"xy" * 1000 * len(t))'),
+        for name, text in (('python', 'import sys\nt = sys.stdin.readline()\nsys.stdout.buffer.write((22050).to_bytes(4, "little") + b"xy" * 1000 * len(t))'),
                            ('pacat', f'import sys, time\nn = len(sys.stdin.buffer.read())\ntime.sleep(.6)\nopen({d + "/played"!r}, "a").write(sys.argv[2] + " " + str(n) + "\\n")')):
             open(f'{d}/{name}', 'w').write('#!/usr/bin/python3\n' + text)
             os.chmod(f'{d}/{name}', 0o755)
@@ -263,7 +263,7 @@ class Voices(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
         d = self.dir.name
-        self.was = {k: getattr(voice, k) for k in ('DIR', 'FROM', 'VOICES')}, voice.radiocfg.load, voice.radiocfg.save, voice.radiocfg.fresh
+        self.was = {k: getattr(voice, k) for k in ('DIR', 'VOICES')}, voice.radiocfg.load, voice.radiocfg.save, voice.radiocfg.fresh
         self.conf = {}
         voice.radiocfg.load = voice.radiocfg.fresh = lambda: self.conf
         voice.radiocfg.save = lambda c: None
@@ -271,9 +271,11 @@ class Voices(unittest.TestCase):
         for n, t in (('one.onnx', b'sound' * 1000), ('one.onnx.json', b'{}'), ('two.onnx', b'broken'), ('two.onnx.json', b'{}')):
             open(f'{d}/web/a/{n}', 'wb').write(t)
         sha = lambda b: hashlib.sha256(b).hexdigest()
-        voice.DIR, voice.FROM = d + '/voices', f'file://{d}/web/'
-        voice.VOICES = {'one': ('One', 'English', 'CC0', 'a/', 5000, sha(b'sound' * 1000), sha(b'{}')),
-                        'two': ('Two', 'English', 'CC0', 'a/', 5000, sha(b'whole'), sha(b'{}'))}
+        voice.DIR, at = d + '/voices', f'file://{d}/web/a/'
+        shared = ('both/model', at + 'one.onnx', 5000, sha(b'sound' * 1000))
+        voice.VOICES = {'one': voice.Voice('One', 'English', True, [shared, ('both/one', at + 'one.onnx.json', 2, sha(b'{}'))]),
+                        'two': voice.Voice('Two', 'English', False, [('two.json', at + 'two.onnx.json', None, sha(b'{}')), ('two', at + 'two.onnx', 5000, sha(b'whole'))]),
+                        'three': voice.Voice('Three', 'English', True, [shared, ('both/three', at + 'one.onnx.json', 2, sha(b'{}'))])}
 
     def tearDown(self):
         for k, v in self.was[0].items():
@@ -294,10 +296,19 @@ class Voices(unittest.TestCase):
         self.assertEqual((voice.current(), self.conf['voice'], voice.GET['error']), ('one', 'one', ''))
         self.assertIn('in use', voice.remove('one'))
         for x in ('', '.json'):
-            open(f'{voice.DIR}/two.onnx{x}', 'w').close()
+            open(f'{voice.DIR}/two{x}', 'w').close()
         self.assertEqual(voice.pick('two'), 'Voice: Two')
+        self.assertEqual(voice.voices()[2]['mb'], 1)  # what it shares with the first is there already
+        self.get('three')
         self.assertEqual(voice.remove('one'), 'One removed')
-        self.assertEqual([(v['id'], v['have'], v['cur']) for v in voice.voices()], [('one', False, False), ('two', True, True)])
+        self.assertTrue(voice.have('three'))  # which still needs what they shared
+        voice.pick('two')
+        self.assertEqual(voice.remove('three'), 'Three removed')
+        self.assertFalse(os.path.exists(voice.DIR + '/both/model'))
+        self.get('one')
+        voice.pick('two')
+        self.assertEqual(voice.remove('one'), 'One removed')
+        self.assertEqual([(v['id'], v['have'], v['cur']) for v in voice.voices()], [('one', False, False), ('two', True, True), ('three', False, False)])
 
     def test_listen_first(self):
         heard = []
@@ -313,7 +324,7 @@ class Voices(unittest.TestCase):
         self.get('two')
         self.assertIn('could not be downloaded', voice.GET['error'])
         self.assertFalse(voice.have('two'))
-        self.assertFalse(any(f.endswith(('.part', '.onnx')) for f in os.listdir(voice.DIR)))
+        self.assertFalse(any(f.endswith('.part') or f == 'two' for f in os.listdir(voice.DIR)))
         self.assertNotIn('voice', self.conf)
 
 
@@ -390,10 +401,34 @@ class Page(unittest.TestCase):
         self.model()
         self.assertEqual(self.ask('voicesay?k=Hello&ok=1')[1], {'spoken': False})
         self.assertTrue(self.say('Next song')['k'])
-        self.assertIn('only shown', self.web.post('sayset?on=0')['status'])
-        self.assertFalse(json.loads(self.web.get('/api/voices'))['say'])
-        self.web.post('sayset?on=1')
-        self.assertTrue(json.loads(self.web.get('/api/voices'))['say'])
+        for to in ('off', 'device', 'speaker'):
+            self.web.post('sayset?to=' + to)
+            self.assertEqual(json.loads(self.web.get('/api/voices'))['say'], to)
+        self.assertEqual(self.web.post('sayset?to=moon')['status'], 'Unknown')
+
+    def test_an_answer_for_the_page_to_play(self):
+        self.model()
+        d = self.box.cfg + '/voice'
+        os.makedirs(d + '/piper/bin', exist_ok=True)
+        os.makedirs(d + '/voices', exist_ok=True)
+        open(d + '/piper/bin/python', 'w').write('#!/usr/bin/python3\nimport sys\nsys.stdout.buffer.write((22050).to_bytes(4, "little") + b"xy" * 1000 * len(sys.stdin.readline().strip()))')
+        os.chmod(d + '/piper/bin/python', 0o755)
+        open(d + '/voices/en_GB-alba-medium.onnx', 'w').close()
+        open(d + '/voices/en_GB-alba-medium.onnx.json', 'w').write('{"audio": {"sample_rate": 22050}}')
+        try:
+            self.web.post('sayset?to=device')
+            r = self.say('Do something odd')
+            a = self.ask('voicesay?ok=1&k=' + r['k'])[1]
+            self.assertTrue(a['spoken'])
+            with wave.open(io.BytesIO(base64.b64decode(a['sound']))) as w:  # a sound file any browser can play
+                self.assertEqual((w.getframerate(), w.getnchannels(), w.getnframes()), (22050, 1, 1000 * len(r['say'])))
+            self.assertNotIn('sound', self.ask('voicesay?ok=1&k=' + r['k'])[1])  # only once
+            self.assertIn('sound', self.ask('voicetry?v=en_GB-alba-medium')[1])
+            self.web.post('sayset?to=off')
+            self.assertNotIn('sound', self.ask('voicesay?ok=1&k=' + self.say('Something else')['k'])[1])
+        finally:
+            shutil.rmtree(d + '/piper')
+            self.web.post('sayset?to=speaker')
 
     def test_the_pin_lock_holds(self):
         self.model()
