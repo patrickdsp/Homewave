@@ -1,4 +1,4 @@
-# Homewave 2.5.0
+# Homewave 2.5.1
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Website](https://patrickdsp.github.io/Homewave/)** · **[Home Assistant](https://github.com/patrickdsp/homewave-ha)**
 
@@ -185,6 +185,20 @@ Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/p
 [Troubleshooting](https://github.com/patrickdsp/Homewave/wiki/Troubleshooting) when something does not work.
 
 ## Changelog
+
+**2.5.1** (2026-12-22)
+
+*Added*
+- Sort by, for internet radio: popularity, name or sound quality in Search, and name, recently played, popularity or country for the stations you follow, either way round
+- Your radio stations are in the player while internet radio plays: tap one to switch
+
+*Changed*
+- Previous and Next are back for internet radio, and go through the stations you follow
+- The player shows the country, sound quality, genre and website of a radio station
+- Radio stations you search for show how often they are listened to
+
+*Fixed*
+- Small station logos are sharp, and nothing shows behind see-through ones
 
 **2.5.0** (2026-12-22)
 

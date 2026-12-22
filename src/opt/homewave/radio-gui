@@ -4902,6 +4902,8 @@ body{max-width:760px}
 .pbi{display:flex;align-items:center;gap:11px;flex:1;min-width:0;border-radius:10px}
 .pba,.ha{position:relative;display:block;flex:none;border-radius:8px;overflow:hidden;background:var(--ctl)}
 .pba{width:44px;height:44px}
+/* a logo with a see-through background: nothing shows behind it */
+.pba:has(>#pba[style*="visibility: visible"])>.wvm,.ha:has(>img.got)>.wvm{display:none}
 .pba img,.ha img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover}
 /* no cover: the Homewave wave. Where a song plays it is that song's own sound (see SC) */
 .wvm{position:absolute;inset:0;margin:auto;width:78%;height:78%;border-radius:50%;overflow:hidden;font-size:44px}
@@ -5926,7 +5928,7 @@ let HM=null,hmK='';
 async function loadHome(){try{HM=await (await fetch('/api/home')).json();}catch(e){return;}drawHome(true);}
 const artOf=s=>s.art||(s.rk?'/api/art?k='+s.rk:null);
 const WVM='<i class="wvm" aria-hidden="true"><svg viewBox="1.15 1.15 29.7 29.7"><path d="M-11.5 21.2C-9.5 21.2 -8 10.8 -6 10.8C-4 10.8 -2.5 21.2 -0.5 21.2C1.5 21.2 3 10.8 5 10.8C7 10.8 8.5 21.2 10.5 21.2C12.5 21.2 14 10.8 16 10.8C18 10.8 19.5 21.2 21.5 21.2C23.5 21.2 25 10.8 27 10.8C29 10.8 30.5 21.2 32.5 21.2C34.5 21.2 36 10.8 38 10.8C40 10.8 41.5 21.2 43.5 21.2"/><circle cx="16" cy="16" r="14"/></svg></i>';
-const artImg=(k,url)=>WVM+(k||url?'<img src="'+esc(url||'/api/art?k='+encodeURIComponent(k))+'" referrerpolicy="no-referrer" alt="" loading="lazy" onerror="this.remove()">':'');
+const artImg=(k,url)=>WVM+(k||url?'<img src="'+esc(url||'/api/art?k='+encodeURIComponent(k))+'" referrerpolicy="no-referrer" alt="" loading="lazy" onload="this.className=\'got\'" onerror="this.remove()">':'');
 const stArt=k=>artImg(null,'/api/stationart?k='+encodeURIComponent(k)+'&v='+((window.S||{}).picv||0));
 function drawHome(){const s=window.S;if(!HM||!s||!s.stations)return;
  const by=k=>s.stations.find(x=>x.k===k),cur=s.stations.find(x=>x.cur);
