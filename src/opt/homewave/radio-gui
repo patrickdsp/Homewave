@@ -6443,7 +6443,10 @@ function startL(){if(listening)return;listening=true;waStart();}
 function stopL(){againT.forEach(clearTimeout);waStop();}
 const BR=(u=>/Edg\//.test(u)?'Edge':/OPR\//.test(u)?'Opera':/Firefox\/|FxiOS/.test(u)?'Firefox':/Chrome\/|CriOS/.test(u)?'Chrome':/Safari\//.test(u)?'Safari':'')(navigator.userAgent);
 function updL(){spK='';}
-function toggleL(){if(want){want=false;stopL();updL();act('listenoff?id='+LID);}else{want=true;wantT=Date.now();startL();updL();act('listenon?id='+LID);}}
+function toggleL(){if(want){want=false;stopL();updL();return act('listenoff?id='+LID);}want=true;wantT=Date.now();startL();updL();return act('listenon?id='+LID);}
+/* a server without a single speaker, and nobody listens in a browser: what is started here is heard here */
+const STARTS=/^((station|play|album|artist|qplay|listenstart)\/|(song|tag|mix|adventure|artistname|foldersong|[a-z]+play)\?|(album|track)radio$|author$)/;
+function unheard(a){const s=window.S;return !!s&&!want&&!s.listen&&!Object.keys(s.spkk||{}).length&&!!(a==='radio'?!s.radio:a==='pause'?s.radio&&s.paused:STARTS.test(a));}
 function show(s){
  window.S=s;pinShow();
  const r=s.rows||{};
@@ -6515,6 +6518,7 @@ async function refresh(tick){if(tick===1&&document.hidden&&!want&&RFN++%10)retur
 let msgT=null,skTs=null;
 const ICR='M3.24 6.15C2.51 6.43 2 7.17 2 8v12c0 1.1.89 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.11-.89-2-2-2H8.3l8.26-3.34L15.88 1 3.24 6.15zM7 20c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm13-8h-2v-2h-2v2H4V8h16v4z',ICH='M12 20.6C7.6 17 2.9 13.3 2.9 8.9 2.9 6.2 5 4.3 7.4 4.3 9.3 4.3 11 5.3 12 7.1 13 5.3 14.7 4.3 16.6 4.3 19 4.3 21.1 6.2 21.1 8.9 21.1 13.3 16.4 17 12 20.6Z',ICV='M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06a7 7 0 0 1 0 13.42v2.06a9 9 0 0 0 0-17.54z';
 async function act(a,quiet){let d=null;
+ if(unheard(a)){d=await toggleL();if(a==='radio')return d;}
  if(!quiet)$('msg').textContent='...';
  try{const r=await fetch('/api/'+a,{method:'POST'});const j=d=await r.json();
   if(!quiet){$('msg').textContent=j.status||'';clearTimeout(msgT);msgT=setTimeout(()=>{$('msg').textContent='';},4000);}}

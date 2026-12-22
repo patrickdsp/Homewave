@@ -71,7 +71,27 @@ BASE = SECTIONS[0][0] if SECTIONS else PLEX + '/library/sections/0'
 
 tok = open(CFG + '/token').read().strip()
 stations = json.load(open(CFG + '/stations.json'))
-name = os.environ.get('RADIO_STATION') or open(CFG + '/station').read().strip()
+
+
+def picked():
+    """The station that was picked. On a new server nobody has done that yet: then the one at the top of the list."""
+    try:
+        return open(CFG + '/station').read().strip()
+    except FileNotFoundError:
+        pass
+    import sources
+    n = min((k for k in stations if not k.startswith('_')), key=lambda k: (bool(sources.live_id(stations[k])), radiocfg.st_group(k), k), default='')
+    if not n:
+        sys.exit("there are no stations yet")
+    try:
+        with open(CFG + '/station', 'x') as f:
+            f.write(n)
+    except FileExistsError:  # someone picked one just now
+        n = open(CFG + '/station').read().strip() or n
+    return n
+
+
+name = os.environ.get('RADIO_STATION') or picked()
 if name not in stations:
     sys.exit("unknown station: " + name)
 # the station's own options: its libraries, resume, order

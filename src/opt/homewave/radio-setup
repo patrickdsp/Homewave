@@ -721,6 +721,15 @@ def prepare():
             print(f"{D}Created a certificate for the web page (your browser will ask you to accept it once).{X}")
 
 
+def lists_missing():
+    """Has no station a track list yet? The folder says nothing: the web page keeps its own lists there from its first minute."""
+    try:
+        names = json.load(open(CFG + '/stations.json'))
+    except (OSError, ValueError):
+        return False
+    return bool(names) and not any(os.path.exists(f'{CFG}/cache/{radiocfg.st_slug(n)}.json') for n in names)
+
+
 def start_services():
     """Turn this user's services on (they come with the package) and restart them, so changes take effect."""
     print('\nStarting the radio services...')
@@ -858,7 +867,7 @@ def main():
     if quick:
         return  # speakers, schedule and night mode are read live; nothing to restart
     restart = start_services()
-    if not os.path.isdir(CFG + '/cache') and C['libraries']:
+    if C['libraries'] and lists_missing():
         if yes('Build the station track lists now? (first time; takes a few minutes)', True):
             subprocess.run([radiocfg.APP + '/recache'])
     if not only:  # the one part that is not in the package: it is large, and not everyone wants it
