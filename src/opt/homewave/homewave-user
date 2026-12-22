@@ -1,0 +1,62 @@
+#!/bin/sh
+# Homewave: what the person who runs the radio may do on this server. Run as root: by the package for everyone who has
+# Homewave set up, and once by homewave-setup for someone new. What is there already stays as it is.
+#   homewave-user NAME [--start-at-boot]
+set -e
+u=$1
+uid=$(id -u "$u" 2>/dev/null) || { echo "homewave-user: no such user: $u" >&2; exit 1; }
+[ "$(id -u)" = 0 ] || { echo "homewave-user: run it as root" >&2; exit 1; }
+[ "$uid" -ge 1000 ] || { echo "homewave-user: $u is not a person's account" >&2; exit 1; }
+
+# the server's own audio outputs (line out, HDMI, USB): Linux gives them to whoever sits at the screen,
+# and a server has nobody there; in the audio group the user has them (after the next restart)
+if ! id -nG "$u" | tr ' ' '\n' | grep -qx audio; then
+  usermod -aG audio "$u" && echo "Homewave: $u can use this server's own audio outputs after the next restart."
+fi
+
+# adds a sudo rule, only when sudo itself finds nothing wrong with it: rule FILE WHAT TEXT
+rule() {
+  t=$(mktemp)
+  printf '%s\n' "$3" > "$t"
+  if visudo -cqf "$t" >/dev/null 2>&1; then
+    install -m 440 -o root -g root "$t" "$1"
+  else
+    echo "Homewave: could not add the $2 rule for $u."
+  fi
+  rm -f "$t"
+}
+
+# AES67 mode: lets this user switch the PTP clock between AirPlay 2 and AES67, read its state and
+# open the AES67 ports in the firewall, through Homewave's helper and nothing else
+f="/etc/sudoers.d/homewave-aes67-$uid"
+[ -f "$f" ] || rule "$f" AES67 "# Homewave: AES67 mode for $u
+$u ALL=(root) NOPASSWD: /opt/homewave/homewave-aes67"
+
+# signal strength of Bluetooth speakers: lets this user read a connection's signal (btmgmt conn-info)
+# for any speaker address, and nothing else
+f="/etc/sudoers.d/homewave-signal-$uid"
+if [ ! -f "$f" ] && [ -x /usr/bin/btmgmt ]; then
+  x='[0-9A-Fa-f][0-9A-Fa-f]'
+  a="$x\\:$x\\:$x\\:$x\\:$x\\:$x"
+  rule "$f" "signal strength" "# Homewave: signal strength of Bluetooth speakers for $u
+$u ALL=(root) NOPASSWD: /usr/bin/btmgmt conn-info $a
+$u ALL=(root) NOPASSWD: /usr/bin/timeout 3 /usr/bin/btmgmt conn-info $a"
+  # the older rule from homewave-setup listed single speakers; this one covers all of them
+  [ ! -f "$f" ] || rm -f /etc/sudoers.d/radio-btmgmt
+fi
+
+# real-time priority for this user's audio (PipeWire), so busy programs such as Plex cannot break up
+# the sound; it takes effect when the server next starts
+d="/etc/systemd/system/user@$uid.service.d"
+if [ ! -f "$d/homewave-realtime.conf" ]; then
+  mkdir -p "$d"
+  printf '# Homewave: real-time priority for the audio (PipeWire) of %s\n[Service]\nLimitRTPRIO=95\nLimitNICE=-19\n' "$u" > "$d/homewave-realtime.conf"
+  systemctl daemon-reload 2>/dev/null || true
+  echo "Homewave: real-time audio priority set up for $u; it takes effect after the next restart of the server."
+fi
+
+# the radio starts with the server and goes on when nobody is logged in
+if [ "$2" = --start-at-boot ]; then
+  loginctl enable-linger "$u" && echo "Homewave: the radio of $u starts with the server."
+fi
+exit 0

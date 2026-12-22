@@ -4,6 +4,7 @@
 Run it once after installing, and again whenever your libraries or speakers
 change. Every question shows the current answer in [brackets]; press Enter to
 keep it. Sections can be skipped, so an update only changes what you want.
+docs/install.sh starts it by itself on a new server.
 
   radio-setup                 ask about everything
   radio-setup libraries       only one section (libraries, stations,
@@ -236,9 +237,6 @@ def setup_speakers():
     if sp and not os.path.exists(CFG + '/speaker'):
         open(CFG + '/speaker', 'w').write(next(iter(sp)))
     print('  Saved: ' + (', '.join(sp) or 'no speakers'))
-    if sp and not os.path.exists(f'/etc/sudoers.d/homewave-signal-{os.getuid()}') and \
-            yes('  Show each speaker\'s signal strength? This adds a narrow sudo rule (needs your password)', True):
-        signal_rule()
 
 
 def pair_new():
@@ -273,32 +271,6 @@ def pair_new():
         # pairs it and saves the pairing (the adapter is made pairable for it), printing its progress
         subprocess.run(['/opt/homewave/bt-pair', new[int(a) - 1][0]])
 
-
-def signal_rule():
-    """Let this user read the signal strength of a Bluetooth connection (btmgmt conn-info) for any speaker
-    address, and nothing else. The package sets this up itself on install and update."""
-    user = os.environ.get('USER') or os.getlogin()
-    x = '[0-9A-Fa-f][0-9A-Fa-f]'
-    a = '\\:'.join([x] * 6)
-    lines = [f'# Homewave: signal strength of Bluetooth speakers for {user}',
-             f"{user} ALL=(root) NOPASSWD: /usr/bin/btmgmt conn-info {a}",
-             f"{user} ALL=(root) NOPASSWD: /usr/bin/timeout 3 /usr/bin/btmgmt conn-info {a}"]
-    # a fresh private temp file: a fixed name in /tmp can belong to another user (root) from an earlier run
-    import tempfile
-    try:
-        fd, tmp = tempfile.mkstemp(prefix='radio-btmgmt-')
-        with os.fdopen(fd, 'w') as f:
-            f.write('\n'.join(lines) + '\n')
-        r = subprocess.run(['sudo', 'sh', '-c', f'visudo -cf {tmp} && install -m 440 -o root -g root {tmp} /etc/sudoers.d/homewave-signal-{os.getuid()} && rm -f /etc/sudoers.d/radio-btmgmt'])
-        ok = r.returncode == 0
-        os.remove(tmp)
-    except OSError as e:
-        print(f"  ({type(e).__name__}: {e})")
-        ok = False
-    print('  ' + ('Signal strength enabled.' if ok else 'Could not add the sudo rule; signal strength will not show.'))
-
-
-# ---------------------------------------------------------------- network
 
 def addresses():
     try:
@@ -769,23 +741,38 @@ def start_services():
                              capture_output=True, text=True, timeout=10).stdout
     except (OSError, subprocess.TimeoutExpired):
         lin = ''
-    if 'Linger=yes' not in lin:
-        print('  The radio should keep running when nobody is logged in to this server, and start at boot.')
-        if yes('  Allow that now (sudo loginctl enable-linger)?', True):
-            subprocess.run(['sudo', 'loginctl', 'enable-linger', os.environ.get('USER', '')])
-    rt = f'/etc/systemd/system/user@{os.getuid()}.service.d/homewave-realtime.conf'
-    if not os.path.exists(rt):
-        print('  Real-time priority for the sound keeps it from breaking up while other programs (such as Plex)')
-        print('  keep the processor busy. It takes effect after the next restart of the server.')
-        if yes('  Allow that now (needs your password)?', True):
-            subprocess.run(['sudo', 'sh', '-c',
-                            f'mkdir -p "{os.path.dirname(rt)}" && printf "# Homewave: real-time priority for the audio (PipeWire) of %s\\n[Service]\\nLimitRTPRIO=95\\nLimitNICE=-19\\n" '
-                            f'"{os.environ.get("USER", "")}" > "{rt}" && systemctl daemon-reload'])
-    import time
+    new = rights('Linger=yes' in lin)
     time.sleep(2)
     bad = [s for s in ('homewave-gui', 'homewave-bt-watch')
            if getattr(sysctl('is-active', '--quiet', s, timeout=10), 'returncode', 1) != 0]
     print(f"  Not running: {', '.join(bad)}  (see: journalctl --user -u <name> -n 30)" if bad else '  All services running.')
+    return new
+
+
+def rights(boots):
+    """What this user needs from the system, asked once, with one password. The package does the same for everyone who has
+    Homewave already (homewave-user). True when the server has to restart once for all of it to work."""
+    import grp, pwd
+    name = pwd.getpwuid(os.getuid()).pw_name
+    try:
+        audio = grp.getgrnam('audio').gr_gid in os.getgrouplist(name, os.getgid())
+    except KeyError:
+        audio = True  # no such group here
+    if boots and audio and os.path.exists(f'/etc/systemd/system/user@{os.getuid()}.service.d/homewave-realtime.conf'):
+        return False
+    print('  Homewave needs a few things from this server, once: to start with it and keep playing when nobody is logged in,')
+    print('  to put the sound before other programs (such as Plex), and to use its audio outputs, AES67 and the signal of')
+    print('  Bluetooth speakers.')
+    cmd = [radiocfg.APP + '/homewave-user', name, '--start-at-boot']
+    if not yes('  Allow that now (needs your password)?', True):
+        print('  Later: sudo ' + ' '.join(cmd))
+        return False
+    try:
+        ok = subprocess.run(['sudo', *cmd], stdout=subprocess.DEVNULL).returncode == 0
+    except OSError:
+        ok = False
+    print('  Done.' if ok else '  That did not work. As root, run: ' + ' '.join(cmd))
+    return ok
 
 
 def restart_all():
@@ -867,10 +854,17 @@ def main():
     print(f"\n{B}Saved.{X} Settings are in {radiocfg.PATH}")
     if quick:
         return  # speakers, schedule and night mode are read live; nothing to restart
-    start_services()
+    restart = start_services()
     if not os.path.isdir(CFG + '/cache') and C['libraries']:
         if yes('Build the station track lists now? (first time; takes a few minutes)', True):
             subprocess.run([radiocfg.APP + '/recache'])
+    if not only:  # the one part that is not in the package: it is large, and not everyone wants it
+        import voiceparts
+        if voiceparts.possible() and not voiceparts.installed():
+            try:
+                setup_voice()
+            except Exception as e:
+                print(f"  voice: something went wrong ({type(e).__name__}: {e}); skipped.")
     h = C['web']['host'] if C['web']['host'] not in ('0.0.0.0', '') else (addresses() or [('', 'this-server')])[0][1]
     print(f"\n{B}Done.{X}")
     print(f"  Player:    https://{h}:{C['web']['port']}")
@@ -880,6 +874,9 @@ def main():
         ports_note()
         if not folders.roots():
             print(f"\n  {D}Music in folders, outside Plex? Run homewave-setup folders to make stations from it.{X}")
+    if restart:
+        print(f"\n  Restart this server once when it suits you (sudo reboot): only then can the radio use its own audio outputs,\n"
+              "  and does the sound go before other programs. Everything else works now.")
 
 
 if __name__ == '__main__':

@@ -1,0 +1,3 @@
+# Homewave: lets the radio hear the buttons on a Bluetooth speaker (play, next, previous). Only those: BlueZ makes a
+# virtual device for them. Keyboards and mice are other devices and stay closed.
+SUBSYSTEM=="input", KERNEL=="event*", DEVPATH=="/devices/virtual/input/input*", ATTRS{name}=="* (AVRCP)", MODE="0664"
