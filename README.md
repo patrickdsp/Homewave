@@ -212,6 +212,7 @@ Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/p
 *Fixed*
 - Changing stations quickly no longer leaves a Bluetooth speaker silent
 - A player that hangs is started again by itself
+- The queue keeps the playing song in view and follows every change, such as shuffle
 
 **2.4.2** (2026-12-22)
 

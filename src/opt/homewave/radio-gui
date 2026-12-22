@@ -391,6 +391,7 @@ def voice_warm(wait=0):
 
 
 QCACHE = {'t': 0, 'cnt': None, 'files': []}
+QCHANGES = [0]  # goes up whenever the playlist is changed, so an open queue loads again
 
 
 def mpv_playlist():
@@ -427,7 +428,7 @@ def queue(start, n):
         QCACHE.update(t=time.time(), cnt=cnt, files=mpv_playlist())
     fs = QCACHE['files']
     if start < 0:
-        start = max(0, pos - 3)
+        start = max(0, pos - 20)
     try:
         names = json.load(open('/tmp/radio-names.json'))
     except (OSError, ValueError):
@@ -1725,8 +1726,9 @@ def state():
     d['groups'] = [{'i': i, 'n': n} for i, n in radiocfg.st_groups()]
     try:
         d['qcnt'] = R['q']('playlist-count')  # read live, so the playlist view sees songs put in (Guest DJ)
+        d['qver'] = f"{QCHANGES[0]}.{R['q']('pid')}"  # another one: an open queue loads again
     except Exception:
-        d['qcnt'] = None
+        d['qcnt'] = d['qver'] = None
     try:
         _spk = json.load(open(R['CFG'] + '/speakers.json'))
         _gm = radiocfg.group_members() | radiocfg.empty_groups()  # speakers in groups, and groups without speakers
@@ -1935,6 +1937,8 @@ def batch(cmds):
                     pass
     finally:
         so.close()
+        if any(c[0] in ('loadfile', 'loadlist', 'playlist-clear', 'playlist-move', 'playlist-remove', 'playlist-shuffle') for c in cmds):
+            QCHANGES[0] += 1
 
 def album_shuffle(on):
     """Remember shuffle for albums: an album picked later then plays shuffled, or from its first track."""
@@ -4031,7 +4035,7 @@ input:placeholder-shown~.qx{display:none}
 #qsave.hid{display:none}
 #qsn{flex:1;min-width:10em;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--fg);font:14px -apple-system,system-ui,sans-serif}
 #qsb{height:34px;padding:0 14px;border-radius:10px;border:1px solid var(--teal);background:rgba(var(--ink),.045);color:var(--teal);font:600 13px -apple-system,system-ui,sans-serif;cursor:pointer}
-#qbox{margin-top:10px;border-radius:10px;max-height:360px;overflow-y:auto;overscroll-behavior:contain}
+#qbox{overflow-anchor:none;margin-top:10px;border-radius:10px;max-height:360px;overflow-y:auto;overscroll-behavior:contain}
 @media (max-width:600px){
   #qbox{max-height:50vh}
 }
@@ -6188,7 +6192,7 @@ if(L.air){const a=L.air;x+='<div class="chip btc air" title="AirPlay speaker on 
  {const k=s.skipped;if(k){$('nx').insertAdjacentHTML('beforeend',k.songs.map(x=>'<div class="nxs"><span class="k">Skipped</span><span>'+esc(x[0])+': '+esc(x[1])+'</span></div>').join('')+(k.n>k.songs.length?'<div class="nxs"><span class="k"></span><span>and '+(k.n-k.songs.length)+' more in the last hour</span></div>':''));
   if(skTs!==null&&k.ts>skTs){const m=k.n>1?k.n+' songs could not be played. The latest: ':'Skipped ';$('msg').textContent=m+k.songs[0][0]+': '+k.songs[0][1];clearTimeout(msgT);msgT=setTimeout(()=>{$('msg').textContent='';},8000);}skTs=k.ts;}else skTs=0;}
  groupNames(s.groups);djDraw(s.dj||'off');spDraw(s,on);
- /* playlist list follows the song, and loads again when another list starts */{const pr=r['Playlist:']&&String(r['Playlist:'][0]).match(/^(\d+)\D+(\d+)/);const sig=(s.cur||'')+'|'+(s.plabel||'')+'|'+(s.qcnt!=null?s.qcnt:(pr?pr[2]:''));const open=$('qbox').style.display!=='none';if(open&&Q.sig!==undefined&&sig!==Q.sig&&!Q.busy){Q.sig=sig;qOpen();}else{Q.sig=sig;if(pr&&open&&+pr[1]-1!==Q.pos)qMark(+pr[1]-1);}}
+ /* playlist list follows the song, and loads again when another list starts */{const pr=r['Playlist:']&&String(r['Playlist:'][0]).match(/^(\d+)\D+(\d+)/);const sig=(s.cur||'')+'|'+(s.plabel||'')+'|'+(s.qcnt!=null?s.qcnt:(pr?pr[2]:''))+'|'+(s.qver||'');const open=$('qbox').style.display!=='none';if(!open)Q.sig=sig;else if(!Q.busy){if(Q.sig!==undefined&&sig!==Q.sig){Q.sig=sig;qOpen();}else{Q.sig=sig;if(pr&&+pr[1]-1!==Q.pos&&Date.now()>Q.wait)qMark(+pr[1]-1);}}}
  /* of */if(r['Track:'])r['Track:']=r['Track:'].map(v=>v.replace(/(\d+)\s*\/\s*(\d+)/,'$1 of $2'));if(r['Playlist:']&&!String(r['Playlist:'][0]).includes('\u0001')){const nm=s.plabel||(r['Station:']||[''])[0];r['Playlist:']=['Track '+r['Playlist:'][0]+(nm?' in \u0001'+nm:'')];}
  const FEW=5,tagRow=(lab,kind,arr)=>arr&&arr.length?'<span class="k">'+lab+'</span><span class="v">'+(tagAll||arr.length<=FEW+1?arr:arr.slice(0,FEW)).map(n=>'<span class="tgl" data-kind="'+kind+'" data-n="'+encodeURIComponent(n)+'">'+esc(n)+'</span>').join(' \u00b7 ')+(tagAll||arr.length<=FEW+1?'':' \u00b7 <span class="tgm">'+(arr.length-FEW)+' more</span>')+'</span>':'';
  const tagsH=s.kind?'':tagRow('Style','style',s.styles)+tagRow('Mood','mood',s.moods),crit=ar?'<span class="k">Critic rating</span><span class="v">'+esc(ar)+(/^[\d.]+$/.test(ar)?' of 10':'')+'</span>':'';
@@ -6213,12 +6217,12 @@ let RFN=0;document.addEventListener('visibilitychange',()=>{if(!document.hidden)
 async function refresh(tick){if(tick===1&&document.hidden&&!want&&RFN++%10)return;if(tick===1&&refresh.busy&&Date.now()-refresh.busy<6000)return;refresh.busy=Date.now();try{const r=await fetch('/api/state');show(await r.json());}catch(e){}refresh.busy=0;}
 let msgT=null,skTs=null;
 const ICR='M3.24 6.15C2.51 6.43 2 7.17 2 8v12c0 1.1.89 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.11-.89-2-2-2H8.3l8.26-3.34L15.88 1 3.24 6.15zM7 20c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm13-8h-2v-2h-2v2H4V8h16v4z',ICH='M12 20.6C7.6 17 2.9 13.3 2.9 8.9 2.9 6.2 5 4.3 7.4 4.3 9.3 4.3 11 5.3 12 7.1 13 5.3 14.7 4.3 16.6 4.3 19 4.3 21.1 6.2 21.1 8.9 21.1 13.3 16.4 17 12 20.6Z',ICV='M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06a7 7 0 0 1 0 13.42v2.06a9 9 0 0 0 0-17.54z';
-async function act(a,quiet){
+async function act(a,quiet){let d=null;
  if(!quiet)$('msg').textContent='...';
- try{const r=await fetch('/api/'+a,{method:'POST'});const j=await r.json();
+ try{const r=await fetch('/api/'+a,{method:'POST'});const j=d=await r.json();
   if(!quiet){$('msg').textContent=j.status||'';clearTimeout(msgT);msgT=setTimeout(()=>{$('msg').textContent='';},4000);}}
  catch(e){$('msg').textContent='Failed';}
- refresh();}
+ refresh();return d;}
 function startHold(fwd){const h={held:false,iv:null};
  h.t=setTimeout(()=>{if((window.S||{}).live)return;h.held=true;h.iv=setInterval(()=>act(fwd?'fwd2':'back2',true),200);},500);return h;}
 function stopHold(h){clearTimeout(h.t);clearInterval(h.iv);}
@@ -6858,14 +6862,16 @@ ms.playbackState=P()?'paused':'playing';
 if(window.MSPAUSE&&!P()&&Date.now()-(window.MSPAUSET||0)>3000)window.MSPAUSE=false;
 /* the song's length and position, so the lock screen shows the time like for any song */
 posUp();}catch(e){if(!window.MSERR){window.MSERR=1;lg('lock screen update failed: '+e.name+' '+String(e.message).slice(0,60));}}},1500);})();
-/* playlist list */const Q={lo:0,hi:0,pos:-1,cnt:0,busy:false,ord:false,lastD:null};
+/* playlist list */const Q={lo:0,hi:0,pos:-1,cnt:0,busy:false,ord:false,lastD:null,wait:0};
 function qRow(x){return '<button type="button" class="qr'+(x.i===Q.pos?' now':x.i<Q.pos?' past':'')+'" data-i="'+x.i+'"><i>'+(x.i+1)+'</i><span>'+esc(x.t)+'</span>'+(x.dj?'<em class="djt">DJ</em>':'')+'</button>';}
 function qRows(items,before){let h='',d=before?null:Q.lastD;items.forEach(x=>{if(Q.ord&&x.d!=null&&x.d!==d){h+='<div class="qh">'+esc(x.d)+'</div>';d=x.d;}h+=qRow(x);});if(!before&&items.length)Q.lastD=d;return h;}
 async function qLoad(start,n){const r=await fetch('/api/queue?start='+start+'&n='+n);return r.json();}
-async function qOpen(){const b=$('qbox');Q.busy=true;let d;try{d=await qLoad(-1,60);}catch(e){Q.busy=false;return;}
+async function qOpen(){const b=$('qbox'),o=b.style.display!=='none'&&$('ql').querySelector('.now'),was=o?o.offsetTop-b.offsetTop-b.scrollTop:60;Q.busy=true;let d;try{d=await qLoad(-1,80);}catch(e){Q.busy=false;return;}
  Q.pos=d.pos;Q.cnt=d.count;Q.ord=!!d.ordered;Q.lo=d.start;Q.hi=d.start+d.items.length;Q.lastD=null;
- $('ql').innerHTML=d.items.length?qRows(d.items):'<div class="qh">Nothing playing</div>';b.style.display='';qsShow();$('info').classList.add('qopen');const n=$('ql').querySelector('.now');b.scrollTop=n?n.offsetTop-b.offsetTop-60:0;Q.busy=false;}
-function qMark(p){Q.pos=p;$('ql').querySelectorAll('.qr').forEach(x=>{const i=+x.dataset.i;x.classList.toggle('now',i===p);x.classList.toggle('past',i<p);});}
+ $('ql').innerHTML=d.items.length?qRows(d.items):'<div class="qh">Nothing playing</div>';b.style.display='';qsShow();$('info').classList.add('qopen');qShow(2,was);Q.busy=false;}
+/* the list shifts only as far as it takes to keep the song that plays in view, so it is easy to follow; at: put it there */
+function qShow(room,at){const b=$('qbox'),n=$('ql').querySelector('.now');if(!n)return;const y=n.offsetTop-b.offsetTop,h=n.offsetHeight,m=Math.min(room*h,(b.clientHeight-h)/2);if(at!=null)b.scrollTop=y-at;if(y-m<b.scrollTop)b.scrollTop=y-m;else if(y+h+m>b.scrollTop+b.clientHeight)b.scrollTop=y+h+m-b.clientHeight;}
+function qMark(p,room=2){if(p<Q.lo||p>=Q.hi){qOpen();return;}Q.pos=p;$('ql').querySelectorAll('.qr').forEach(x=>{const i=+x.dataset.i;x.classList.toggle('now',i===p);x.classList.toggle('past',i<p);});qShow(room);}
 function qClose(){$('qbox').style.display='none';$('info').classList.remove('qopen');qsShow();}
 /* a made list (mix, adventure) can be saved as a station from the playlist view */
 function qsShow(){const s=window.S||{},on=$('qbox').style.display!=='none'&&String(s.cur||'').startsWith('_');$('qsave').classList.toggle('hid',!on);
@@ -6874,8 +6880,8 @@ $('qsb').onclick=async()=>{const n=$('qsn').value.trim();if(!n){$('qsn').focus()
 $('qbox').addEventListener('scroll',async()=>{const b=$('qbox');if(Q.busy)return;
  if(b.scrollTop+b.clientHeight>b.scrollHeight-200&&Q.hi<Q.cnt){Q.busy=true;try{const d=await qLoad(Q.hi,60);$('ql').insertAdjacentHTML('beforeend',qRows(d.items));Q.hi+=d.items.length;}catch(e){}Q.busy=false;}
  else if(b.scrollTop<120&&Q.lo>0){Q.busy=true;try{const s=Math.max(0,Q.lo-60),d=await qLoad(s,Q.lo-s);const h0=b.scrollHeight;$('ql').insertAdjacentHTML('afterbegin',qRows(d.items,true));b.scrollTop+=b.scrollHeight-h0;Q.lo=s;}catch(e){}Q.busy=false;}});
-$('ql').addEventListener('click',async e=>{const r=e.target.closest('.qr');if(!r)return;await act('qplay/'+r.dataset.i);setTimeout(qOpen,700);});
-$('info').onclick=e=>{if(e.target.closest('.pln')){act('reshuffle');if($('qbox').style.display!=='none')setTimeout(qOpen,900);return;}if(e.target.closest('.plo')){nowTab('queue',1);return;}if(e.target.closest('.tgm')){tagAll=true;if(window.S)show(window.S);return;}const t=e.target.closest('.tgl');if(t){act('tag?kind='+t.dataset.kind+'&n='+t.dataset.n);return;}};
+$('ql').addEventListener('click',async e=>{const r=e.target.closest('.qr');if(!r)return;const i=+r.dataset.i;Q.wait=Date.now()+2000;qMark(i,0);const d=await act('qplay/'+i);if(d&&d.ok===false){Q.wait=0;qOpen();}});
+$('info').onclick=e=>{if(e.target.closest('.pln')){act('reshuffle');return;}if(e.target.closest('.plo')){nowTab('queue',1);return;}if(e.target.closest('.tgm')){tagAll=true;if(window.S)show(window.S);return;}const t=e.target.closest('.tgl');if(t){act('tag?kind='+t.dataset.kind+'&n='+t.dataset.n);return;}};
 $('genre').onclick=()=>{if(!(window.S||{}).kind&&$('genre').textContent)act('play/genre');};
 function artTint(im){let c1='',c2='';try{if(im&&im.naturalWidth){const n=40,cv=document.createElement('canvas');cv.width=cv.height=n;const x=cv.getContext('2d');x.drawImage(im,0,0,n,n);const d=x.getImageData(0,0,n,n).data;const W=new Array(12).fill(0),HS=new Array(12).fill(0),SS=new Array(12).fill(0);let tot=0;for(let i=0;i<d.length;i+=4){const r=d[i]/255,g=d[i+1]/255,b=d[i+2]/255,mx=Math.max(r,g,b),mn=Math.min(r,g,b),dl=mx-mn,l=(mx+mn)/2;tot++;if(dl<.08||l<.06||l>.96)continue;let h=mx===r?((g-b)/dl)%6:mx===g?(b-r)/dl+2:(r-g)/dl+4;h=(h*60+360)%360;const sv=dl/(1-Math.abs(2*l-1)||1),k=sv*sv,bi=Math.floor(h/30)%12;W[bi]+=k;HS[bi]+=h*k;SS[bi]+=sv*k;}const col=i=>'hsl('+Math.round(HS[i]/W[i])+','+Math.round(Math.min(SS[i]/W[i],.7)*75)+'%,21%)';let a=-1;W.forEach((w,i)=>{if(w>(a<0?0:W[a]))a=i;});if(a>=0&&W[a]>tot*.01){c1=col(a);let b=-1;W.forEach((w,i)=>{const dd=Math.min(Math.abs(i-a),12-Math.abs(i-a));if(dd>=2&&w>(b<0?0:W[b]))b=i;});c2=b>=0&&W[b]>W[a]*.12?col(b):'#171518';}}}catch(e){}const st=document.documentElement.style;st.setProperty('--tc',c1||'#171518');st.setProperty('--tc2',c2||'#171518');}
 $('art').addEventListener('load',()=>artTint($('art')));
@@ -7150,7 +7156,7 @@ def refused(method, headers, tls):
 
 
 # what the status asks the player for, each time
-LIVEQ = ['path', 'time-pos', 'duration', 'pause', 'metadata', 'loop-file', 'playlist-pos', 'playlist-count', 'audio-codec-name', 'audio-params', 'volume-gain', 'user-data/homewave/tries']
+LIVEQ = ['path', 'time-pos', 'duration', 'pause', 'metadata', 'loop-file', 'playlist-pos', 'playlist-count', 'pid', 'audio-codec-name', 'audio-params', 'volume-gain', 'user-data/homewave/tries']
 PAGEZ = []  # the page, compressed once, and its mark
 
 

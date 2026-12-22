@@ -166,6 +166,20 @@ class Shuffle(unittest.TestCase):
         self.assertEqual(self.press('mix'), 'Shuffle off')
         self.assertEqual(self.player.files, ['/music/b', '/music/c', '/music/d', '/music/a'])
 
+    def test_an_open_queue_hears_of_every_change(self):
+        ver = lambda: json.loads(self.web.get('/api/state'))['qver']
+        with open(self.box.cfg + '/station', 'w') as f:
+            f.write('mix')
+        seen = [ver()]
+        self.assertEqual(ver(), seen[0])
+        for a in ('shuffle', 'shuffle', 'reshuffle'):
+            self.web.post(a)
+            seen.append(ver())
+        self.assertEqual(len(set(seen)), 4, seen)
+        self.web.post('next')
+        self.web.post('qplay/1')
+        self.assertEqual(ver(), seen[-1])  # another song, the same list
+
 
 if __name__ == '__main__':
     unittest.main()
