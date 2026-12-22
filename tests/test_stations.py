@@ -1,5 +1,5 @@
 """Stations hold the right songs, in the right order."""
-import json, unittest
+import json, unittest, urllib.parse
 from harness import Plex, Sandbox, WebPlayer, track
 
 TRACKS = [track(1, 'Zed', 'Late', 2, 1975), track(2, 'Zed', 'Late', 1, 1975), track(3, 'Abe', 'Early', 1, 1972),
@@ -83,6 +83,29 @@ class Named(unittest.TestCase):
         self.assertEqual(3, r.get('tracks'), r)
         self.assertEqual(['artist:Abe', 'Rock', '-album:Early~Abe'], self.box.read('stations.json')['mine'])
         self.assertTrue(json.loads(web.get('/api/station?name=mine'))['editable'])
+
+
+
+class Count(unittest.TestCase):
+    """The number of songs in the editor is the number the station gets."""
+
+    def test_song_with_two_styles_counts_once(self):
+        styles = (['Christmas', 'Holidays'], ['Christmas', 'Holidays'], ['Christmas'], ['Holidays', 'Swing'], [])
+        tracks = [dict(track(i, 'Abe', 'Album', i, 1990), styles=s) for i, s in enumerate(styles, 1)]
+        plex = Plex(tracks)
+        self.addCleanup(plex.close)
+        both = ['style:Holidays', 'style:Christmas']
+        box = Sandbox(plex.url, years={}, stations={'xmas': both, 'no swing': both + ['-style:Swing']}, config={'plex_plays': False})
+        self.addCleanup(box.close)
+        web = WebPlayer(box)
+        self.addCleanup(web.close)
+        count = lambda spec, libs='all': json.loads(web.get('/api/stcount?q=' + urllib.parse.quote(json.dumps({'spec': spec, 'libs': libs}))))['n']
+        self.assertEqual(4, count(both))
+        self.assertEqual(len(box.build('xmas')), count(both))
+        self.assertEqual(3, count(both + ['-style:Swing']))
+        self.assertEqual(len(box.build('no swing')), count(both + ['-style:Swing']))
+        self.assertEqual(0, count(both, ['99']))  # only a library that is not there
+        self.assertIsNone(json.loads(web.get('/api/stcount?q=nonsense'))['n'])
 
 
 if __name__ == '__main__':

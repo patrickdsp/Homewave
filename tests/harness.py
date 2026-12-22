@@ -75,7 +75,10 @@ class Plex:
         genres = sorted({t['genre'] for t in self.tracks})
         if u.path == '/library/sections/1/genre':
             return '<MediaContainer>' + ''.join(f'<Directory title="{g}" key="{i}"/>' for i, g in enumerate(genres)) + '</MediaContainer>'
-        if u.path in ('/library/sections/1/style', '/library/sections/1/mood'):
+        styles = sorted({s for t in self.tracks for s in t.get('styles', ())})
+        if u.path == '/library/sections/1/style':
+            return '<MediaContainer>' + ''.join(f'<Directory title="{s}" key="{i}"/>' for i, s in enumerate(styles)) + '</MediaContainer>'
+        if u.path == '/library/sections/1/mood':
             return '<MediaContainer/>'
         if u.path == '/library/sections':
             return '<MediaContainer><Directory key="1" type="artist" title="Music"/></MediaContainer>'
@@ -89,6 +92,10 @@ class Plex:
             if one('type') == '9':
                 return '<MediaContainer>' + ''.join(f'<Directory ratingKey="al-{i}" type="album" title={quoteattr(b)} parentTitle={quoteattr(a)}/>' for i, (a, b) in self.albums() if has(b)) + '</MediaContainer>'
             t = [t for t in self.tracks if t['genre'] in want]
+            for k, inside in (('album.style', True), ('album.style!', False)):
+                if k in qs:
+                    ask = {styles[int(i)] for i in one(k).split(',')}
+                    t = [x for x in t if bool(ask & set(x.get('styles', ()))) == inside]
             if 'artist.id' in qs:
                 t = [x for x in t if any(f'ar-{i}' in one('artist.id').split(',') and a == x['artist'] for i, a in self.artists())]
             if 'album.id' in qs:

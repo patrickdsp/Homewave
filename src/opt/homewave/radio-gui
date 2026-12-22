@@ -2760,6 +2760,24 @@ def hw_filters(l, spec):
     return '&'.join(q)
 
 
+def st_count(spec, libs='all'):
+    """About how many songs from Plex a station would have, each counted once however many of its tags it has.
+    None when Plex cannot tell."""
+    n = 0
+    try:
+        for l in radiocfg.music():
+            if libs != 'all' and str(l['id']) not in libs:
+                continue
+            f = hw_filters(l, spec)
+            if f:
+                r = _plex(f"/library/sections/{l['id']}/all?{f}&X-Plex-Container-Start=0&X-Plex-Container-Size=0", 30)
+                n += int(r.get('totalSize') or r.get('size') or 0)
+    except Exception as e:
+        print('station count:', type(e).__name__, flush=True)
+        return None
+    return n
+
+
 def hw_remove(name, quiet=False):
     """Delete the smart playlists made for this station."""
     c = radiocfg.load()
@@ -6651,7 +6669,7 @@ $('srl').addEventListener('change',e=>{const x=e.target.closest('select');if(x){
 $('srl').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
  if(b.dataset.rx!=null){ED.rat.splice(+b.dataset.rx,1);ED.open='';drawRat();drawEd();return;}
  const r=ED.rat[+b.dataset.i],n=+b.dataset.n;r.v=r.v===n?n-0.5:n;if(r.v<0.5)r.v=0.5;drawRat();drawEd();});
-function closeEd(){$('sted').classList.add('hid');document.body.style.overflow='';ED=null;}
+function closeEd(){clearTimeout(stcT);stcN++;STC.clear();$('sted').classList.add('hid');document.body.style.overflow='';ED=null;}
 function edBusy(b){['stsv','stdl','stdp','stcn','stpl'].forEach(i=>$(i).disabled=b);}
 function plexBtn(on){$('stpl').dataset.on=on?'1':'';$('stpl').textContent=on?'Remove from Plex playlists':'Add to Plex playlists';$('stpn').textContent=on?'Smart playlist, kept in step when you save':'Makes a smart playlist in Plex, named with (Hw)';}
 $('stpl').onclick=async()=>{if(!ED||!ED.old)return;const on=$('stpl').dataset.on==='1';edBusy(true);$('stinfo').className='';$('stinfo').textContent=on?'Removing...':'Making the Plex playlist...';
@@ -6665,8 +6683,17 @@ function drawEd(){const ch=e=>{const [k,n]=tagLabel(e),c=tagCount(e),no=e[0]==='
  const pos=ED.spec.filter(e=>!e.startsWith('-')),neg=ED.spec.filter(e=>e.startsWith('-'));
  $('sti').innerHTML=pos.concat(neg).map(ch).join('')+rc('y',ED.yr)+rc('r',ED.rat)||'<span class="none">'+'Everything in the chosen libraries.'+'</span>';
  $('sthint').style.display=ED.spec.length?'':'none';$('sthint').innerHTML=(pos.length?'Tap a name with <span class="sw">+</span> to exclude it. ':'')+(neg.length?'Tap a name with <span class="sw no">\u2212</span> to include it.':'');
- drawSrc();drawPods();const tot=pos.reduce((a,e)=>a+(tagCount(e)||0),0);
- if(!$('stinfo').classList.contains('err')&&!$('stsv').disabled)$('stinfo').textContent=!ED.plex||!tot?'':'About '+tot.toLocaleString()+' tracks'+(pos.some(e=>/^(artist|album):/.test(e))?', and those of the artists and albums':'');}
+ drawSrc();drawPods();stCount();}
+/* how many songs the station would have. Plex counts them: the numbers of the tags cannot be added up, as a song can have several */
+const STC=new Map();let stcT=0,stcN=0;
+function stCount(){clearTimeout(stcT);const me=++stcN,box=$('stinfo'),free=()=>!box.classList.contains('err')&&!$('stsv').disabled;if(!free())return;
+ const spec=ED.spec.slice();(ED.yr||[]).forEach(r=>{if(r.op==='..'?/^\d{1,4}$/.test(r.a)&&/^\d{4}$/.test(r.b)&&+r.a<=+r.b:/^\d{4}$/.test(r.a))spec.push(r.op==='..'?'years:'+r.a+'-'+r.b:'year:'+r.op+r.a);});
+ (ED.rat||[]).forEach(r=>spec.push('rating:'+r.op+r.v));
+ if(!ED.plex||!spec.some(e=>!e.startsWith('-'))){box.textContent='';return;}
+ const q=JSON.stringify({spec,libs:ED.opts.libs}),was=box.textContent,show=n=>{box.textContent=n==null?'':'About '+n.toLocaleString()+(n===1?' track':' tracks');};
+ if(STC.has(q)){show(STC.get(q));return;}
+ stcT=setTimeout(async()=>{let n=null;try{n=(await (await fetch('/api/stcount?q='+encodeURIComponent(q))).json()).n;}catch(e){}
+  if(n!=null)STC.set(q,n);if(me===stcN&&ED&&free()&&box.textContent===was)show(n);},300);}
 /* folders of music on the server: shown by name and number of songs; only their id is ever sent */
 let FOL=null,FAT='';
 async function loadFol(){try{FOL=(await (await fetch('/api/folders')).json()).rows;}catch(e){FOL=[];}if(ED)drawFol();}
@@ -6752,7 +6779,7 @@ function drawOpts(){const o=ED.opts,all=o.libs==='all';
  $('stlibt').innerHTML='<span>'+esc(all?'All libraries':ED.libs.filter(l=>o.libs.includes(l.id)).map(l=>l.title).join(', '))+'</span>';
  [...$('stord').children].forEach(b=>b.classList.toggle('on',b.dataset.v===o.order));[...$('stres').children].forEach(b=>b.classList.toggle('on',(b.dataset.v==='1')===!!o.resume));}
 $('stlibs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!ED)return;const o=ED.opts,id=b.dataset.l;
- if(id==='all')o.libs='all';else{let l=o.libs==='all'?[]:o.libs.slice();l=l.includes(id)?l.filter(x=>x!==id):l.concat(id);o.libs=l.length?l:'all';}drawOpts();});
+ if(id==='all')o.libs='all';else{let l=o.libs==='all'?[]:o.libs.slice();l=l.includes(id)?l.filter(x=>x!==id):l.concat(id);o.libs=l.length?l:'all';}drawOpts();if(ED.full)stCount();});
 $('stord').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!ED)return;ED.opts.order=b.dataset.v;drawOpts();});
 /* Group: which of the three station groups the station is shown in, named as the groups are */
 function drawGrp(){$('stgrp').innerHTML=GN.map(g=>'<option value="'+g.i+'">'+esc(g.n)+'</option>').join('');$('stgrp').value=ED.grp;}
@@ -7588,6 +7615,14 @@ class H(BaseHTTPRequestHandler):
                 print('folders:', type(e).__name__, flush=True)
                 d = {'on': True, 'rows': []}
             self.out(json.dumps(d), 'application/json')
+        elif self.path.startswith('/api/stcount?'):
+            try:
+                q = json.loads(urllib.parse.parse_qs(self.path.split('?', 1)[1]).get('q', [''])[0])
+                spec, libs = [str(x) for x in q['spec']], q.get('libs') or 'all'
+                n = st_count(spec, libs if libs == 'all' else [str(x) for x in libs])
+            except (ValueError, KeyError, TypeError, AttributeError):
+                n = None
+            self.out(json.dumps({'n': n}), 'application/json')
         elif self.path == '/api/tagtotals':
             self.out(json.dumps(tag_totals()), 'application/json')
         elif self.path == '/api/job':
