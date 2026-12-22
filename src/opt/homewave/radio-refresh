@@ -1,9 +1,14 @@
 #!/bin/bash
-# Rebuild each station's track cache. Prints one line per station.
-python3 -c "import json,os;print('\n'.join(json.load(open(os.path.expanduser('~/Homewave/stations.json')))))" | while IFS= read -r n; do
-  case "$n" in _*) continue;; esac
-  out=$(RADIO_STATION="$n" RADIO_WARM=1 RADIO_FORCE=1 python3 "/opt/homewave/radio.py" 2>&1)
+# Rebuild each station's track cache, two at a time where the computer has room for that. Prints one line per station.
+one() {
+  out=$(RADIO_STATION="$1" RADIO_WARM=1 RADIO_FORCE=1 python3 "/opt/homewave/radio.py" 2>&1)
   line=$(printf '%s\n' "$out" | grep -E '^station ' | tail -1)
-  if [ -n "$line" ]; then echo "$line"; else echo "station $n - FAILED: $(printf '%s\n' "$out" | tail -1)"; fi
-  printf '%s\n' "$out" | grep -E '^genres not in Plex' | while IFS= read -r w; do echo "  $n: $w"; done
-done
+  [ -n "$line" ] || line="station $1 - FAILED: $(printf '%s\n' "$out" | tail -1)"
+  missing=$(printf '%s\n' "$out" | grep -E '^not in Plex' | while IFS= read -r w; do echo "  $1: $w"; done)
+  printf '%s\n' "$line${missing:+$'\n'$missing}"  # in one go: the lines of two stations do not mix
+}
+export -f one
+jobs=1
+[ "$(nproc)" -ge 4 ] && [ "$(awk '/^MemAvailable/ {print int($2 / 1024)}' /proc/meminfo)" -ge 2048 ] && jobs=2
+python3 -c "import json,os;print('\0'.join(n for n in json.load(open(os.path.expanduser('~/Homewave/stations.json'))) if n[:1] != '_'), end='')" |
+  xargs -0 -r -n 1 -P "$jobs" bash -c 'one "$1"' _

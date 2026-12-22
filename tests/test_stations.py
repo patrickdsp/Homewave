@@ -1,5 +1,5 @@
 """Stations hold the right songs, in the right order."""
-import json, unittest, urllib.parse
+import json, os, shutil, subprocess, unittest, urllib.parse
 from harness import Plex, Sandbox, WebPlayer, track
 
 TRACKS = [track(1, 'Zed', 'Late', 2, 1975), track(2, 'Zed', 'Late', 1, 1975), track(3, 'Abe', 'Early', 1, 1972),
@@ -123,6 +123,25 @@ class Asked(unittest.TestCase):
             plex.sent = 0
             self.kinds(spec, plex)
             self.assertLessEqual(plex.sent, most, spec)
+
+
+class Refresh(unittest.TestCase):
+    """The nightly rebuild: every station once, one or two at a time, and a line for each."""
+
+    def test_every_station_and_what_was_missing(self):
+        plex = Plex(TRACKS)
+        self.addCleanup(plex.close)
+        box = Sandbox(plex.url, stations={'jazz': ['Jazz'], '_genre': ['genre'], 'it\'s "rock" & $HOME': ['Rock', 'Polka'], 'polka': ['Polka'], 'everything': ['*']})
+        self.addCleanup(box.close)
+        want = ['  it\'s "rock" & $HOME: not in Plex (skipped): Polka', 'station everything - 5 tracks', 'station it\'s "rock" & $HOME - 1 tracks', 'station jazz - 4 tracks']
+        for cores in ('0', '0-3'):
+            shutil.rmtree(box.cfg + '/cache', True)
+            r = subprocess.run(['taskset', '-c', cores, box.app + '/radio-refresh'], env=box.env, capture_output=True, text=True, timeout=60)
+            lines = r.stdout.splitlines()
+            self.assertEqual((0, '', want), (r.returncode, r.stderr, sorted(x for x in lines if 'polka' not in x)), cores)
+            self.assertEqual(1, sum(x.startswith('station polka - FAILED: ') for x in lines), lines)
+            self.assertEqual(lines.index(want[2]) + 1, lines.index(want[0]))  # what was missing stands below its station
+            self.assertEqual(['everything.json', 'it-s-rock-home.json', 'jazz.json'], sorted(f for f in os.listdir(box.cfg + '/cache') if f.endswith('.json')))
 
 
 class Count(unittest.TestCase):
