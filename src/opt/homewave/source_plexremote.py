@@ -167,6 +167,26 @@ def connect_to(n, i, libs):
     return sid
 
 
+def all_libraries(sid):
+    """Every music library of a connected server, and whether it is used: [{id, title, on}]."""
+    st = sources.load()[sid]['settings']
+    on = {x['id'] for x in st.get('libs') or []}
+    return [{'id': d.get('key'), 'title': d.get('title') or 'Music', 'on': d.get('key') in on}
+            for d in _ask(st, sources.secrets(sid), '/library/sections', 15) if d.get('type') == 'artist']
+
+
+def use(sid, libs):
+    """Play from these libraries of a connected server from now on."""
+    chosen = [{'id': x['id'], 'title': x['title']} for x in all_libraries(sid) if x['id'] in libs]
+    if not chosen:
+        raise ValueError('Pick at least one library')
+
+    def put(d):
+        if sid in d:
+            d[sid]['settings']['libs'] = chosen
+    sources._change(put)
+
+
 # ---------------------------------------------------------------- talking to the server
 
 def _get(uri, token, path, timeout=20):

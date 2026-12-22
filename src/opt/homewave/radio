@@ -831,7 +831,7 @@ def get(what):
 TKEYS = '123456789abcdefgjkmnprstuv'  # without h and i, which are Home and Settings
 # the web page's Settings, section by section
 TOOLS = [
-    ('Audio Sources', [('Local folders', ['radio-setup', 'folders']), ('Connect or disconnect another Plex server', ['radio-setup', 'servers'])]),
+    ('Audio Sources', [('Music libraries from Plex', ['radio-setup', 'libraries']), ('Local folders', ['radio-setup', 'folders']), ('Connect, change or disconnect another Plex server', ['radio-setup', 'servers'])]),
     ('Speakers', [('Add, change or remove speakers', ['radio-setup', 'speakers'])]),
     ('Playback', [('Crossfade between songs', 'xf'), ('Forget resume spots', 'spots'), ('Count as played', 'plays')]),
     ('Schedule and night', [('Start and stop times', ['radio-setup', 'schedule']), ('Night mode', ['radio-setup', 'night'])]),

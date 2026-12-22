@@ -845,6 +845,59 @@ def far_step(a, b):
         return {'status': 'Plex could not be reached' if isinstance(e, OSError) else 'That did not work'}
 
 
+def own_libs():
+    """The music libraries of the Plex server here: [{id, title, on}], and where their files are."""
+    have = {str(l['id']): l for l in radiocfg.fresh()['libraries'] if l.get('type', 'section') == 'section'}
+    return [{'id': d.get('key'), 'title': (have.get(d.get('key')) or {}).get('title') or d.get('title') or 'Music', 'on': d.get('key') in have,
+             'paths': [l.get('path').rstrip('/') + '/' for l in d.iter('Location') if l.get('path')]}
+            for d in _plex('/library/sections', 10).iter('Directory') if d.get('type') == 'artist']
+
+
+def do_libs(a, b):
+    """Audio Sources: which music libraries are used, of the Plex server here ('plex') or another one."""
+    sid = str(b.get('id'))
+    want = [str(x) for x in b.get('libs') or []]
+    try:
+        if sid in far.ids():
+            if a == 'libpick':
+                return {'libs': far.all_libraries(sid)}
+            far.use(sid, want)
+            far.read_apart(sid)
+            return {'ok': True, 'status': 'Saved. The songs are being read'}
+        if sid != 'plex':
+            return {'status': 'That server is not connected'}
+        now = own_libs()
+        if a == 'libpick':
+            return {'libs': [{k: x[k] for k in ('id', 'title', 'on')} for x in now]}
+        pick = [x for x in now if x['id'] in want]
+        if not pick:
+            return {'status': 'Pick at least one library'}
+        gone = {x['id']: x['title'] for x in now if x['on'] and x not in pick}
+        if not gone and all(x['on'] for x in pick):
+            return {'ok': True, 'status': 'Nothing was changed'}
+        if refresh_state()['state'] in ('activating', 'active', 'reloading'):
+            return {'status': 'Homewave is rebuilding its lists. Try again in a few minutes'}
+        names = R['full']
+        only = [names(k) for k, o in radiocfg.st_opts_all().items() if k in R['names']() and isinstance(o.get('libs'), list) and o['libs']
+                and set(map(str, o['libs'])) & set(gone) and not set(map(str, o['libs'])) & {x['id'] for x in pick}]
+        if only and not b.get('sure'):
+            return {'sure': True, 'status': ', '.join(only) + (' plays' if len(only) == 1 else ' play') + ' only from what you take out, and would play from all your libraries '
+                    'after this. You can change that in the station editor. Press Save again to go on.'}
+        c = radiocfg.load()
+        old, listed = {str(l['id']): l for l in c['libraries']}, {x['id'] for x in now}
+        c['libraries'] = ([dict(old.get(x['id']) or {'type': 'section', 'id': x['id'], 'title': x['title'], 'role': 'grouped'}, paths=x['paths']) for x in pick]
+                          + [l for l in c['libraries'] if l.get('type', 'section') != 'section' or str(l['id']) not in listed])  # not in Plex now: left alone
+        radiocfg.save(c)
+        do_rebuild_caches()
+        do_restart_web()
+        return {'ok': True, 'restart': True, 'status': 'Saved. Homewave reads your music again, which takes a few minutes'}
+    except ValueError as e:
+        return {'status': str(e)}
+    except Exception as e:  # its text could hold an address or a sign-in
+        print('libraries:', type(e).__name__, flush=True)
+        return {'status': 'Plex could not be reached' if isinstance(e, OSError) else 'That did not work'}
+
+
 def far_watch():
     """Read the songs of other Plex servers again twice a day."""
     time.sleep(60)
@@ -4213,6 +4266,9 @@ html{--tc:var(--bg);--tc2:var(--bg);transition:--tc 2s ease,--tc2 2s ease}
 #plxd.hid{display:none!important}
 .plxoff{margin-left:auto;min-height:var(--h);padding:0 14px!important;border-radius:var(--r)!important;background:var(--btn);color:var(--hi)}
 .plxoff.sure{color:var(--red)}
+.plxb2{margin-left:auto}
+.plxb2 .plxoff{margin-left:0}
+.plxb2>button{min-height:var(--h);padding:0 14px!important;background:var(--btn);color:var(--hi)}
 #mfh{margin:14px 2px 2px;font-size:var(--f-m);font-weight:600;color:var(--hi)}
 #mfb{margin-top:8px}
 #mfx{color:var(--red);font-size:var(--f-m)}
@@ -6068,12 +6124,12 @@ const SRCST={ready:['Ready','ok'],connected:['Connected','ok'],signin:['Sign in 
 const SRCAB={search:'search',library:'library',playlists:'playlists',play:'play',mix:'mix with other sources'};
 async function loadSources(){loadFolders();let d;try{d=await (await fetch('/api/sources')).json();}catch(e){return;}
  SUM.src=d.sources.map(x=>x.name).join(' \u00b7 ');sumUpd();
- $('srcl').innerHTML=d.sources.map(x=>{const st=SRCST[x.state]||[x.state,'bad'];return '<div class="srcr"><div><b>'+esc(x.name)+'</b><span class="'+st[1]+'">'+esc(st[0])+'</span>'+(x.libraries!=null?'<span>'+x.libraries+(x.libraries===1?' library':' libraries')+'</span>':'')+(x.count?'<span>'+esc(x.count)+'</span>':'')+(x.account?'<span>signed in as '+esc(x.account)+'</span>':'')+(x.builtin?'<span class="srcb">Built in</span>':'')+(x.kind==='podcasts'?'<button type="button" class="srcp">'+(x.state==='ready'?'Find podcasts':'Open podcasts')+'</button>':x.kind==='radio'?'<button type="button" class="srcp" data-k="radio">Open Internet Radio</button>':x.kind==='plexremote'?'<button type="button" class="plxoff" data-id="'+esc(x.id)+'">Disconnect</button>':'')+'</div><span>Can: '+x.can.map(a=>esc(SRCAB[a]||a)).join(', ')+'</span></div>';}).join('');
+ $('srcl').innerHTML=d.sources.map(x=>{const st=SRCST[x.state]||[x.state,'bad'];return '<div class="srcr"><div><b>'+esc(x.name)+'</b><span class="'+st[1]+'">'+esc(st[0])+'</span>'+(x.libraries!=null?'<span>'+x.libraries+(x.libraries===1?' library':' libraries')+'</span>':'')+(x.count?'<span>'+esc(x.count)+'</span>':'')+(x.account?'<span>signed in as '+esc(x.account)+'</span>':'')+(x.builtin?'<span class="srcb">Built in</span>':'')+(x.kind==='podcasts'?'<button type="button" class="srcp">'+(x.state==='ready'?'Find podcasts':'Open podcasts')+'</button>':x.kind==='radio'?'<button type="button" class="srcp" data-k="radio">Open Internet Radio</button>':x.kind==='plexremote'?'<span class="btng plxb2"><button type="button" class="plxl" data-id="'+esc(x.id)+'" data-n="'+esc(x.name)+'">Libraries</button><button type="button" class="plxoff" data-id="'+esc(x.id)+'">Disconnect</button></span>':x.kind==='plex'?'<button type="button" class="srcp plxl" data-id="plex" data-n="your Plex server">Libraries</button>':'')+'</div><span>Can: '+x.can.map(a=>esc(SRCAB[a]||a)).join(', ')+'</span></div>';}).join('');
  $('srcn').textContent='';loadMf();loadLibs();clearTimeout(PLX.w);if(d.sources.some(x=>x.kind==='plexremote'&&/reading/.test(x.count||'')))PLX.w=setTimeout(loadSources,3000);}
 /* another Plex server: approved at Plex itself, then its server and libraries are picked here */
 const PLX={w:0,t:0,sign:'',srv:null};
 const plxPost=async(a,b)=>(await (await fetch('/api/'+a,{method:'POST',body:JSON.stringify(b||{})})).json());
-function plxClose(){clearTimeout(PLX.t);PLX.sign='';$('plxp').classList.add('hid');document.body.style.overflow='';}
+function plxClose(){$('plxh').textContent='Connect another Plex server';$('plxd').textContent='Connect';clearTimeout(PLX.t);PLX.sign='';$('plxp').classList.add('hid');document.body.style.overflow='';}
 function plxShow(t,rows,x){$('plxt').textContent=t;$('plxr').textContent='';(rows||[]).forEach(e=>$('plxr').append(e));$('plxx').textContent=x||'';$('plxd').classList.add('hid');}
 const plxRow=(h,f)=>{const d=document.createElement('div');d.className='fr';d.innerHTML='<button type="button" style="width:100%"><span style="flex:1;text-align:left">'+h+'</span></button>';d.firstChild.onclick=()=>f(d.firstChild);return d;};
 $('plxb').onclick=async()=>{if(pinned('sources')&&!await pinIn())return;$('plxp').classList.remove('hid');document.body.style.overflow='hidden';plxShow('Asking Plex\u2026');
@@ -6089,6 +6145,13 @@ async function plxLibs(v){plxShow('Looking for '+v.name+'\u2026');let j;try{j=aw
  const on=new Set(j.libs.length===1?[j.libs[0].id]:[]),go=()=>$('plxd').classList.toggle('hid',!on.size);
  plxShow('Pick the music libraries to use from '+v.name+'.',j.libs.map(l=>{const w=plxRow(esc(l.title)+'<i class="plxk">\u2713</i>',b=>{on.has(l.id)?on.delete(l.id):on.add(l.id);b.classList.toggle('on',on.has(l.id));b.setAttribute('aria-pressed',on.has(l.id));go();});w.firstChild.classList.toggle('on',on.has(l.id));return w;}));go();
  $('plxd').onclick=async()=>{$('plxd').disabled=true;let k;try{k=await plxPost('plexadd',{sign:PLX.sign,server:v.i,libs:[...on]});}catch(e){k={};}$('plxd').disabled=false;if(!k.ok){$('plxx').textContent=k.status||'That did not work';return;}plxClose();say(k.status);loadSources();};}
+/* the libraries of a server that is connected, or of the one here */
+$('srcl').addEventListener('click',async e=>{const b=e.target.closest('.plxl');if(!b)return;if(pinned('sources')&&!await pinIn())return;const id=b.dataset.id;let sure=false;
+ $('plxh').textContent='Music libraries';$('plxd').textContent='Save';$('plxp').classList.remove('hid');document.body.style.overflow='hidden';PLX.sign='';plxShow('Asking Plex\u2026');
+ const j=await plxPost('libpick',{id}).catch(()=>({}));if($('plxp').classList.contains('hid'))return;if(!j.libs)return plxShow(j.status||'Plex could not be reached');
+ const on=new Set(j.libs.filter(l=>l.on).map(l=>l.id)),was=[...on].sort().join(),go=()=>{sure=false;$('plxx').textContent='';$('plxd').classList.toggle('hid',!on.size||[...on].sort().join()===was);};
+ plxShow('Pick the music libraries that Homewave uses from '+b.dataset.n+'.',j.libs.map(l=>{const w=plxRow(esc(l.title)+'<i class="plxk">\u2713</i>',x=>{on.has(l.id)?on.delete(l.id):on.add(l.id);x.classList.toggle('on',on.has(l.id));x.setAttribute('aria-pressed',on.has(l.id));go();});w.firstChild.classList.toggle('on',on.has(l.id));w.firstChild.setAttribute('aria-pressed',on.has(l.id));return w;}));
+ $('plxd').onclick=async()=>{$('plxd').disabled=true;const k=await plxPost('libset',{id,libs:[...on],sure}).catch(()=>({}));$('plxd').disabled=false;if(!k.ok){sure=!!k.sure;$('plxx').textContent=k.status||'That did not work';return;}plxClose();say(k.status);if(k.restart)setTimeout(()=>location.reload(),5000);else loadSources();};});
 $('plxc').onclick=plxClose;$('plxp').addEventListener('click',e=>{if(e.target===$('plxp'))plxClose();});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('plxp').classList.contains('hid'))plxClose();});
 $('srcl').addEventListener('click',async e=>{const b=e.target.closest('.plxoff');if(!b)return;if(!b.classList.contains('sure')){b.classList.add('sure');b.textContent='Disconnect?';setTimeout(()=>{b.classList.remove('sure');b.textContent='Disconnect';},4000);return;}
  const j=await plxPost('plexdel',{id:b.dataset.id}).catch(()=>({}));say(j.status||'That did not work');loadSources();});
@@ -6109,7 +6172,7 @@ $('mfb').onclick=()=>{$('mfw').innerHTML=$('mfl2').innerHTML='';$('mfp').classLi
 $('mfp').addEventListener('click',e=>{if(e.target===$('mfp'))return mfClose();const b=e.target.closest('button[data-i]');if(b)mfOpen(b.dataset.i);});
 $('mfc').onclick=mfClose;document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('mfp').classList.contains('hid'))mfClose();});
 $('mfd').onclick=async()=>{if(!MFB||!MFB.path)return;let t;$('mfd').disabled=true;try{t=await mfPost('mfadd',MFB.id);}catch(e){t='Could not be added';}$('mfd').disabled=false;if(t){$('mfx').textContent=t;return;}mfClose();FOL=null;$('mfl').innerHTML='';loadSources();};
-$('srcl').addEventListener('click',e=>{const b=e.target.closest('.srcp');if(!b)return;go('library');if(b.dataset.k==='radio')return void setTimeout(()=>{setSM('rad');$('srcc').scrollIntoView({block:'start'});$('q').focus();},150);setTimeout(()=>{$('podc').scrollIntoView({block:'start'});if(!$('pshows').querySelector('.hr')){setSM('pod');$('q').focus();}},150);});
+$('srcl').addEventListener('click',e=>{const b=e.target.closest('.srcp:not(.plxl)');if(!b)return;go('library');if(b.dataset.k==='radio')return void setTimeout(()=>{setSM('rad');$('srcc').scrollIntoView({block:'start'});$('q').focus();},150);setTimeout(()=>{$('podc').scrollIntoView({block:'start'});if(!$('pshows').querySelector('.hr')){setSM('pod');$('q').focus();}},150);});
 /* a song without a cover: its own sound glides by from right to left on a straight zero line, as on an oscilloscope in
    slow motion. The middle is what plays now: what comes next is on the right, what was just heard on the left. The line
    is made of pieces cut where the sound crosses zero, so it never breaks. In silence and when paused it settles into the wave of the logo. Drawn only while it can be seen */
@@ -7822,10 +7885,10 @@ class H(BaseHTTPRequestHandler):
                     r = pic_set(urllib.parse.parse_qs(a.split('?', 1)[1]).get('name', [''])[0], self.rfile.read(n) if n else b'')
                 self.out(json.dumps(r), 'application/json')
                 return
-            if a in ('plexsign', 'plexservers', 'plexlibs', 'plexadd', 'plexdel'):
+            if a in ('plexsign', 'plexservers', 'plexlibs', 'plexadd', 'plexdel', 'libpick', 'libset'):
                 n = int(self.headers.get('Content-Length') or 0)
                 b = json.loads(self.rfile.read(min(n, 10000)) or b'{}') if n else {}
-                self.out(json.dumps(far_step(a, b)), 'application/json')
+                self.out(json.dumps((do_libs if a in ('libpick', 'libset') else far_step)(a, b)), 'application/json')
                 return
             if a in ('mfadd', 'mfdel'):
                 n = int(self.headers.get('Content-Length') or 0)

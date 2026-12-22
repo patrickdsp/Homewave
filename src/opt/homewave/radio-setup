@@ -612,10 +612,24 @@ def setup_servers():
         for n, i in enumerate(ids, 1):
             s = sources.load()[i]
             print(f"    {n}. {s['name']}: {', '.join(l['title'] for l in s['settings'].get('libs') or [])}")
-        a = ask('  Number of one to disconnect (Enter: none)', '').strip()
+        a = ask('  Number of one to change or disconnect (Enter: none)', '').strip()
         if not a.isdecimal() or not 0 < int(a) <= len(ids):
             break
         i = ids[int(a) - 1]
+        if not yes('  Disconnect it? (no: pick its music libraries)', False):
+            try:
+                libs = far.all_libraries(i)
+                pick = [x['id'] for x in libs if yes(f"    Use {x['title']}?", x['on'])]
+                if set(pick) != {x['id'] for x in libs if x['on']}:
+                    far.use(i, pick)
+                    print('  Reading its songs...', flush=True)
+                    far.read(i)
+                print('  Saved.')
+            except ValueError as e:
+                print(f'  {e}.')
+            except Exception as e:  # its text could hold an address or a sign-in
+                print(f'  That did not work ({type(e).__name__}).')
+            break
         name, account = sources.load()[i]['name'], sources.secrets(i).get('account')
         sources.remove(i)
         far.forget(i)

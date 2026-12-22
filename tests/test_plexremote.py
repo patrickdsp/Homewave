@@ -63,7 +63,9 @@ class Far:
                 if u.path == '/identity':
                     return self.answer(200, b'<MediaContainer machineIdentifier="far-1"/>')
                 if u.path == '/library/sections':
-                    return self.answer(200, b'<MediaContainer><Directory key="5" type="artist" title="Tunes"/><Directory key="6" type="movie" title="Films"/></MediaContainer>')
+                    return self.answer(200, b'<MediaContainer><Directory key="5" type="artist" title="Tunes"/><Directory key="6" type="movie" title="Films"/><Directory key="7" type="artist" title="Talks"/>' + b'</MediaContainer>')
+                if u.path == '/library/sections/7/all':
+                    return self.answer(200, ('<MediaContainer>' + me.xml((70, 'Speech', 'Lee', 'Talks', 97, 1, '')) + '</MediaContainer>').encode())
                 if u.path == '/library/sections/5/all':
                     a = int(q['X-Plex-Container-Start'][0])
                     return self.answer(200, ('<MediaContainer>' + ''.join(me.xml(s) for s in me.SONGS[a:a + 1000]) + '</MediaContainer>').encode())
@@ -130,7 +132,7 @@ class Remote(unittest.TestCase):
         l = self.do('plexservers', {'sign': n['sign']})['servers']
         self.assertEqual([(x['name'], x['owned']) for x in l], [('Holiday Home', True)])  # not this server itself, and no phone
         libs = self.do('plexlibs', {'sign': n['sign'], 'server': 0})['libs']
-        self.assertEqual(libs, [{'id': '5', 'title': 'Tunes'}])  # only music
+        self.assertEqual(libs, [{'id': '5', 'title': 'Tunes'}, {'id': '7', 'title': 'Talks'}])  # only music
         self.assertIn('Pick a library', self.do('plexadd', {'sign': n['sign'], 'server': 0, 'libs': ['6']})['status'])
         self.assertTrue(self.do('plexadd', {'sign': n['sign'], 'server': 0, 'libs': ['5']})['ok'])
         self.assertIn('expired', self.do('plexlibs', {'sign': n['sign'], 'server': 0})['status'])  # used up
@@ -185,6 +187,39 @@ class Remote(unittest.TestCase):
         c = self.box.read('config.json')
         self.assertTrue(c['remote_client_id'] and c['remote_client_id'] != c.get('client_id'))
         self.assertEqual(self.do('plexdel', {'id': '../config'})['status'], 'That server is not connected')
+
+    def test_its_libraries_can_change(self):
+        self.connect()
+        self.assertEqual([('Tunes', True), ('Talks', False)], [(x['title'], x['on']) for x in self.do('libpick', {'id': 'plexremote'})['libs']])
+        self.assertIn('at least one', self.do('libset', {'id': 'plexremote', 'libs': ['6']})['status'])
+        for libs, n in ((['5', '7'], 5), (['7'], 1)):
+            self.assertTrue(self.do('libset', {'id': 'plexremote', 'libs': libs})['ok'])
+            t = time.time()
+            while len(self.songs()) != n and time.time() - t < 20:
+                time.sleep(.1)
+            self.assertEqual(n, len(self.songs()))
+        self.assertEqual(['Talks (Holiday Home)'], [l['title'] for l in self.get('libs') if l['id'].startswith('r-')])
+        self.assertNotIn('server-token', '\n'.join(self.said))
+
+    def test_own_libraries_can_change(self):
+        self.plex.extra['/library/sections'] = ('<MediaContainer><Directory key="1" type="artist" title="Music"><Location path="/music"/></Directory>'
+                                                '<Directory key="2" type="artist" title="Books"><Location path="/books"/></Directory><Directory key="3" type="movie" title="Films"/></MediaContainer>')
+        pick = lambda: [(x['id'], x['title'], x['on']) for x in self.do('libpick', {'id': 'plex'})['libs']]
+        have = lambda: [(l['id'], l['title'], l['paths']) for l in self.box.read('config.json')['libraries']]
+        self.assertEqual([('1', 'Music', True), ('2', 'Books', False)], pick())
+        self.assertIn('Nothing', self.do('libset', {'id': 'plex', 'libs': ['1']})['status'])
+        self.assertIn('at least one', self.do('libset', {'id': 'plex', 'libs': ['3']})['status'])
+        self.assertTrue(self.do('libset', {'id': 'plex', 'libs': ['1', '2']})['restart'])
+        self.assertEqual([('1', 'Music', ['/music/']), ('2', 'Books', ['/books/'])], have())
+        self.assertIn('homewave-refresh', open(self.box.dir + '/asked').read())
+        # a station that plays only from what goes: said first
+        self.box.write('station-opts.json', {'jazz': {'libs': ['2'], 'resume': False, 'order': 'shuffle'}})
+        r = self.do('libset', {'id': 'plex', 'libs': ['1']})
+        self.assertTrue(r['sure'] and 'Jazz plays only' in r['status'], r)
+        self.assertEqual(2, len(have()))
+        self.assertTrue(self.do('libset', {'id': 'plex', 'libs': ['1'], 'sure': True})['ok'])
+        self.assertEqual([('1', 'Music', ['/music/'])], have())
+        self.assertEqual('That server is not connected', self.do('libset', {'id': '../x', 'libs': ['1']})['status'])
 
     def test_only_safe_addresses_are_tried(self):
         out = self.box.python('''import source_plexremote as p, json
