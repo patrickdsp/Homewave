@@ -5061,6 +5061,11 @@ body.live #livb{display:flex}
 body.lon #pbl{display:block;flex:none;margin-left:auto;padding:2px 7px;border-radius:6px;background:color-mix(in srgb,var(--red,#df6f68) 18%,transparent);color:var(--red,#df6f68);font-size:12px;font-style:normal;font-weight:600;line-height:1.35}
 body.live :is(#seek,.times,#rate,#fav),body.live #pbk{display:none!important}
 #liva{margin-left:auto}
+/* a stream on its own has no songs to go through, shuffle or repeat; in a station with songs around it Next stays */
+body.stream .nowc .tr>:is(#shf,#rew,#prv,#nxt,#ff,#rep),body.stream #pbar .pbg>:is(#pbsh,#pbp,#pbn,#pbrp){display:none!important}
+body.stream .nowc .tr:not(#_h){justify-content:center;gap:16px}
+body.stream .nowc .tr #vob:not(#_h#_h){flex:none;width:58px;border-radius:var(--r)}
+@media (min-width:900px){body.stream #pbar .pbg:not(#_h#_h#_h#_h#_h#_h#_h#_h#_h#_h#_h)>#pbdj{border-radius:var(--r) 0 0 var(--r)!important}}
 @media (max-width:360px){body .srch .seg>button{font-size:11px!important}}
 #nowc:not(#_h#_h#_h#_h#_h#_h#_h#_h) .ntabs>:disabled{color:var(--off)!important}
 .djw:has(select:disabled){pointer-events:none}
@@ -6109,7 +6114,7 @@ function artFade(im,next){const p=im.parentNode,was=p.querySelector('.afo');if(i
 let pbK=null,volHold=0,pbD=false;
 /* internet radio: Live in place of the timeline, and what asks for a song from your own music is off */
 let LNOW='';
-function liveBar(s){const l=s.radio&&s.live,b=document.body.classList,k=l?(l.add||'')+l.name:'';if(k!==LNOW){LNOW=k;drawRfo();if(RF&&RF.rows)drawRad();}b.toggle('live',!!l);b.toggle('lon',!!l&&l.on&&!s.paused);b.toggle('lwait',!!l&&!l.on&&!s.paused);$('rep').disabled=!!l;
+function liveBar(s){const l=s.radio&&s.live,b=document.body.classList,k=l?(l.add||'')+l.name:'';if(k!==LNOW){LNOW=k;drawRfo();if(RF&&RF.rows)drawRad();}b.toggle('live',!!l);b.toggle('stream',!!l&&!l.mix);b.toggle('lon',!!l&&l.on&&!s.paused);b.toggle('lwait',!!l&&!l.on&&!s.paused);$('rep').disabled=!!l;
  $('ntabs').querySelectorAll('[data-p=queue],[data-p=lyrics]').forEach(x=>x.disabled=!!l&&!(l.mix&&x.dataset.p==='queue'));if(l&&(NTAB==='queue'&&!l.mix||NTAB==='lyrics'))nowTab('');
  if(!l)return;$('livt').textContent=s.paused?'Stopped':l.on?'Live':l.tries>2?'No answer, trying again':'Connecting…';$('liva').style.display=l.add?'':'none';}
 $('liva').onclick=()=>{const l=(window.S||{}).live;if(l&&l.add)radFollow(l.add,true);};

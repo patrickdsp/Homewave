@@ -209,6 +209,7 @@ Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/p
 - Settings shows which Plex account is signed in
 - Every cover fades into the next, also from and to the Homewave logo
 - Messages say what a button did, instead of Done
+- Internet radio shows only the buttons that do something there
 
 *Fixed*
 - Changing stations quickly no longer leaves a Bluetooth speaker silent

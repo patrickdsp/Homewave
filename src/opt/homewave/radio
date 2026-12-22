@@ -1585,8 +1585,8 @@ def draw_now(s, running, rows, note):
     if sb:
         seek_line(s, sb, [('  ' + t(sb[1]) + ' ', '')], [(' ' + t(sb[2]) + '   -' + t(sb[2] - sb[1]) + ' left', '')] + ([('   paused', 'yel')] if paused else []))
     s.gap()
-    if live_:  # no song to wind through, repeat or rate, and nothing to pick others by
-        s.buttons([('Previous', 'prev', False), ('Play' if paused else 'Stop', 'pause', paused), ('Next', 'next', False)])
+    if live_:  # no songs to go or wind through, repeat or rate, and nothing to pick others by
+        s.buttons([('Play' if paused else 'Stop', 'pause', paused)])
     else:
         s.buttons([('Shuffle', 'shuffle', ST.get('shuf')), ('\u00ab 10 s', 'back10', False),
                    ('Previous', 'prev', False), ('Play' if paused else 'Pause', 'pause', paused),
@@ -1638,7 +1638,7 @@ def build(width, running, rows, note):
     bar.add([('\u2501' * k, 'on'), ('\u2500' * (width - k), 'dim')])
     by = rows.get('Artist')
     bar.add([('  ' + (rows.get('Title') or full(current())), 'b'), ('  ' + by if by and by != '-' else '', 'grey'), ('   paused' if paused and not live_ else '', 'yel')], 'now')
-    bar.buttons([('Previous', 'prev', False), ('Play' if paused else 'Stop' if live_ else 'Pause', 'pause', paused), ('Next', 'next', False), ('', None, False),
+    bar.buttons(([] if live_ else [('Previous', 'prev', False)]) + [('Play' if paused else 'Stop' if live_ else 'Pause', 'pause', paused)] + ([] if live_ else [('Next', 'next', False)]) + [('', None, False),
                  ('Player', 'now', False), ('Queue', 'queue', False), (sname() + ', ' + (vol_text() or '-'), 'speakers', False)])
     return menu, s, bar
 
