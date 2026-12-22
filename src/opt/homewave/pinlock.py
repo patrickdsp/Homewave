@@ -14,7 +14,7 @@ import radiocfg
 KEY = radiocfg.CFG + '/local-key'
 IDLE = 12 * 3600        # a browser that was not used for this long has to unlock again
 FREE, FREE_ALL = 5, 50  # wrong tries before there is a wait: from one address, and from all together
-OPEN = re.compile(r'''(pin | pinlock
+OPEN = re.compile(r'''(pin | pinlock | voice | voiceon | voiceoff
     | prev | next | pause | shuffle | reshuffle | repeat | back10 | fwd10 | back2 | fwd2 | albumradio | trackradio | author
     | (station|seekto|qplay|play|album|artist|listen|listenstart|dj|mslog)/.*
     | (song|authorplay|tag|artistname|adventure|mix|podplay|podqueue|podmark|liveplay|homehide)\?.*

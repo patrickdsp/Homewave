@@ -1,0 +1,228 @@
+"""Voice control: what sentences mean, that a recording stays in memory, and that the music always comes back up."""
+import http.client, json, os, socket, ssl, subprocess, sys, tempfile, threading, time, unittest
+from harness import SRC, Plex, Sandbox, WebPlayer, track
+sys.path.insert(0, SRC)
+import voice
+
+# a stand-in for whisper: notes what it was given, and answers with what the test wrote down
+WHISPER = '''#!/usr/bin/env python3
+import os, sys, json
+f = sys.argv[sys.argv.index('-f') + 1]
+json.dump({'args': sys.argv, 'file': os.readlink(f), 'size': os.path.getsize(f)}, open(os.environ['HOME'] + '/heard', 'w'))
+print('\\n ' + open(os.environ['HOME'] + '/say').read())
+'''
+
+
+class Now:
+    on, paused, shuffled, looped, night, fav, volume = True, False, False, False, False, False, 40
+    title, artist, album, speakers = 'So What', 'Miles Davis', 'Kind of Blue', ['Bose', 'BH100', 'Studio', 'Line']
+    have = {'station': ['Chill/Ambient', 'Funk', 'Jazz/Blues', 'House'], 'artist': ['Miles Davis', 'The Beatles'],
+            'album': ['Kind of Blue'], 'song': ['On the Road Again', 'Come Together'], 'tag': ['Jazz']}
+
+    def find(self, kind, name, least):
+        x = voice.best(name, [(n, n) for n in self.have[kind]], least)
+        return x and ('Playing ' + x[0], f'{kind}/{x[0]}')
+
+
+class Sentences(unittest.TestCase):
+    def acts(self, text, **now):
+        n = Now()
+        n.__dict__.update(now)
+        return voice.understand(text, n)['acts']
+
+    def test_what_is_meant(self):
+        for text, acts in {
+            'Next song.': ['next'], 'Skip this song.': ['next'], 'Go back.': ['prev'], 'Pause.': ['pause'], 'Stop the music.': ['pause'],
+            'Set the volume to 30%.': ['volset/30'], 'Set the volume to thirty five percent': ['volset/35'], 'Volume 45': ['volset/45'],
+            'Louder.': ['volset/50'], 'Turn the volume down a bit.': ['volset/35'], 'Turn it up a lot.': ['volset/60'],
+            'Turn on night mode.': ['night'], 'Night mode off': [], 'Add this song to my favourites.': ['fav'], 'Shuffle on': ['shuffle'],
+            'Turn off the radio.': ['radio'], 'Switch to Studio.': ['spk/Studio'], 'Play on the Bose': ['spk/Bose'],
+            'Play Chill Ambient.': ['station/Chill/Ambient'], 'Could you play House, please?': ['station/House'],
+            'Play something by Miles Davis.': ['artist/Miles Davis'], 'Please something by Miles Davis.': ['artist/Miles Davis'],
+            'Play the album Kind of Blue.': ['album/Kind of Blue'], 'Play some jazz.': ['tag/Jazz'], 'Play Beatles': ['artist/The Beatles'],
+            'Play On the Road Again': ['song/On the Road Again'], 'What song is this?': [],
+            'Play jazz and blues on the Bose.': ['spk/Bose', 'station/Jazz/Blues'], 'Play Jazz and Blues on the booths.': ['spk/Bose', 'station/Jazz/Blues'],
+        }.items():
+            self.assertEqual(self.acts(text), acts, text)
+
+    def test_what_is_not_understood_does_nothing(self):
+        for text in ('Stop the radio in 20 minutes.', 'Thank you.', 'Delete everything.', 'Play xylophone wizard.', '', 'you', 'Do not pause the music'):
+            self.assertEqual(self.acts(text), [], text)
+
+    def test_only_when_it_changes_something(self):
+        self.assertEqual(self.acts('Pause', paused=True), [])
+        self.assertEqual(self.acts('Play', paused=True), ['pause'])
+        self.assertEqual(self.acts('Play', on=False), ['radio'])
+        self.assertEqual(self.acts('Turn on the radio'), [])
+        self.assertEqual(self.acts('Turn on night mode', night=True), [])
+        self.assertEqual(self.acts('I love this song', fav=True), [])
+        self.assertEqual(self.acts('Remove this from my favourites', fav=True), ['fav'])
+        self.assertEqual(self.acts('Louder', volume=95), ['volset/100'])
+
+    def test_a_long_library_is_searched_quickly(self):
+        names = [(f'Song number {i} of the long list', i) for i in range(60000)]
+        t = time.time()
+        self.assertIsNone(voice.best('xylophone wizard', names))
+        self.assertEqual(voice.best('song number 59999 of the long list', names)[1], 59999)
+        self.assertLess(time.time() - t, 8)
+
+    def test_title_and_artist(self):
+        songs = [('Take Five', 'The Dave Brubeck Quartet', 1), ('Take Five', 'Al Jarreau', 2), ('Stand by Me', 'Ben E. King', 3)]
+        self.assertEqual(voice.best_by('take five by dave brubek', songs)[1], 1)
+        self.assertEqual(voice.best_by('take five by al jarreau', songs)[1], 2)
+        self.assertEqual(voice.best_by('stand by me', songs)[1], 3)
+        self.assertEqual(voice.best_by('stand by me by ben e king', songs)[1], 3)
+
+
+class Player(threading.Thread):
+    """Stands in for mpv: a volume that can be read and set."""
+
+    def __init__(self, path, volume=100.0):
+        super().__init__(daemon=True)
+        self.volume, self.seen = volume, []
+        self.srv = socket.socket(socket.AF_UNIX)
+        self.srv.bind(path)
+        self.srv.listen(8)
+        self.start()
+
+    def run(self):
+        while True:
+            try:
+                c, _ = self.srv.accept()
+                d = json.loads(c.recv(65536))
+                if d['command'][0] == 'set_property':
+                    self.volume = d['command'][2]
+                    self.seen.append(self.volume)
+                c.sendall((json.dumps({'data': self.volume, 'error': 'success', 'request_id': d['request_id']}) + '\n').encode())
+                c.close()
+            except (OSError, ValueError):
+                return
+
+
+class Music(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.was = voice.SOCK, voice.MARK
+        voice.SOCK, voice.MARK = self.dir.name + '/mpv.sock', self.dir.name + '/duck'
+        self.p = [Player(voice.SOCK + x) for x in ('.a', '.b')]
+
+    def tearDown(self):
+        voice.SOCK, voice.MARK = self.was
+        for p in self.p:
+            p.srv.close()
+        self.dir.cleanup()
+
+    def wait(self, what):
+        t = time.time()
+        while not what() and time.time() - t < 5:
+            time.sleep(.02)
+        self.assertTrue(what())
+
+    def test_down_and_up(self):
+        d = voice.Duck()
+        d.down(30)
+        self.wait(lambda: self.p[0].volume < 50.2)
+        self.assertAlmostEqual((self.p[0].volume / 100) ** 3, 10 ** (-18 / 20), 3)  # 18 dB
+        self.assertGreater(len(self.p[0].seen), 3)  # in steps
+        d.up()
+        self.wait(lambda: d.thread is None)
+        self.wait(lambda: [p.volume for p in self.p] == [100, 100] and not os.path.exists(voice.MARK))
+
+    def test_it_comes_back_by_itself(self):
+        d = voice.Duck()
+        d.down(.5)
+        self.wait(lambda: self.p[1].volume < 51)
+        self.wait(lambda: d.thread is None and self.p[1].volume == 100)
+
+    def test_after_a_restart(self):
+        self.p[0].volume = self.p[1].volume = 50.1
+        open(voice.MARK, 'w').write('100.0')
+        voice.Duck().put_back()
+        self.assertEqual([p.volume for p in self.p], [100, 100])
+        self.assertFalse(os.path.exists(voice.MARK))
+
+
+class Page(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.plex = Plex([track(i, 'Ann', 'One', i, 1990) for i in range(1, 4)])
+        cls.box = Sandbox(cls.plex.url, config={'plex_plays': False}, stations={'jazz': ['genre:Jazz'], 'funk': ['genre:Jazz']})
+        cls.box.write('speakers.json', {'Bose': 'AA:BB:CC:DD:EE:01'})
+        os.makedirs(cls.box.cfg + '/cache', exist_ok=True)
+        cls.box.write('cache/library.json', {'files': ['/music/a.flac'], 'titles': {'/music/a.flac': 'Ann - Blue Morning'}, 'rk': {}})
+        cls.box.stub('whisper-cli', WHISPER)
+        cls.web = WebPlayer(cls.box)
+        cls.sound = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'sine=duration=2', '-c:a', 'libopus', '-f', 'webm', '-'],
+                                   capture_output=True, check=True).stdout
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.web.close()
+        cls.box.close()
+        cls.plex.close()
+
+    def model(self, there=True):
+        os.makedirs(self.box.cfg + '/voice', exist_ok=True)
+        f = self.box.cfg + '/voice/ggml-base-q5_1.bin'
+        if there:
+            open(f, 'w').close()
+        elif os.path.exists(f):
+            os.remove(f)
+
+    def ask(self, path, body=b''):
+        c = http.client.HTTPSConnection('127.0.0.1', self.web.url.rsplit(':', 1)[1], timeout=30, context=ssl._create_unverified_context())
+        c.request('POST', '/api/' + path, body)
+        r = c.getresponse()
+        return r.status, json.loads(r.read() or b'{}')
+
+    def say(self, text, sound=None):
+        open(self.box.home + '/say', 'w').write(text)
+        return self.ask('voice', self.sound if sound is None else sound)[1]
+
+    def test_from_recording_to_action(self):
+        self.model()
+        self.assertTrue(json.loads(self.web.get('/api/state'))['voice'])
+        r = self.say('Play funk on the Bose.')
+        self.assertEqual(r['said'], 'Play funk on the Bose.')
+        n = next(x['n'] for x in json.loads(self.web.get('/api/state'))['stations'] if x['k'] == 'funk')
+        self.assertEqual(r['acts'], ['spk/Bose', f'station/{n}'])
+        self.assertEqual(self.say('Play Blue Morning by Ann.')['acts'], ['song?f=%2Fmusic%2Fa.flac'])
+        heard = json.load(open(self.box.home + '/heard'))
+        self.assertTrue(heard['file'].startswith('/memfd:'), heard['file'])  # memory, not a file
+        self.assertGreater(heard['size'], 60000)
+        self.assertIn('Bose', ' '.join(heard['args']))
+        self.assertNotIn('funk on the', self.web.log().lower())
+
+    def test_nothing_said_or_not_a_recording(self):
+        self.model()
+        quiet = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'anullsrc=d=2', '-f', 'wav', '-'], capture_output=True, check=True).stdout
+        self.assertEqual(self.say('Pause', quiet), {'acts': [], 'say': "I didn't hear anything", 'said': ''})
+        self.assertEqual(self.say('Pause', b'nonsense')['acts'], [])
+        c = http.client.HTTPSConnection('127.0.0.1', self.web.url.rsplit(':', 1)[1], timeout=30, context=ssl._create_unverified_context())
+        c.putrequest('POST', '/api/voice')
+        c.putheader('Content-Length', str(voice.LIMIT + 1))
+        c.endheaders()
+        self.assertIn('too large', json.loads(c.getresponse().read())['say'])  # without reading it first
+        self.assertEqual(self.say('[BLANK_AUDIO]')['say'], "I didn't hear anything")
+
+    def test_without_the_speech_program(self):
+        self.model(False)
+        self.assertFalse(json.loads(self.web.get('/api/state'))['voice'])
+        self.assertIn('not installed', self.say('Pause')['say'])
+
+    def test_the_pin_lock_holds(self):
+        self.model()
+        self.assertTrue(self.web.post('pinset', {'pin': '4071'})['ok'])
+        try:
+            r = self.say('Play on the Bose')
+            self.assertEqual(r['acts'], ['spk/Bose'])
+            code, d = self.ask(r['acts'][0])
+            self.assertEqual((code, d['locked']), (403, True))
+        finally:
+            c = self.box.read('config.json')
+            c['pin'] = ''
+            self.box.write('config.json', c)
+
+
+if __name__ == '__main__':
+    unittest.main()

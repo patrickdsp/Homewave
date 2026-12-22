@@ -8,7 +8,7 @@ HOME = os.path.expanduser('~')
 import sys
 sys.path.insert(0, '/opt/homewave')
 import backup, folders, netports, radiocfg, sources
-import hashlib, pinlock, stationart, suggest
+import hashlib, pinlock, stationart, suggest, voice
 PLEX = radiocfg.plex()
 HEAD = open('/opt/homewave/radio').read().split('\nif len(sys.argv) > 1:')[0]
 tree = ast.parse(HEAD)
@@ -266,6 +266,50 @@ def song_search(q):
                 break
     out.sort(key=lambda x: (not x['t'].lower().split(' - ', 1)[-1].startswith(q), x['t'].lower()))
     return out[:40]
+
+class Things:
+    """What voice control can talk about: how things are now, and what there is to play (voice.py)."""
+
+    def __init__(self):
+        with LOCK:
+            d = state()
+        self.d, self.on, self.paused, self.title, self.artist = d, d['radio'], d['paused'], d['title'], d['artist'].strip('-')
+        self.shuffled, self.looped, self.night, self.fav, self.speakers = d['shuf'], d['loop'], d['night'], d['fav'], d['spks']
+        al = d['rows'].get('Album:') or ''
+        self.album = (al if isinstance(al, str) else ' '.join(map(str, al))).strip('- ')
+        m = re.search(r'(\d+)%', R['volume'](0) or '')
+        self.volume = int(m.group(1)) if m else None
+
+    def names(self):
+        """Names worth listening for: they are written this way, then, and not as they sound."""
+        seen = [self.artist] + [x.get('artist') or '' for x in recent_load()]
+        return voice.hint([x['s'] for x in self.d['stations']], self.speakers, [a for a in dict.fromkeys(seen) if a and len(a) < 40])
+
+    def options(self, kind):
+        q = lambda s: urllib.parse.quote(str(s), safe='')
+        if kind == 'station':
+            return [(n, (x['name'], 'station/%d' % x['n'])) for x in self.d['stations'] for n in dict.fromkeys((x['s'], x['name']))]
+        if kind == 'artist':
+            return [(a['name'], (a['name'], 'artist/' + a['k'])) for a in artists()]
+        if kind == 'tag':
+            return [(t['name'], (t['name'], f"tag?kind={k}&n={q(t['name'])}")) for k in ('genre', 'style', 'mood') for t in tag_list(k)]
+        if kind == 'album':
+            return [(a['title'], a['artist'], (f"{a['title']} by {a['artist']}", 'album/' + a['k'])) for a in albums()]
+        d, out = all_music(), []
+        for f in d['files']:
+            a, _, t = (d['titles'].get(f) or '').rpartition(' - ')
+            if t:
+                out.append((t, a, (f'{t} by {a}' if a else t, 'song?f=' + q(f))))
+        return out
+
+    def find(self, kind, name, least):
+        try:
+            x = (voice.best_by if kind in ('album', 'song') else voice.best)(name, self.options(kind), least)
+        except Exception as e:  # Plex away: what does not need it still works
+            print('voice:', kind, type(e).__name__, flush=True)
+            return None
+        return x and ('Playing ' + x[1][0], x[1][1])
+
 
 QCACHE = {'t': 0, 'cnt': None, 'files': []}
 
@@ -1491,6 +1535,7 @@ def state():
     d['book'] = cur in LST and not LSRC[LST[cur]].get('shuffle', True)
     d['listen'] = os.path.exists(LISTEN)
     d['link'] = dict(LINK)
+    d['voice'] = voice.ready()
     d['night'] = os.path.exists(CFG + '/night')
     d['picv'] = PICV[0]
     d['dj'] = radiocfg.C.get('dj') or 'off'
@@ -5181,6 +5226,20 @@ body:is([data-view=stations],[data-view=library]) .rfw .hr{padding-top:4px;paddi
   .nav a:not(.brand),.nav .ns{height:33px;min-height:33px}
   .nav .nh{margin:9px 12px 2px}
 }
+/* voice control: the button in the player's top right corner, and what it says */
+#nowc{position:relative}
+#vob{width:44px;height:44px;margin:-4px -8px -4px 0;display:grid;place-items:center;border-radius:50%;color:var(--lab);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#vob svg{width:24px;height:24px;fill:currentColor;pointer-events:none}
+#vob.hid,#vop.hid,#vop:not(.rec) #vol5,#vos:empty{display:none}
+.nhead:has(#vob:not(.hid)) #nst{margin-right:4px}
+#vob.wait:not(#_h){color:var(--acc)}
+#vob.rec:not(#_h){background:var(--red);color:#fff}
+#vop{position:absolute;z-index:6;top:58px;left:14px;right:14px;max-width:420px;margin:0 auto;padding:12px 16px;box-sizing:border-box;border:1px solid var(--line);border-radius:14px;background:var(--card2);box-shadow:0 10px 34px rgba(var(--shade),.45);text-align:center;line-height:1.4;overflow-wrap:anywhere}
+#vos{display:block;margin-bottom:2px;color:var(--lab);font-size:var(--f-s)}
+#vot{color:var(--hi);font-weight:600;font-size:var(--f-l)}
+#vot a{color:var(--acc)}
+#vol5{display:flex;align-items:center;justify-content:center;gap:4px;height:34px;margin-top:6px}
+#vol5 i{width:4px;height:4px;border-radius:2px;background:var(--red)}
 </style><link rel="stylesheet" id="colcss" href="/colours.css"></head><body>
 <script>/* the look (Light, Dark, Auto), kept per device; Auto follows the device */
 (function(){let v="auto";try{v=localStorage.getItem("hw-look")||"auto";}catch(e){}const m=window.matchMedia("(prefers-color-scheme: light)");
@@ -5190,7 +5249,8 @@ body:is([data-view=stations],[data-view=library]) .rfw .hr{padding-top:4px;paddi
 <b class="nh n1">Stations</b><a class="ns n1" href="#stations/radio" data-sub="stations/radio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/></svg><span>Internet radio</span></a><a class="ns n1" href="#stations/podcasts" data-sub="stations/podcasts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z"/></svg><span>Podcasts</span></a><b class="nh n3">Browse</b><a class="ns n3" href="#library/ged" data-sub="library/ged"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11.99 18.54l-7.37-5.73L3 14.07l9 7 9-7-1.63-1.27-7.38 5.74zM12 16l7.36-5.73L21 9l-9-7-9 7 1.63 1.27L12 16z"/></svg><span>Genres</span></a><a class="ns n3" href="#library/syd" data-sub="library/syd"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.41 11.58l-9-9C12.05 2.22 11.55 2 11 2H4c-1.1 0-2 .9-2 2v7c0 .55.22 1.05.59 1.42l9 9c.36.36.86.58 1.41.58.55 0 1.05-.22 1.41-.59l7-7c.37-.36.59-.86.59-1.41 0-.55-.23-1.06-.59-1.42zM5.5 7C4.67 7 4 6.33 4 5.5S4.67 4 5.5 4 7 4.67 7 5.5 6.33 7 5.5 7z"/></svg><span>Styles</span></a><a class="ns n3" href="#library/mod" data-sub="library/mod"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.6C7.6 17 2.9 13.3 2.9 8.9 2.9 6.2 5 4.3 7.4 4.3 9.3 4.3 11 5.3 12 7.1 13 5.3 14.7 4.3 16.6 4.3 19 4.3 21.1 6.2 21.1 8.9 21.1 13.3 16.4 17 12 20.6Z"/></svg><span>Moods</span></a><b class="nh n2" id="nlh">Libraries</b></nav>
 <div class="pbar" id="pbar"><a class="pbi" href="#now" title="Open the player"><span class="pba"><i class="wvm" aria-hidden="true"><svg viewBox="1.15 1.15 29.7 29.7"><path d="M-11.5 21.2C-9.5 21.2 -8 10.8 -6 10.8C-4 10.8 -2.5 21.2 -0.5 21.2C1.5 21.2 3 10.8 5 10.8C7 10.8 8.5 21.2 10.5 21.2C12.5 21.2 14 10.8 16 10.8C18 10.8 19.5 21.2 21.5 21.2C23.5 21.2 25 10.8 27 10.8C29 10.8 30.5 21.2 32.5 21.2C34.5 21.2 36 10.8 38 10.8C40 10.8 41.5 21.2 43.5 21.2"/><circle cx="16" cy="16" r="14"/></svg></i><img id="pba" alt=""><i class="pbu" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41 15.41 12 10.83l4.59 4.58L18 14l-6-6-6 6z"/></svg></i><svg class="pbo" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41 15.41 12 10.83l4.59 4.58L18 14l-6-6-6 6z"/></svg></span><span class="pbt"><b id="pbt">-</b><span id="pbs"></span><span id="pbal"></span></span><em id="pbl">Live</em></a><span class="btng pbg"><button type="button" id="pbsh" class="pbx" aria-label="Shuffle" title="Shuffle on / off"><svg viewBox="0 0 24 24"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg></button><button type="button" id="pbp" aria-label="Previous track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button><button type="button" id="pbm" aria-label="Play or pause"><svg viewBox="0 0 24 24" id="pbpp"></svg></button><button type="button" id="pbn" aria-label="Next track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button><button type="button" id="pbrp" class="pbx" aria-label="Repeat song" title="Repeat this song on / off"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4zm-4-2V9h-1l-2 1v1h1.5v4H13z"/></svg></button><button type="button" id="pbdj" class="pbx" aria-label="Guest DJ" title="Guest DJ: picks songs to play between the station’s songs"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v12h16V6H4zM10 7.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zm0 3.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM17 7h1.5v5.2l-3.2 3.3-1.05-1.05 2.75-2.85V7z"/></svg></button><button type="button" id="pbng" class="pbx" aria-label="Night mode" title="Night mode on / off: gently cuts the bass on the speakers"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.3 2a9.9 9.9 0 1 0 9.7 12.2A7.9 7.9 0 0 1 12.3 2z"/></svg></button></span><div class="pbw"><span id="pbps"></span><div id="pbk" title="Click or drag to move through the song"><canvas id="pbwv"></canvas><i id="pbf"></i></div><span id="pbdr"></span></div><div class="srate" id="pbst" title="Your rating, saved in Plex"><div class="stars" role="slider" tabindex="0" aria-label="Your rating" aria-valuemin="0" aria-valuemax="5"></div></div><button type="button" class="pbv" id="pbs2" title="Speaker and volume" aria-label="Speaker and volume" aria-haspopup="dialog"><svg class="sb" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zm-5 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm0 16a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-8a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg><svg class="sv" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg><span id="pbv"></span></button><input type="range" id="pbvr" class="vrl" min="0" max="100" step="1" aria-label="Volume"><button type="button" id="pbmo" title="More" aria-label="More" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg></button></div>
 <div class="card nowc" data-page="now" id="nowc">
- <div class="nhead" ><button type="button" id="nback" title="Close the player" aria-label="Close the player"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg></button><span id="nst"></span></div>
+ <div class="nhead" ><button type="button" id="nback" title="Close the player" aria-label="Close the player"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg></button><span id="nst"></span><button type="button" id="vob" class="hid" aria-label="Hold and speak"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg></button></div>
+ <div id="vop" class="hid" role="status"><span id="vos"></span><b id="vot"></b><div id="vol5" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
  <div class="head"><div class="art"><i class="wvm" aria-hidden="true"><svg viewBox="1.15 1.15 29.7 29.7"><path d="M-11.5 21.2C-9.5 21.2 -8 10.8 -6 10.8C-4 10.8 -2.5 21.2 -0.5 21.2C1.5 21.2 3 10.8 5 10.8C7 10.8 8.5 21.2 10.5 21.2C12.5 21.2 14 10.8 16 10.8C18 10.8 19.5 21.2 21.5 21.2C23.5 21.2 25 10.8 27 10.8C29 10.8 30.5 21.2 32.5 21.2C34.5 21.2 36 10.8 38 10.8C40 10.8 41.5 21.2 43.5 21.2"/><circle cx="16" cy="16" r="14"/></svg></i><img id="art" alt="" onload="this.style.visibility='visible';this.parentNode.classList.add('has')" onerror="this.style.visibility='hidden';this.parentNode.classList.remove('has')"></div>
  <div class="meta"><div id="title">-</div><div id="artist"></div><div id="album"></div><div class="mline"><span id="year"></span><span id="genre" class="gl"></span><span id="label"></span></div><div class="rline"><div class="rate srate" id="rate"></div><button id="fav" onclick="act('fav')" aria-label="Favourite"><svg viewBox="0 0 24 24"><path d="M12 20.6C7.6 17 2.9 13.3 2.9 8.9 2.9 6.2 5 4.3 7.4 4.3 9.3 4.3 11 5.3 12 7.1 13 5.3 14.7 4.3 16.6 4.3 19 4.3 21.1 6.2 21.1 8.9 21.1 13.3 16.4 17 12 20.6Z"/></svg></button></div><span id="srcb" class="srcb"></span></div></div>
  <div class="seek" id="seek"><canvas id="wave"></canvas><div class="bar"><div id="fill"></div></div><div id="knob"></div></div>
@@ -5655,7 +5715,7 @@ function liveBar(s){const l=s.radio&&s.live,b=document.body.classList,k=l?(l.add
  $('ntabs').querySelectorAll('[data-p=queue],[data-p=lyrics]').forEach(x=>x.disabled=!!l&&!(l.mix&&x.dataset.p==='queue'));if(l&&(NTAB==='queue'&&!l.mix||NTAB==='lyrics'))nowTab('');
  if(!l)return;$('livt').textContent=s.paused?'Stopped':l.on?'Live':l.tries>2?'No answer, trying again':'Connecting…';$('liva').style.display=l.add?'':'none';}
 $('liva').onclick=()=>{const l=(window.S||{}).live;if(l&&l.add)radFollow(l.add,true);};
-function bar(s){scope(s);document.body.classList.toggle('playing',!!s.radio&&!s.paused);if(document.body.classList.contains('playing'))document.querySelector('.brand .lw').classList.add('mv');const r=s.rows||{},t=s.title||(s.radio?'-':'Radio is off');$('pbt').textContent=t;if(!pbD)$('pbs').textContent=s.radio&&s.live&&!s.paused&&!s.live.on?(s.live.tries>2?'Not answering, trying again':'Connecting…'):s.artist||(s.live&&s.title!==s.live.name?s.live.name:'')||(s.radio?'':'Tap play to start');$('pbk').classList.toggle('no',!s.dur||!s.radio);
+function bar(s){$('vob').classList.toggle('hid',!s.voice);scope(s);document.body.classList.toggle('playing',!!s.radio&&!s.paused);if(document.body.classList.contains('playing'))document.querySelector('.brand .lw').classList.add('mv');const r=s.rows||{},t=s.title||(s.radio?'-':'Radio is off');$('pbt').textContent=t;if(!pbD)$('pbs').textContent=s.radio&&s.live&&!s.paused&&!s.live.on?(s.live.tries>2?'Not answering, trying again':'Connecting…'):s.artist||(s.live&&s.title!==s.live.name?s.live.name:'')||(s.radio?'':'Tap play to start');$('pbk').classList.toggle('no',!s.dur||!s.radio);
  $('pbpp').innerHTML=s.paused||!s.radio?PLAY:s.live?STOP:PAUSE;if(!pbD)$('pbf').style.width=(s.pos!=null&&s.dur?Math.min(100,s.pos/s.dur*100):0)+'%';
  const ak=artOf(s);document.body.classList.toggle('talk',!!s.show);if(ak!==pbK){pbK=ak;const im=$('pba');artFade(im,ak);if(ak){im.style.visibility='hidden';im.src=ak;}else{im.style.visibility='hidden';im.removeAttribute('src');}if(VIEW==='home')setTimeout(loadHome,1500);}
  const v=$('vol').textContent,n=parseInt(v,10);$('pbv').textContent=(s.listen?(want?'Here':'Browser'):(s.scur||'Speaker'))+(isNaN(n)?'':', '+n+'%');
@@ -6481,7 +6541,7 @@ const TIPS=[
 ['#artists .bkb','Play everything by this artist, shuffled'],['#albums .bkb','Play this album in track order'],
 ['#songs .bkb','Play this song next'],['.bko','Start from the beginning'],['.pb','Play everything by this artist'],
 ['#q','Type at least 2 letters'],['.seg button[data-m=aq]','Search artists'],['.seg button[data-m=lq]','Search albums'],['.seg button[data-m=sq]','Search songs'],['.seg button[data-m=pod]','Search podcasts'],['.tgl[data-kind=style]','Play everything in this style'],['.tgl[data-kind=mood]','Play songs with this mood'],['#styles .tagc button','Play everything in this style'],['#moods .tagc button','Play songs with this mood'],
-['.qx','Clear the search'],['.brw .tabs button','Show or hide this list'],['#libtabs button','Show or hide the albums in this library'],['#ntabs button[data-p=queue]','Show or hide the songs before and after this one'],['#ntabs button[data-p=lyrics]','Show or hide the lyrics'],['#ntabs button[data-p=more]','Styles, moods, the critic rating and the file'],['#nback','Back'],['#nsp','Speaker, volume, night mode and radio on or off'],['#ntabs button[data-p=dj]','Guest DJ: picks songs to play between the station\u2019s songs'],['#nalb','Play this album, then albums that sound like it'],['#nsng','A radio of songs that sound like this one'],['.lrd[aria-haspopup]','More'],['#pbm','Play / pause'],['#volr','Speaker volume'],['.hc','Go on from where you left off'],['.hcx','Take this out of the list. Your place is kept, and it is back once you play it again'],['#ngt','Night mode on / off: gently cuts the bass'],['.hs','Play this station'],['.hs.all','Show every station'],['.seg button[data-m=all]','Search songs, albums and artists'],
+['.qx','Clear the search'],['.brw .tabs button','Show or hide this list'],['#libtabs button','Show or hide the albums in this library'],['#ntabs button[data-p=queue]','Show or hide the songs before and after this one'],['#ntabs button[data-p=lyrics]','Show or hide the lyrics'],['#ntabs button[data-p=more]','Styles, moods, the critic rating and the file'],['#nback','Back'],['#vob','Voice control: hold, say what you want, and let go'],['#nsp','Speaker, volume, night mode and radio on or off'],['#ntabs button[data-p=dj]','Guest DJ: picks songs to play between the station\u2019s songs'],['#nalb','Play this album, then albums that sound like it'],['#nsng','A radio of songs that sound like this one'],['.lrd[aria-haspopup]','More'],['#pbm','Play / pause'],['#volr','Speaker volume'],['.hc','Go on from where you left off'],['.hcx','Take this out of the list. Your place is kept, and it is back once you play it again'],['#ngt','Night mode on / off: gently cuts the bass'],['.hs','Play this station'],['.hs.all','Show every station'],['.seg button[data-m=all]','Search songs, albums and artists'],
 
 ['#qsn','Name for the new station'],['#qsb','Keep this playlist as a station (a Plex playlist marked (Hw))'],
 ['#ql .qr','Jump to this song'],['#ql .qr.now','Playing now'],
@@ -6543,6 +6603,41 @@ function libExtra(inp,box,mode){const q=$(inp).value.toLowerCase().trim();if(q.l
    box.appendChild(e);});});}
 $('ntabs').onclick=e=>{const b=e.target.closest('[data-p]');if(b)nowTab(b.dataset.p);};
 document.querySelector('.nhead').onclick=()=>go(VPREV);
+/* voice control: hold, speak, let go. The recording goes to this server and nowhere else; what was meant comes back as
+   actions of this page, which are then done as if they were tapped */
+const VO={held:false,busy:false,st:null,cx:null,rec:null,raf:0,max:0,hide:0,ses:null};
+function voSay(t,said,keep){clearTimeout(VO.hide);$('vop').classList.remove('hid','rec');$('vos').textContent=said?'You said: '+said:'';$('vot').textContent=t;if(!keep)VO.hide=setTimeout(()=>$('vop').classList.add('hid'),said?7000:5000);}
+const voMusic=on=>fetch('/api/voice'+(on?'on':'off'),{method:'POST'}).catch(()=>{});
+function voEnd(){clearTimeout(VO.max);cancelAnimationFrame(VO.raf);if(VO.st)VO.st.getTracks().forEach(t=>t.stop());VO.st=null;if(VO.cx)VO.cx.close().catch(()=>{});VO.cx=null;VO.rec=null;$('vob').classList.remove('rec','wait');
+ try{if(VO.ses!==null)navigator.audioSession.type=VO.ses;}catch(e){}VO.ses=null;}
+async function voDown(){if(VO.held||VO.busy)return;
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.MediaRecorder){voSay('');$('vot').textContent=location.protocol==='http:'?'The microphone needs the https address: ':'This browser does not offer a microphone';
+  if(location.protocol==='http:'){const a=document.createElement('a');a.href='https://'+location.host+'/#now';a.textContent='open it';$('vot').append(a);}return;}
+ VO.held=VO.busy=true;voSay('One moment\u2026','',true);$('vob').classList.add('wait');const music=voMusic(true);let st;
+ try{if(navigator.audioSession&&navigator.audioSession.type!=='auto'){VO.ses=navigator.audioSession.type;navigator.audioSession.type='play-and-record';}}catch(e){}
+ try{st=VO.st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});}
+ catch(e){VO.held=VO.busy=false;voEnd();await music;voMusic(false);voSay(e.name==='NotAllowedError'?'The microphone is not allowed for this page':'No microphone: '+e.name);return;}
+ if(!VO.held){VO.busy=false;voEnd();await music;voMusic(false);voSay('Hold the button while you speak');return;}
+ try{const parts=[],rec=VO.rec=new MediaRecorder(st),t0=performance.now();
+  const cx=VO.cx=new (window.AudioContext||window.webkitAudioContext)(),an=cx.createAnalyser(),d=new Float32Array(an.fftSize),bars=[...$('vol5').children];cx.createMediaStreamSource(st).connect(an);
+  const tick=()=>{an.getFloatTimeDomainData(d);let m=0;for(const x of d)m=Math.max(m,Math.abs(x));bars.forEach((b,i)=>{b.style.height=4+Math.min(30,m*70*(1-Math.abs(i-3)*.2)*(.8+.2*Math.sin(performance.now()/90+i*2)))+'px';});VO.raf=requestAnimationFrame(tick);};
+  rec.ondataavailable=e=>{if(e.data.size)parts.push(e.data);};
+  rec.onstop=async()=>{const long=performance.now()-t0,b=new Blob(parts,{type:rec.mimeType});parts.length=0;voEnd();
+   if(long<400||!b.size){voSay('Hold the button while you speak');}else{voSay('\u2026','',true);await voSend(b);}
+   await music;voMusic(false);VO.busy=false;};
+  rec.start();tick();$('vob').classList.remove('wait');$('vob').classList.add('rec');voSay('Speak now','',true);$('vop').classList.add('rec');VO.max=setTimeout(voUp,20000);}
+ catch(e){VO.held=VO.busy=false;voEnd();await music;voMusic(false);voSay('Recording failed: '+e.name);}}
+function voUp(){if(!VO.held)return;VO.held=false;if(VO.rec&&VO.rec.state==='recording')VO.rec.stop();}
+async function voSend(b){try{const j=await (await fetch('/api/voice',{method:'POST',body:b})).json();let t=j.say||j.status||'Failed';
+  for(const a of j.acts||[]){voSay(t+'\u2026',j.said,true);const m=(await (await fetch('/api/'+a,{method:'POST'})).json()).status||'';if(/fail|\bnot?\b|cannot|can't|unknown|nothing|still|unavailable|lock|PIN/i.test(m)){t=m;break;}}
+  voSay(t,j.said);}
+ catch(e){voSay('Homewave did not answer');}refresh();}
+$('vob').onclick=e=>e.stopPropagation();$('vob').oncontextmenu=e=>e.preventDefault();$('vop').onclick=e=>{if(!VO.busy&&e.target.tagName!=='A')$('vop').classList.add('hid');};
+$('vob').addEventListener('pointerdown',e=>{if(e.button)return;e.preventDefault();try{$('vob').setPointerCapture(e.pointerId);}catch(x){}voDown();});
+['pointerup','pointercancel','lostpointercapture'].forEach(k=>$('vob').addEventListener(k,voUp));
+$('vob').addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();e.stopPropagation();if(!e.repeat)voDown();}});
+$('vob').addEventListener('keyup',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();e.stopPropagation();voUp();}});
+$('vob').addEventListener('blur',voUp);document.addEventListener('visibilitychange',()=>{if(document.hidden)voUp();});
 $('pba').onload=()=>{$('pba').style.visibility='visible';};
 $('pbp').onclick=()=>act('prev');$('pbn').onclick=()=>act('next');$('pbm').onclick=()=>act((window.S||{}).radio?'pause':'radio');
 $('volr').addEventListener('input',()=>{volHold=1;const v=$('volr').value;$('vol').textContent=v+'%';$('volr').style.setProperty('--v',v+'%');});
@@ -6684,9 +6779,7 @@ class H(BaseHTTPRequestHandler):
         self.wfile.write(b)
 
     def do_GET(self):
-        if self.path == '/mic-test':  # only while voice control is being tried out
-            self.out(open(os.path.join(os.path.dirname(os.path.realpath(__file__)), 'mictest.html')).read(), 'text/html; charset=utf-8')
-        elif self.path == '/api/state':
+        if self.path == '/api/state':
             with LOCK:
                 d = state()
             # 0: no PIN, 1: locked, 2: this browser is unlocked
@@ -7014,6 +7107,29 @@ class H(BaseHTTPRequestHandler):
         try:
             if a in ('pin', 'pinset', 'pinlock', 'pinopen'):
                 self.pin_act(a)
+                return
+            if a in ('voiceon', 'voiceoff'):
+                # the music goes down while someone speaks; the page says when it is over, and if it doesn't it comes back by itself
+                voice.duck.down(30) if a == 'voiceon' and voice.ready() else voice.duck.up()
+                self.out('{}', 'application/json')
+                return
+            if a == 'voice':
+                n = int(self.headers.get('Content-Length') or 0)
+                if not voice.ready() or not 0 < n <= voice.LIMIT:
+                    self.close_connection = True
+                    r = {'say': 'This recording is too large' if voice.ready() else 'Voice control is not installed', 'acts': []}
+                else:
+                    sound = bytearray(n)
+                    got = self.rfile.readinto(sound)
+                    th = Things()
+                    try:
+                        said = voice.hear(sound, th.names()) if got == n else ''
+                        r = dict(voice.understand(said, th), said=said)
+                    except (OSError, RuntimeError, subprocess.SubprocessError) as e:
+                        r = {'say': str(e) if isinstance(e, RuntimeError) else 'The recording could not be read', 'acts': []}
+                    finally:
+                        sound[:] = bytes(len(sound))
+                self.out(json.dumps(r), 'application/json')
                 return
             if a == 'airpair':
                 n = int(self.headers.get('Content-Length') or 0)
@@ -7838,6 +7954,7 @@ except socket.gaierror as e:
     print(f"web page address {_host!r} not usable ({e}); using every address (0.0.0.0) instead. Fix it with: homewave-setup network", flush=True)
     srv = Srv(('0.0.0.0', _port), H)
 folders.upgrade()
+voice.duck.put_back()
 try:
     live_sync()
 except Exception as e:
