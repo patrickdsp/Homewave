@@ -1,4 +1,4 @@
-# Homewave 2.5.3
+# Homewave 2.5.4
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Website](https://patrickdsp.github.io/Homewave/)** · **[Home Assistant](https://github.com/patrickdsp/homewave-ha)**
 
@@ -185,6 +185,11 @@ Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/p
 [Troubleshooting](https://github.com/patrickdsp/Homewave/wiki/Troubleshooting) when something does not work.
 
 ## Changelog
+
+**2.5.4** (2026-12-22)
+
+*Fixed*
+- The station editor shows the right number of songs: a song with several of the station's genres or styles was counted more than once
 
 **2.5.3** (2026-12-22)
 
