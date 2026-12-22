@@ -147,13 +147,13 @@ class Sandbox:
 class WebPlayer:
     """The web player of a Sandbox, running on a free port of this computer only."""
 
-    def __init__(self, box):
+    def __init__(self, box, again=False):
         self.box = box
         with socket.socket() as s:
             s.bind(('127.0.0.1', 0))
             port = s.getsockname()[1]
         box.write('config.json', dict(box.read('config.json'), web={'host': '127.0.0.1', 'port': port}))
-        os.makedirs(box.cfg + '/tls')
+        os.makedirs(box.cfg + '/tls', exist_ok=again)
         subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=test',
                         '-keyout', box.cfg + '/tls/key.pem', '-out', box.cfg + '/tls/cert.pem'], check=True, capture_output=True)
         self.out = open(box.dir + '/log', 'w')

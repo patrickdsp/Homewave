@@ -8,7 +8,7 @@ HOME = os.path.expanduser('~')
 import sys
 sys.path.insert(0, '/opt/homewave')
 import backup, cleanup, folders, handsfree, netports, source_plexremote as far, radiocfg, sources
-import base64, hashlib, pinlock, stationart, suggest, voice
+import base64, gzip, hashlib, pinlock, stationart, suggest, voice
 PLEX = radiocfg.plex()
 HEAD = open('/opt/homewave/radio').read().split('\nif len(sys.argv) > 1:')[0]
 tree = ast.parse(HEAD)
@@ -302,8 +302,7 @@ class Things:
     """What voice control can talk about: how things are now, and what there is to play (voice.py)."""
 
     def __init__(self):
-        with LOCK:
-            d = state()
+        d = state_now()
         self.d, self.on, self.paused, self.title, self.artist = d, d['radio'], d['paused'], d['title'], d['artist'].strip('-')
         self.shuffled, self.looped, self.night, self.fav, self.speakers = d['shuf'], d['loop'], d['night'], d['fav'], d['spks']
         al = d['rows'].get('Album:') or ''
@@ -321,8 +320,12 @@ class Things:
             if kind == 'station':
                 x = voice.best(name, [(n, (x['name'], 'station/%d' % x['n'])) for x in self.d['stations'] for n in dict.fromkeys((x['s'], x['name']))], least)
             else:
-                n = voice_names(kind)
-                x = n.best_by(name, least) if kind in ('album', 'song') else n.best(name, least)
+                n = voice_names('artist' if kind == 'sounds' else kind)
+                x = n.sounds(name, least) if kind == 'sounds' else n.best_by(name, least) if kind in ('album', 'song') else n.best(name, least)
+                if x and kind == 'song':
+                    f = x[1]
+                    a, _, t = (all_music()['titles'].get(f) or folders.title(f)).rpartition(' - ')
+                    x = (x[0], (f'{t} by {a}' if a else t, 'song?f=' + urllib.parse.quote(f, safe='')))
         except Exception as e:  # Plex away: what does not need it still works
             print('voice:', kind, type(e).__name__, flush=True)
             return None
@@ -340,15 +343,25 @@ def voice_list(kind):
         return [(a['title'], (f"{a['title']} by {a['artist']}", 'album/' + a['k']), a['artist']) for a in albums()]
     if kind == 'tag':
         return [(t['name'], (t['name'], f"tag?kind={k}&n={q(t['name'])}")) for k in ('genre', 'style', 'mood') for t in tag_list(k)]
-    d, out = all_music(), []
+    d, out, who = all_music(), [], {}
     for f in d['files']:
         a, _, t = (d['titles'].get(f) or '').rpartition(' - ')
         if t:
-            out.append((t, (f'{t} by {a}' if a else t, 'song?f=' + q(f)), a))
+            out.append((t, f, who.setdefault(a, a)))  # only the file: the rest is made when it is asked for
     for f, x in folder_songs():
         a, _, t = x.rpartition(' - ')
-        out.append((t, (f'{t} by {a}' if a else t, 'song?f=' + q(f)), a))
+        out.append((t, f, who.setdefault(a, a)))
     return out
+
+
+def give_back():
+    """Hand memory that was only needed for reading long lists back to the system."""
+    try:
+        import ctypes, gc
+        gc.collect()
+        ctypes.CDLL('libc.so.6').malloc_trim(0)
+    except (OSError, AttributeError):
+        pass
 
 
 def voice_names(kind):
@@ -372,6 +385,7 @@ def voice_warm(wait=0):
                     print('voice names:', kind, type(e).__name__, flush=True)
     finally:
         VWARM.release()
+    give_back()
     if wait:
         voice_ahead()
 
@@ -1658,6 +1672,38 @@ def link_watch():
         n += 1
         time.sleep(1)  # faster first read
 
+_rows = [None, []]
+
+
+def station_rows():
+    """The stations for the page. Worked out again only when something they are made of has changed."""
+    now = []
+    for f in ('stations.json', 'config.json', 'sources.json', 'station-opts.json'):
+        try:
+            t = os.stat(f'{CFG}/{f}')
+            now.append((t.st_mtime_ns, t.st_size))
+        except OSError:
+            now.append(None)
+    if _rows[0] != now:
+        try:
+            _sp = st_load()
+        except (OSError, ValueError):
+            return []
+        full = {k: R['full'](k) for k in R['names']()}
+        _rows[:] = now, [{'n': i + 1, 'k': s, 'name': full[s], 's': R['pretty'](s), 'cur': False, 'g': R['group'](s), 'e': st_editable(_sp.get(s), s), 'o': st_has_opts(s, _sp.get(s)), 'r': bool(sources.live_id(_sp.get(s)))} for i, s in enumerate(R['names']())]
+    return _rows[1]
+
+
+def state_now():
+    """The status, with everything it needs from the player asked at once."""
+    with LOCK:
+        R['at_once'](LIVEQ)
+        try:
+            return state()
+        finally:
+            R['q_done']()
+
+
 def state():
     d = {'radio': radio_on(False), 'rows': {}, 'title': '', 'artist': '', 'pos': None, 'dur': None,
          'paused': False, 'fav': False, 'error': '', 'rk': None, 'aa': None, 'loop': False, 'shuf': False, 'book': False}
@@ -1694,16 +1740,10 @@ def state():
     d['kind'] = LST.get(cur)
     radiocfg.fresh()  # playlist stations and pinned groups can change from the page
     try:
-        _sp = st_load()
-    except (OSError, ValueError):
-        _sp = {}
-    try:
         d['skipped'] = skipped()
     except Exception as e:  # never in the way of the page
         print('skipped:', type(e).__name__, flush=True)
-    _ns = R['names']()
-    full = {s: radiocfg.st_label(s, _ns, R['pretty']) for s in _ns}
-    d['stations'] = [{'n': i + 1, 'k': s, 'name': full[s], 's': R['pretty'](s), 'cur': s == cur, 'g': R['group'](s), 'e': st_editable(_sp.get(s), s), 'o': st_has_opts(s, _sp.get(s)), 'r': bool(sources.live_id(_sp.get(s)))} for i, s in enumerate(R['names']())]
+    d['stations'] = [dict(x, cur=x['k'] == cur) for x in station_rows()]
     try:
         lines = R['render']()
     except OSError:
@@ -2862,8 +2902,7 @@ def voice_sound(m):
 def voice_ahead():
     """The answers about your own stations and speakers, made in quiet moments."""
     try:
-        with LOCK:
-            d = state()
+        d = state_now()
         voice.answers.make_ahead(['Playing ' + x['name'] for x in d['stations']] + ['Playing on ' + n for n in d['spks']])
     except Exception as e:
         print('voice answers:', type(e).__name__, flush=True)
@@ -3756,21 +3795,18 @@ button:focus-visible{outline:2px solid var(--lab);outline-offset:2px}
 .vwrap{display:inline-flex;align-items:center;gap:4px}
 .spk{width:18px;height:18px;flex:0 0 auto}
 #vol{font-variant-numeric:tabular-nums;min-width:0;text-align:center;color:var(--hi);font-weight:600}
-.rf{display:flex;align-items:center;gap:10px}
 .rate{font-size:15px;color:var(--yel);letter-spacing:1px;min-height:4px;line-height:1.3}
 .rate span{display:block;letter-spacing:0;font-size:13px;color:var(--fg);opacity:.7}
 .stars{display:flex;padding:2px 0;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;font-size:min(17px,calc((100cqw - 24px) / 5.3));line-height:1.2;letter-spacing:0}
 .stars b{position:relative;font-weight:400;padding:0 1px}
 .stars b i{position:absolute;left:1px;top:0;overflow:hidden;font-style:normal;white-space:nowrap;color:var(--yel)}
 .stars b i.h{width:calc(50% - 1px)}
-.rf .rate{flex:1 1 auto;min-width:0;container-type:inline-size;align-self:stretch;display:flex;flex-direction:column;justify-content:center;cursor:pointer;touch-action:manipulation}
-.rf #fav{flex:0 0 auto}
 .stars:focus-visible{outline:2px solid var(--teal);outline-offset:2px;border-radius:4px}
 #fav{width:52px;height:44px;display:grid;place-items:center;border-radius:12px;background:var(--card2);border:1px solid var(--line)}
 #fav svg{width:24px;height:24px;fill:none}
 @media (max-width:420px){
   .vol{gap:6px}
-  .vmid,.rf{gap:6px}
+  .vmid{gap:6px}
   .vb{width:40px}
   #fav{width:44px}
   .rate{font-size:13px;letter-spacing:0}
@@ -3779,25 +3815,13 @@ button:focus-visible{outline:2px solid var(--lab);outline-offset:2px}
 @media (max-width:480px){
   .rad{grid-template-columns:repeat(2,1fr)}
 }
-.sha{width:100%;margin:0;display:flex;align-items:center;justify-content:center;gap:6px;text-align:center;border-radius:12px;font-size:13px}
-.sha.busy{opacity:.5;pointer-events:none}
-.sha svg{width:15px;height:15px;flex:0 0 auto}
-.rb.on,.sha.on{background:color-mix(in srgb,var(--acc) 20%,transparent);color:var(--teal);border-color:var(--teal)}
+.rb.on{background:color-mix(in srgb,var(--acc) 20%,transparent);color:var(--teal);border-color:var(--teal)}
 #lyr{display:none;margin-top:12px;max-height:320px;overflow:auto;font-size:14px;line-height:1.6;padding:12px 14px;background:var(--card2);border-radius:12px}
 #lyr.on{display:block}
 #lyr .cur{color:var(--teal);font-weight:700}
 #msg{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:10;max-width:90vw;margin:0;min-height:0;padding:10px 18px;font-size:15px;font-weight:600;box-shadow:0 4px 18px rgba(var(--shade),.45);text-align:center;border:1px solid var(--line);border-radius:999px}
 #msg:empty{display:none}
-.tgs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:12px}
-@media (max-width:480px){
-  .tgs{grid-template-columns:repeat(2,1fr)}
-}
-.tg.on{background:color-mix(in srgb,var(--acc) 20%,transparent);color:var(--teal);border-color:var(--teal)}
-.tg{display:flex;align-items:center;justify-content:center;gap:6px;padding:6px;min-height:34px}
-.tg svg{width:15px;height:15px;flex:0 0 auto}
-.rb:active,.vb:active,#fav:active,.tg:active,.stb:active{filter:brightness(1.4)}
-.tgs .spsw:active{filter:none}
-.spsw button:active{filter:brightness(1.4)}
+.rb:active,.vb:active,#fav:active,.stb:active{filter:brightness(1.4)}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}
 .chip{border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:13px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 @media (min-width:481px){
@@ -3812,7 +3836,6 @@ button:focus-visible{outline:2px solid var(--lab);outline-offset:2px}
 .chip .k{color:var(--mut);margin-right:6px}
 .chip .ok{color:var(--teal);font-weight:700}
 .chip .bad{color:var(--red)}
-.nsw{color:var(--fg);opacity:.75;font-weight:400}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px}
 .dot.on{background:var(--teal)}
 .srch{display:flex;gap:8px;margin:20px 0 0;align-items:stretch}
@@ -3858,7 +3881,7 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none;display
 .qx{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:30px;height:30px;border-radius:50%;color:var(--mut);font-size:22px;line-height:1;display:flex;align-items:center;justify-content:center}
 .qx:hover{color:var(--hi)}
 input:placeholder-shown~.qx{display:none}
-#bkd,#dsd,#otd,#mud,#mod{margin-top:6px}
+#bkd,#mod{margin-top:6px}
 #bkd{margin-top:0}
 #syd{margin-top:12px}
 .tagc{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:18px;padding-bottom:6px}
@@ -3923,22 +3946,17 @@ input:placeholder-shown~.qx{display:none}
   .tr .rb:hover{color:var(--hi)}
   .tr .rb.sm:hover{color:var(--hi)}
 }
-.vmid,.rf{background:var(--card2);border:1px solid var(--line);border-radius:12px;height:46px;gap:0;align-items:center}
-.vmid .vb,.rf #fav{background:transparent;border:0;border-radius:11px}
+.vmid{background:var(--card2);border:1px solid var(--line);border-radius:12px;height:46px;gap:0;align-items:center}
+.vmid .vb{background:transparent;border:0;border-radius:11px}
 .vmid .vb{width:46px}
 .vmid .vwrap{padding:0 8px;min-width:74px;justify-content:center}
-.rf{padding-left:12px}
-.rf #fav{border-radius:0 11px 11px 0;width:50px;margin-left:10px}
 @media (max-width:420px){
   .vmid .vb{width:38px}
   .vmid .vwrap{padding:0 4px;min-width:64px}
-  .rf{padding-left:8px}
-  .rf #fav{width:42px;margin-left:6px}
 }
 .techl{grid-column:1/-1;font-size:12px;color:var(--mut);margin-top:6px;overflow-wrap:anywhere}
 .nx{margin-top:12px;padding-top:8px;border-top:1px solid var(--line);font-size:12.5px}
 .nx div{grid-template-columns:70px 1fr!important}
-.rf{justify-content:space-between}
 .vb,.vmid .vb{color:var(--hi)}
 .spk{fill:var(--hi)}
 #fav svg{stroke-width:1.6}
@@ -3946,24 +3964,13 @@ input:placeholder-shown~.qx{display:none}
 .tr{margin-right:0;border-color:transparent;background:transparent;border:0;padding:2px 0;justify-content:center;gap:26px}
 .vol{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:12px}
 .vmid{grid-column:span 2}
-.rf{margin-left:0;grid-column:span 2}
 .rad{gap:8px;margin-top:8px}
 .djw{display:flex;align-items:center;gap:8px;padding:0 10px}
 .djw span{font-size:13px;color:var(--lab);white-space:nowrap}
-.djw .dji{display:flex}
-.djw .dji svg{width:17px;height:17px;fill:currentColor}
 .djw select{flex:1;min-width:0;background:none;color:var(--fg);border:0;font:inherit;font-size:14px}
 .djw:not(.off) span,.djw:not(.off) select{font-weight:600}
-.sha{height:46px;padding:0 6px;color:var(--hi);font-weight:500;background:var(--card2);border:1px solid var(--line)}
-.sha svg{fill:var(--lab)}
-.sha.on{color:var(--teal)}
-.sha.on svg{fill:var(--teal)}
 .outc{margin-top:12px;padding:12px}
 .outc .chips{margin:0}
-.outc .tgs{gap:8px}
-.tg{height:46px;border-radius:12px;background:var(--card2);border:1px solid var(--line);color:var(--hi);font-size:13px;font-weight:500}
-.tg svg{fill:var(--lab)}
-.tg.on svg{fill:var(--teal)}
 .srch{margin-top:24px}
 #q{height:46px;box-sizing:border-box}
 .seg{height:46px;box-sizing:border-box}
@@ -3971,9 +3978,9 @@ input:placeholder-shown~.qx{display:none}
 .seg button.on{color:var(--teal)}
 .stb{font-size:14px}
 .tabs button{height:46px;padding:0 4px;color:var(--hi);font-weight:500}
-.sha,.tg,.tabs button,.seg button{color:var(--key);font-weight:600}
+.tabs button,.seg button{color:var(--key);font-weight:600}
 .stb i{color:var(--lab);font-weight:600}
-.sha.on,.tg.on,.seg button.on,.tabs button.on{color:var(--teal)}
+.seg button.on,.tabs button.on{color:var(--teal)}
 .grp1{margin-top:12px;padding:12px}
 .grp1 .srch{margin:0}
 .grp1 h2{margin:22px 2px 10px}
@@ -4010,7 +4017,6 @@ input:placeholder-shown~.qx{display:none}
 #qsave{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
 #qsave.hid{display:none}
 #qsn{flex:1;min-width:10em;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--fg);font:14px -apple-system,system-ui,sans-serif}
-.qsp{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--lab)}
 #qsb{height:34px;padding:0 14px;border-radius:10px;border:1px solid var(--teal);background:rgba(var(--ink),.045);color:var(--teal);font:600 13px -apple-system,system-ui,sans-serif;cursor:pointer}
 #qbox{margin-top:10px;border-radius:10px;max-height:360px;overflow-y:auto;overscroll-behavior:contain}
 @media (max-width:600px){
@@ -4028,18 +4034,9 @@ input:placeholder-shown~.qx{display:none}
   #ql .qr.now{background:rgba(var(--ink),.07)}
 }
 .pln:hover{filter:brightness(1.25)}
-.ctl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
-.ctl .vol,.ctl .rad{display:contents}
-.ctl .vmid,.ctl .rf{grid-column:auto;order:1;min-width:0}
-.ctl .sha{order:3}
-.ctl .vmid{justify-content:center;gap:2px}
-.ctl .rf{padding-left:12px;justify-content:space-between}
-@media (max-width:480px){
-  .ctl{grid-template-columns:repeat(2,minmax(0,1fr))}
-}
 @media (hover:hover){
   #artist:hover{filter:brightness(1.25)}
-  .sha,.tg,.stb,.tabs button,.seg button,.vb,#fav,.tr .rb,.bkb,.bko{transition:background-color .12s,border-color .12s,color .12s,filter .12s,transform .12s}
+  .stb,.tabs button,.seg button,.vb,#fav,.tr .rb,.bkb,.bko{transition:background-color .12s,border-color .12s,color .12s,filter .12s,transform .12s}
 
 
   .seg button:not(.on):hover{color:var(--acc)}
@@ -4054,15 +4051,8 @@ html{--tc:var(--bg);--tc2:var(--bg);transition:--tc 2s ease,--tc2 2s ease}
   #libtabs{grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 .info.hid>*:not(.pl):not(.techl){display:none}
-.infot{font:600 13px -apple-system,system-ui,sans-serif}
-.infot.open svg{transform:rotate(180deg)}
-@media (hover:hover){
-  .infot:hover{filter:brightness(1.25)}
-}
-.infot svg{fill:currentColor;transition:transform .2s;width:16px;height:16px}
 .info,.nx div{grid-template-columns:76px 1fr!important}
 .tgl{white-space:nowrap}
-.infot{display:inline-flex;align-items:center;gap:4px;margin-top:10px;padding:2px 0;background:none;border:0;cursor:pointer;font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--key)}
 .stb i{display:none}
 .stb{min-height:50px;color:var(--fg);font-weight:400}
 .stb.cur{color:var(--teal)}
@@ -4079,7 +4069,6 @@ html{--tc:var(--bg);--tc2:var(--bg);transition:--tc 2s ease,--tc2 2s ease}
 .lrow{flex-wrap:wrap;gap:8px;flex-basis:100%}
 .lrow .net{order:-1}
 .outc{display:flex;flex-direction:column}
-.outc .tgs{order:-1;margin-top:0!important}
 .chip .nic{width:15px;height:15px;fill:var(--mut);margin-right:6px;flex:0 0 auto}
 .chip .up{color:var(--teal)}
 .chip .dn{color:var(--key);margin-left:0}
@@ -4091,11 +4080,10 @@ html{--tc:var(--bg);--tc2:var(--bg);transition:--tc 2s ease,--tc2 2s ease}
   .grp1{padding:12px 8px}
 }
 .st,.tabs,#libtabs{gap:8px!important}
-.stb,.tabs button,.tg,.sha,.bkb,.bko,.vmid,.rf,.seg,#q{background-color:rgba(var(--ink),.045)!important;border:1px solid transparent!important;box-shadow:inset 0 1px 0 rgba(var(--ink),.06);border-radius:10px}
+.stb,.tabs button,.bkb,.bko,.vmid,.seg,#q{background-color:rgba(var(--ink),.045)!important;border:1px solid transparent!important;box-shadow:inset 0 1px 0 rgba(var(--ink),.06);border-radius:10px}
 
-.stb.cur,.tabs button.on,.tg.on,.sha.on{background-color:color-mix(in srgb,var(--acc) 12%,transparent)!important;border-color:var(--teal)!important;box-shadow:0 0 10px color-mix(in srgb,var(--acc) 25%,transparent)}
+.stb.cur,.tabs button.on{background-color:color-mix(in srgb,var(--acc) 12%,transparent)!important;border-color:var(--teal)!important;box-shadow:0 0 10px color-mix(in srgb,var(--acc) 25%,transparent)}
 .seg button.on{background:rgba(var(--ink),.08)}
-.rf #fav{border-left:1px solid rgba(var(--ink),.07)}
 #q:focus{outline:0;border-color:var(--teal)!important}
 .vmid{justify-content:space-between!important;gap:0!important}
 .vmid .vb:first-child{border-right:1px solid rgba(var(--ink),.07)!important;border-radius:11px 0 0 11px}
@@ -4105,30 +4093,7 @@ html{--tc:var(--bg);--tc2:var(--bg);transition:--tc 2s ease,--tc2 2s ease}
 .lrow{display:contents!important}
 .outc .chips{margin-top:10px!important;gap:8px!important}
 .lrow .net,.chips .net{order:1!important}
-.tgs #lis{order:1}
-.tgs button[onclick*="speaker"]{order:2}
-.tgs #bt{order:3}
-.tgs #radio{order:4}
-.tg.off{color:var(--red)!important}
-.tg.off svg{fill:var(--red)!important}
-.tgs #bt,.tgs button[onclick*="speaker"]{display:none!important}
-.tgs .spsw{grid-column:span 2;display:flex}
-.spsw button{align-self:stretch;height:auto!important;margin:0;display:flex;align-items:center;justify-content:center;gap:6px;background:transparent;border:0;color:var(--lab);font-size:13px;font-weight:600;cursor:pointer;transition:background-color .12s,color .12s}
-.spsw button+button{border-left:1px solid rgba(var(--ink),.07)}
-.spsw button svg{width:15px;height:15px;fill:currentColor}
 
-@media (max-width:600px){
-  .tgs{grid-auto-flow:dense}
-  .tgs .spsw{grid-column:1/-1}
-}
-.tgs .spsw{order:2;padding:0!important;overflow:hidden;min-height:46px;gap:0!important}
-.tgs #lis{display:none!important}
-.tgs .spsw.osw{order:1;grid-column:span 1}
-@media (max-width:600px){
-  .tgs .spsw.osw{grid-column:auto}
-}
-.spsw button.on,.tg#radio:not(.off){color:var(--acc)!important}
-.spsw button:not(.on){color:var(--off)}
 #chips .chip>svg:first-child{margin-left:0!important}
 .btg{white-space:nowrap;gap:6px!important}
 .btg .sig,.btg .sw{margin-left:0!important}
@@ -4151,23 +4116,17 @@ html{--tc:var(--bg);--tc2:var(--bg);transition:--tc 2s ease,--tc2 2s ease}
 .chs .ch{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:3px 4px 3px 10px;border:1px solid var(--line);color:var(--fg)}
 .chs .ch i{font-style:normal;font-size:11px}
 .chs .ch b{font-weight:500;color:var(--hi)}
-#stx .ch b{color:var(--red)}
 .chs .ch button{width:22px;height:22px;border-radius:50%;background:none;border:0;color:var(--mut);font-size:16px;line-height:1;cursor:pointer}
 .chs .ch button:hover{color:var(--hi)}
 .chs .none{color:var(--mut)}
-.sadd{display:flex;gap:8px}
 .stseg{display:flex;border-radius:10px;padding:2px;gap:2px;background:rgba(var(--ink),.045)}
 .stseg button{border:0;background:none;border-radius:8px;padding:0 10px;color:var(--off);font:600 13px -apple-system,system-ui,sans-serif;cursor:pointer}
 .stseg button.on{background:rgba(var(--ink),.09);color:var(--key)}
 #stnt{color:var(--hi);font-size:15px;padding:6px 2px}
-.stseg.stmulti{flex-wrap:wrap;width:fit-content;max-width:100%}
-.stseg.stmulti button,.stopt .stseg button{min-height:32px}
-.stopt{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
 #stpfx{color:var(--mut);font-size:13px}
 .dpk{display:flex;align-items:center;gap:4px}.dpk .dd{flex:1}.pickw{min-width:0}.pickw .chs{margin:6px 0 2px!important}
 .schr input.t{width:58px;height:28px;padding:0 6px;margin-left:-6px;border:0;border-radius:8px;background:none;font:inherit;font-weight:600;cursor:text}.schr input.t:hover,.schr input.t:focus{background:rgba(var(--ink),.09)}.schr input.t.bad{box-shadow:inset 0 0 0 1px var(--red)}
 #stsrw{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}#stsrn{color:var(--mut);font-size:13px}
-.stopt .stseg{width:fit-content}
 .sthint{color:var(--mut);font-size:12px}
 #stq{flex:1;min-width:0}
 #stfq{width:100%!important;max-width:none!important;box-sizing:border-box}
@@ -4218,8 +4177,6 @@ html{--tc:var(--bg);--tc2:var(--bg);transition:--tc 2s ease,--tc2 2s ease}
 #str button i{font-style:normal;font-size:11px;color:var(--mut)}
 #str button .n{margin-left:auto;color:var(--mut);font-variant-numeric:tabular-nums}
 #str button.used{opacity:.4;pointer-events:none}
-.syr{display:flex;align-items:center;gap:8px;color:var(--mut)}
-.syr input{width:76px;text-align:center}
 .srr .syi{width:76px;text-align:center}
 .srr{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 8px}
 .srr .srk{color:var(--mut);font-size:13px}
@@ -4246,7 +4203,6 @@ body .btng>#stdp[style*="none"]+#stcn:not(#_z#_z#_z#_z#_z#_z){box-shadow:none!im
 
 .mixa>button.pri{color:var(--teal);border-color:var(--teal)}
 .mixa .stseg button{height:30px}
-.stpr{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 #stpl{height:36px;padding:0 14px;border-radius:10px;border:1px solid transparent;background:rgba(var(--ink),.045);color:var(--key);font:600 13px -apple-system,system-ui,sans-serif;cursor:pointer}
 
 #stpn{color:var(--mut);font-size:12px}
@@ -4282,8 +4238,6 @@ body .btng>#stdp[style*="none"]+#stcn:not(#_z#_z#_z#_z#_z#_z){box-shadow:none!im
 .acc details[open] .cv{transform:rotate(90deg)}
 .acc .ab{padding:2px 0 14px}
 .acc .ab>.ngn:first-child{margin-top:0}
-.fl{align-self:center;color:var(--mut);font-size:13px;min-width:84px}
-.stl2{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin:12px 2px 6px}
 #pll{display:flex;flex-direction:column;overflow-y:auto}
 #pll .plr{display:flex;align-items:center;gap:8px;padding:3px 10px 3px 4px;border-radius:10px;background:rgba(var(--ink),.045);font-size:13px;color:var(--fg)}
 #pll .plr .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -4359,10 +4313,7 @@ body .btng>#stdp[style*="none"]+#stcn:not(#_z#_z#_z#_z#_z#_z){box-shadow:none!im
 .ver{font-size:11px;text-align:right;margin:12px 2px 2px}
 .ver a{text-decoration:none}
 .ver a:hover,.ver a:focus-visible{text-decoration:underline}
-.scha .ngto{align-self:center;color:var(--mut);font-size:13px}
 .scha .sp{flex:1}
-.scha.ngs label{display:flex;align-items:center;gap:6px;color:var(--mut);font-size:13px;white-space:nowrap}
-.scha.ngs input{width:52px}
 #btsc{white-space:nowrap}
 .scha select{flex:1;min-width:0}
 .scha button{color:var(--key);font-weight:600;padding:0 14px;cursor:pointer}
@@ -4376,17 +4327,7 @@ body .btng>#stdp[style*="none"]+#stcn:not(#_z#_z#_z#_z#_z#_z){box-shadow:none!im
 /* off title spot */
 #artist:empty::before{content:"\00a0"}
 /* night */
-.ctl #lnw{order:2;padding:0!important;display:flex;overflow:hidden;gap:0!important}
-@media (max-width:480px){
-  .ctl #lnw{order:4}
-}
 
-#lnw button{flex:1;order:0!important;align-self:stretch;height:auto;margin:0;display:flex;align-items:center;justify-content:center;gap:6px;background:transparent;border:0;color:var(--key);font-size:13px;font-weight:600;cursor:pointer;transition:background-color .12s,color .12s}
-#lnw button+button{border-left:1px solid rgba(var(--ink),.07)}
-#lnw button svg{width:15px;height:15px;fill:currentColor}
-
-#lnw #ngt{color:var(--off);order:1!important}
-#lnw #ngt.on{color:var(--key)}
 /* cpu chip */
 #chips .chip.cpu{order:0}
 #chips .chip.cpu b{font-weight:500}
@@ -4407,16 +4348,7 @@ body .btng>#stdp[style*="none"]+#stcn:not(#_z#_z#_z#_z#_z#_z){box-shadow:none!im
 /* dot balance */
 #chips .chip .bsep+svg{margin-left:-6px!important}
 /* stations with an edit segment: split like the volume buttons, each part highlights on its own */
-.stb.hased{padding:0!important;gap:0!important;align-items:stretch;overflow:hidden}
 
-
-.stb .stm{flex:1;min-width:0;display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:9px 0 0 9px;transition:background-color .12s}
-.stb .ed{flex:0 0 auto;display:flex;align-items:center;justify-content:center;border-radius:0 9px 9px 0;transition:background-color .12s,color .12s}
-.stb .ed svg{width:15px;height:15px;fill:currentColor}
-@media (hover:hover){
-
-  .stb .ed:hover{color:var(--hi)}
-}
 /* top row: switches share the width; long names end in an ellipsis instead of spilling out */
 @media (min-width:601px){
   .tgs{grid-template-columns:max-content minmax(0,1fr) minmax(110px,max-content)}
@@ -4429,11 +4361,6 @@ body .btng>#stdp[style*="none"]+#stcn:not(#_z#_z#_z#_z#_z#_z){box-shadow:none!im
   .osw button{flex:1 1 0}
 }
 /* touch screens keep a tapped button "hovered": no hover shading there */
-@media (hover:none){
-
-}
-.spsw button svg{flex:0 0 auto}
-.spsw .sn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* speaker rows: the name box takes the free space */
 .btr input{flex:1 1 140px;width:auto}
 .btr .nm[data-r]{cursor:text}
@@ -4449,7 +4376,7 @@ body .btng>#stdp[style*="none"]+#stcn:not(#_z#_z#_z#_z#_z#_z){box-shadow:none!im
   .btr .mac.air{order:8;flex-basis:100%;margin:-4px 0 2px 18px}
 }
 /* picked playlist, decade or station: blue text, no highlighted box */
-.stb.cur,.stb.hased.cur{background-color:rgba(var(--ink),.045)!important;border-color:transparent!important;box-shadow:inset 0 1px 0 rgba(var(--ink),.06)!important;color:var(--key)!important}
+.stb.cur{background-color:rgba(var(--ink),.045)!important;border-color:transparent!important;box-shadow:inset 0 1px 0 rgba(var(--ink),.06)!important;color:var(--key)!important}
 
 .stb.cur i{color:var(--key)}
 /* night mode panel: headings, rows and inputs on one grid */
@@ -4467,13 +4394,8 @@ body .btng>#stdp[style*="none"]+#stcn:not(#_z#_z#_z#_z#_z#_z){box-shadow:none!im
 #ngp .ngg input::placeholder{color:var(--off)}
 #ngp .ngg input.bad{border-color:var(--red)!important}
 #ngp .ngg button{width:100%;color:var(--key);font-weight:600;cursor:pointer}
-
-#ngp .ngk{font-size:13px;white-space:nowrap}
-#ngp .ngu{color:var(--mut);font-size:13px;text-align:center;white-space:nowrap}
-#ngp .ngk{padding-left:10px}
 @media (max-width:440px){
   #ngp .ngg{grid-template-columns:72px 50px 40px 50px 20px 1fr 62px;gap:4px}
-  #ngp .ngk,#ngp .ngu{font-size:12px}
 }
 /* phones: text boxes at 16px or more, or iPhones zoom the page in when one is tapped */
 @media (hover:none) and (pointer:coarse){
@@ -4512,10 +4434,6 @@ body :is(h2,.acc .an,.mixh,.bka,.stl,.stl2,.infot){font-size:var(--f-xs)!importa
 body :is(.ab .ngh,.btf-h){font-size:var(--f-m)!important;font-weight:600!important;letter-spacing:0;text-transform:none;color:var(--hi);margin:18px 2px 8px}
 .ab>.ngh:first-child{margin-top:6px}
 body #ngp .ngh:not(:first-child){font-size:var(--f-s)!important;font-weight:600!important;color:var(--lab);margin:12px 2px 6px}
-body .sha:not(.on):not(#lnw):not(.djw){color:var(--lab)!important}
-body .sha:not(.on):not(#lnw):not(.djw) svg{fill:var(--lab)!important}
-#lnw button svg,.djw .dji svg{fill:currentColor!important}
-.infot:hover{color:var(--hi)!important}
 body pre,#jobl{font:var(--f-s)/1.45 ui-monospace,Menlo,monospace!important}
 .btr .mac{font-variant-numeric:tabular-nums}
 /* glyph buttons keep their own size */
@@ -4540,11 +4458,9 @@ body :is(.schx,.chs .ch button,#sal button,.qx,.vb){font-size:18px!important}
 .bar div,#knob{background:var(--acc)}
 /* ---- every control: one surface, one radius, one hover ---- */
 body :is(.stb,.tabs button,.tg,.sha,.bkb,.bko,.vmid,.rf,#q,.lsq,.stedc input,.stedc select,.scha input,.scha select,.tlr input,#ngp .ngg input,.btr,.btr input,#grpn,#qsn,.schr,#pll .plr){background-color:var(--ctl)!important;border:1px solid transparent!important;box-shadow:none!important;border-radius:var(--r)!important;color:var(--hi)}
-.sha,.tg,.tabs button,.vmid,.rf,#q,.tgs .spsw,.stb{height:40px;min-height:40px!important}
-.vmid .vb,.rf #fav{height:38px!important}
-.sha svg,.tg svg{fill:var(--lab)}
-.sha.on,.tg.on,.tabs button.on{color:var(--acc)!important;background-color:var(--accbg)!important}
-.sha.on svg,.tg.on svg{fill:var(--acc)}
+.tabs button,.vmid,#q,.stb{height:40px;min-height:40px!important}
+.vmid .vb{height:38px!important}
+.tabs button.on{color:var(--acc)!important;background-color:var(--accbg)!important}
 input::placeholder{opacity:1}
 input:focus,select:focus,#q:focus{outline:none;border-color:transparent!important;box-shadow:none!important}
 button:focus{outline:none}
@@ -4579,7 +4495,6 @@ body :is(#qsb,#_q#_q){background:var(--btn)!important;color:var(--acc)!important
 #aesst{order:5!important;flex-basis:100%;margin:-2px 0 4px}
 #ngp .ngg{background:var(--ctl);border-radius:var(--r);padding:3px 6px 3px 4px;margin-top:6px;min-height:42px}
 #ngp .ngg input{height:var(--h-in);background-color:var(--inp)!important}
-#ngp .ngk{color:var(--hi)}
 .schr,#pll .plr,.btr{min-height:40px!important;padding-left:14px!important}
 body :is(.schr.now,#ngp .ngr.now){background-color:var(--accbg)!important}
 #pll{gap:6px;max-height:320px}
@@ -4597,24 +4512,11 @@ body :is(.schr.now,#ngp .ngr.now){background-color:var(--accbg)!important}
 .ver{display:flex;align-items:center;justify-content:space-between;gap:10px;opacity:1;color:var(--mut)}
 .ver a{color:var(--mut)}
 /* ---- lyrics, night, Guest DJ, speakers, radio: grey when off, accent when on ---- */
-#lnw #lyb,#lnw #ngt{color:var(--off)!important}
-#lnw #lyb.on,#lnw #ngt.on{color:var(--acc)!important}
+
 .djw.off span,.djw.off select{color:var(--off)}
 .djw:not(.off) span,.djw:not(.off) select{color:var(--acc)}
-.spsw button:not(.on){color:var(--hi)!important}
-.spsw button.on{color:var(--acc)!important}
-.tg#radio:not(.off){color:var(--acc)!important;background-color:var(--accbg)!important}
-.tg#radio:not(.off) svg{fill:var(--acc)!important}
-.tg#radio.off{color:var(--off)!important}
-.tg#radio.off svg{fill:var(--red)!important}
-@media (min-width:481px){
-  .ctl .djw{grid-column:span 2}
-}
-@media (max-width:480px){
-  .ctl #lnw{grid-column:1/-1}
-}
 /* ---- stations ---- */
-.stb .ed{border-left:0;width:36px;color:var(--off)}
+
 body .stb.cur{color:var(--acc)!important;background-color:var(--accbg)!important}
 .stb.stnew{border:1px dashed var(--line)!important;background:none!important;color:var(--lab)!important}
 .gh span:hover{color:var(--hi)}
@@ -4657,12 +4559,11 @@ body #ngp .ngh:first-child{font-size:var(--f-m)!important;font-weight:600!import
 }
 @media (max-width:600px){
   #ngp .ngg{grid-template-columns:auto 56px auto 60px auto 1fr auto;column-gap:5px}
-  #ngp .ngg .ngk{padding-left:8px}
 }
 @media (max-width:600px){
   #ngp .ngg{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
   #ngp .ngg input{width:66px;flex:none;padding:0 4px}
-  #ngp .ngg .ngu:empty,#ngp .ngg>span:empty{display:none}
+  #ngp .ngg>span:empty{display:none}
   #ngp .ngg button{margin-left:auto}
 }
 .ver{flex-wrap:wrap}
@@ -4744,7 +4645,6 @@ body :is(.ab .tlr,#ngp .ngg,#qsave,.pick,#_z#_z) :is(.stseg,.btng){background:va
 body :is(.seg>button,.stseg>button,.btng>button,.brw .tabs>button,#lnw>button,.spsw>button,.vmid>.vb,.vmid>.vwrap,.rf>.rate,.rf>#fav,#_z#_z){background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;align-self:stretch}
 body :is(.seg>button,.stseg>button,.btng>button,.brw .tabs>button,#lnw>button,.spsw>button,.vmid>.vb,.vmid>.vwrap,.rf>.rate,.rf>#fav,#_z#_z)+:is(.seg>button,.stseg>button,.btng>button,.brw .tabs>button,#lnw>button,.spsw>button,.vmid>.vb,.vmid>.vwrap,.rf>.rate,.rf>#fav,#_z#_z){box-shadow:inset 1px 0 0 rgba(var(--ink),.10)!important}
 body :is(.seg>button.on,.brw .tabs>button.on,.btng>button.pri,#_z#_z#_z){background:var(--accbg)!important;color:var(--acc)!important}
-.rf>.rate{padding:0 10px}
 .vmid>.vwrap{display:flex;align-items:center}
 /* browse: genres/styles/moods and the libraries are one pad each; the library pad grows and shrinks with your libraries */
 body .brw .tabs{display:flex!important;flex-wrap:wrap;height:auto}
@@ -4907,20 +4807,11 @@ body .gh .ghc{display:inline-flex;align-items:center;justify-content:center;widt
 .gin input{font:inherit;height:var(--h);text-transform:none;color:var(--hi);background:var(--card2);border:1px solid var(--line);border-radius:var(--r);padding:0 12px!important;width:13em}
 .gin .btng{display:inline-flex}
 .gadd{margin-top:18px}
-.djw .dji{display:inline-flex;align-items:center;gap:6px}
 .djw .djt{font-weight:600;font-size:var(--f-m)}
 /* Similar albums | Similar songs: one pad, like Lyrics | Night */
-.simw{display:flex;align-items:stretch;height:40px;border-radius:var(--r);overflow:hidden;background:var(--ctl);box-shadow:inset 0 1px 0 var(--keyhi),0 1px 2px var(--keylo)}
-.simw>button{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;padding:0 10px;border:0;background:transparent;color:var(--hi);font:inherit;font-size:var(--f-m);font-weight:500;cursor:pointer;white-space:nowrap;transition:background-color .12s}
-.simw>button+button{box-shadow:inset 1px 0 0 rgba(var(--ink),.10)}
-.simw>button span{overflow:hidden;text-overflow:ellipsis}
-.simw>button svg{width:17px;height:17px;flex:none;fill:currentColor}
-.simw>button:active{background:rgba(var(--shade),.14)}
-.simw>button.busy{opacity:.6}
+
 /* its place: beside the DJ list, under the volume and rating (on a phone, a row of its own) */
-body .ctl .simw{order:3;grid-column:span 2;min-width:0}
-@media (min-width:481px){body .ctl .djw{grid-column:span 1!important}}
-@media (max-width:480px){body .ctl .simw,body .ctl .djw{grid-column:1/-1!important}}
+
 /* Playback: night mode rows keep their fields in reading order */
 body :is(#ngp .tlr>:not(.tlk),#_n#_n#_n){order:1}
 body :is(#ngb,#_n#_n#_n){margin-left:6px}
@@ -5175,12 +5066,8 @@ body.talk :is(#rew,#ff){display:grid}
 .srcb:empty{display:none}
 .nowc .tr{gap:22px}
 .rline #fav{width:44px;height:40px;background:none;border:0}
-.nowc .tgs{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
-.nowc .tgs .osw{flex:0 0 auto}
 body .ntabs #ngt{display:flex;align-items:center;justify-content:center;gap:6px}
 body .ntabs #ngt svg{width:15px;height:15px;fill:currentColor;flex:none}
-.nowc .tgs #spsw{flex:1 1 240px;min-width:0}
-.nowc .tgs #radio{flex:0 0 auto;padding:0 16px}
 .volr{margin-top:12px}
 body .volr .vwrap{flex:1;gap:12px;padding:0 14px;justify-content:flex-start}
 .volr #vol{min-width:4.5ch;text-align:right;font-variant-numeric:tabular-nums}
@@ -5193,7 +5080,6 @@ body .volr .vwrap{flex:1;gap:12px;padding:0 14px;justify-content:flex-start}
 body .ntabs{display:flex!important;margin-top:8px;height:40px}
 body .ntabs>button{flex:1;height:40px!important}
 #p-queue .nx{border-top:0}
-.nowc .simw{margin-top:8px}
 .hi{display:none!important}
 /* Home: the play bar and the player's controls are one block. What shows something is a row of icons; what changes the
    music (Guest DJ, similar albums and songs) are buttons, as on Now Playing */
@@ -5204,7 +5090,6 @@ body .ntabs>button{flex:1;height:40px!important}
 #nowc:not(#_h#_h#_h#_h#_h#_h#_h#_h) .ntabs>button span{font-size:12px;font-weight:500;line-height:1.2}
 #nowc:not(#_h#_h#_h#_h#_h#_h#_h#_h) .ntabs svg{width:22px!important;height:22px!important;fill:currentColor!important}
 #nowc:not(#_h#_h#_h#_h#_h#_h#_h#_h) .ntabs>.on{color:var(--acc)!important}
-@media (max-width:360px){.nowc .simw>button{padding:0 4px;gap:5px;font-size:13px!important}}
 /* buttons that belong together are one pad: the player bar, Maintenance, Browser with the speakers (on a phone with Radio) */
 body .pbar .pbg{flex:none;margin-left:6px}
 body .pbar .pbg:not(#_h#_h#_h#_h#_h#_h#_h#_h#_h)>button{width:42px;min-width:42px;height:40px;padding:0!important}
@@ -5212,15 +5097,10 @@ body .pbar .pbg:not(#_h#_h#_h#_h#_h#_h#_h#_h#_h)>button{width:42px;min-width:42p
 body .tlg:not(#_h#_h#_h#_h#_h#_h#_h){display:flex!important;flex-wrap:wrap;gap:0!important;overflow:hidden;border-radius:var(--r);background:var(--btn)!important;box-shadow:inset 0 1px 0 var(--keyhi),0 1px 2px var(--keylo)}
 body .tlg:not(#_h#_h#_h#_h#_h#_h#_h)>button{flex:1 1 30%!important;min-width:9.5em;border-radius:0!important;background:none!important;box-shadow:-1px 0 0 rgba(var(--ink),.10),0 -1px 0 rgba(var(--ink),.10)!important;transform:none!important}
 body .tlg:not(#_h#_h#_h#_h#_h#_h#_h)>button:not(:disabled):active{background:rgba(var(--shade),.14)!important}
-body .nowc .tgs>#osw:not(#_h#_h#_h#_h){border-radius:var(--r) 0 0 var(--r)!important;margin-right:-8px}
-@media (min-width:601px){body .nowc .tgs>#spsw:not(#_h#_h#_h#_h){border-radius:0 var(--r) var(--r) 0!important;clip-path:inset(-2px -4px -4px 0);border-left:1px solid rgba(var(--ink),.10)!important}}
-@media (max-width:600px){body .nowc .tgs>#radio:not(#_h#_h#_h#_h){border-radius:0 var(--r) var(--r) 0!important;border-left:1px solid rgba(var(--ink),.10)!important}}
 /* Queue, Lyrics, Details and Night press in like every other key, on Home and Now Playing alike */
 .ntabs>button>*{transition:transform .08s}
 body .ntabs#ntabs:not(#_h#_h#_h#_h#_h#_h#_h#_h#_h)>button:not(:disabled):active{background:rgba(var(--shade),.14)!important;box-shadow:inset 0 1px 3px var(--keylo)!important}
 body .ntabs>button:not(:disabled):active>*{transform:translateY(1px)}
-.nowc .simw .djw{flex:1;min-width:0;padding:0 0 0 14px;cursor:pointer;transition:background-color .12s}
-.nowc .simw .djw+button{box-shadow:inset 1px 0 0 rgba(var(--ink),.10)}
 .mline{display:flex;flex-wrap:wrap;color:var(--acc)}
 .mline>span,.mline>#year,.mline>#label{cursor:pointer;margin:0!important;opacity:1!important;font-size:var(--f-m)!important}
 .mline>span:empty{display:none}
@@ -5240,9 +5120,6 @@ body .ntabs>button:not(:disabled):active>*{transform:translateY(1px)}
   .nowc .head{flex-direction:column;align-items:stretch;gap:14px}
   .nowc .art{flex:none;width:100%;max-width:340px;height:auto;aspect-ratio:1;margin:0 auto}
   .nowc .tr{gap:8px;justify-content:space-between}
-  .nowc .simw{flex-wrap:wrap;height:80px}.nowc .simw>*{height:40px}.nowc .simw .djw{flex:1 0 100%}.nowc .simw .djw+button{box-shadow:inset 0 1px 0 rgba(var(--ink),.10)}.nowc .simw .djw+button+button{box-shadow:inset 1px 0 0 rgba(var(--ink),.10),inset 0 1px 0 rgba(var(--ink),.10)}
-  .nowc .tgs #spsw{order:5;flex-basis:100%}
-  .nowc .tgs .osw,.nowc .tgs #radio{flex:1 1 0}
 }
 /* Settings */
 .outc #chips{margin:0 0 12px!important}
@@ -6278,7 +6155,7 @@ function show(s){
  const bat=part(sp,'Battery:');
  if(!volHold)$('vol').textContent=part(sp,'Volume:')||'-';
  $('fav').className=s.fav?'on':'';
- const sta=r['Station:']||[];const nxt='';
+ const nxt='';
  $('chips').innerHTML=(nxt?'<div class="chip"><span class="k">Next</span><b>'+esc(nxt)+'</b></div>':'')
   +'<div class="chip"><span class="dot'+(on?' on':'')+'"></span>'+esc(spk).replace(/:? ?not connected/,'<svg class="ncx bad" viewBox="0 0 24 24" role="img" aria-label="not connected"><title>Not connected</title><path d="M8 7H6a5 5 0 0 0 0 10h2v-2H6a3 3 0 0 1 0-6h2V7zm8 0h-2v2h2a3 3 0 0 1 0 6h-2v2h2a5 5 0 0 0 0-10zM4.4 3 3 4.4 19.6 21l1.4-1.4z"/></svg>').replace(': connected','')+(s.listen?' \u00b7 <svg viewBox="0 0 24 24" style="width:14px;height:14px;fill:var(--teal);vertical-align:-2px;margin-right:3px"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2zm0 5v9h16V9H4zm1.5-3a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm3 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm3 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2z" fill-rule="evenodd"/></svg>'+(other?'other':'here'):'')+(bat&&!s.listen?'<svg viewBox="0 0 24 24" style="width:16px;height:16px;fill:var(--mut);margin:0 3px 0 10px;vertical-align:-3px"><path d="M16 6V4h-3v2H9v14h10V6h-3zm1 12h-6V8h6v10z"/></svg>'+esc(bat):'')+'</div>';
  {const L=(k=>{/* up combined */k=Object.assign({},k);if(k.bttx!=null)k.stream=(k.stream||0)+k.bttx;if(k.airtx!=null)k.stream=(k.stream||0)+k.airtx;if(k.aes&&k.aes.tx)k.stream=(k.stream||0)+k.aes.tx;delete k.bttx;delete k.airtx;return k;})(s.link||{}),mb=v=>v==null?'-':v>=1e6?(v/1e6).toFixed(1)+' Mbps':Math.round(v/1e3)+' kbps';let x='';
@@ -6317,7 +6194,8 @@ if(L.air){const a=L.air;x+='<div class="chip btc air" title="AirPlay speaker on 
    r.firstChild.onclick=()=>act('station/'+x.n);if(r.children[1])r.children[1].onclick=()=>menu(r.children[1],[['Play',()=>act('station/'+x.n)],[x.e?'Edit station':'Station options',()=>openEd(x.k)]].concat(x.o?[['Duplicate',async()=>{const j=await edPost('stcopy',{name:x.k}).catch(()=>({status:'Failed'}));$('msg').textContent=j.status||'';clearTimeout(msgT);msgT=setTimeout(()=>{$('msg').textContent='';},4000);refresh();}]]:[]));box.appendChild(r);});
   GN.forEach(g=>{const b=document.createElement('button');b.type='button';b.className='lrw lrn';b.innerHTML='<span>+ New '+(['Playlists','Decades'][g.i]===g.n?one(g.n):'station')+'</span>';b.onclick=()=>openEd(null,g.i===1?'decade':null,g.i);bx[g.i].appendChild(b);});}
 }
-async function refresh(){try{const r=await fetch('/api/state');show(await r.json());}catch(e){}}
+let RFN=0;document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
+async function refresh(tick){if(tick===1&&document.hidden&&!want&&RFN++%10)return;if(tick===1&&refresh.busy&&Date.now()-refresh.busy<6000)return;refresh.busy=Date.now();try{const r=await fetch('/api/state');show(await r.json());}catch(e){}refresh.busy=0;}
 let msgT=null,skTs=null;
 const ICR='M3.24 6.15C2.51 6.43 2 7.17 2 8v12c0 1.1.89 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.11-.89-2-2-2H8.3l8.26-3.34L15.88 1 3.24 6.15zM7 20c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm13-8h-2v-2h-2v2H4V8h16v4z',ICH='M12 20.6C7.6 17 2.9 13.3 2.9 8.9 2.9 6.2 5 4.3 7.4 4.3 9.3 4.3 11 5.3 12 7.1 13 5.3 14.7 4.3 16.6 4.3 19 4.3 21.1 6.2 21.1 8.9 21.1 13.3 16.4 17 12 20.6Z',ICV='M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06a7 7 0 0 1 0 13.42v2.06a9 9 0 0 0 0-17.54z';
 async function act(a,quiet){
@@ -6475,7 +6353,7 @@ function lib(id,url,qid,play,start,post){const L={data:[],open:new Set(),seeded:
     e.onclick=()=>act(play+x.k).then(L.load);const r=document.createElement('div');r.className='bkr';r.appendChild(e);if(x.ch){const o=document.createElement('button');o.className='bko';o.textContent='Start over';o.onclick=()=>act(start+x.k).then(L.load);r.appendChild(o);}w.appendChild(r);});
    d.appendChild(w);box.appendChild(d);});
   if(post)post(box,q.trim());};
- $(qid).addEventListener('input',L.draw);L.load();setInterval(L.load,30000);}
+ $(qid).addEventListener('input',L.draw);L.load();setInterval(()=>{if(!document.hidden)L.load();},30000);}
 document.addEventListener('click',e=>{const b=e.target.closest('#stations .lrm,.bk button');if(!b)return;document.querySelectorAll('details').forEach(d=>{if(!d.contains(b))d.open=false;});});
 function reveal(){const m=RV[(window.S||{}).kind];if(!m)return false;go('library');
  const d=$(m[0]);d.open=true;const names=[S.aa,S.artist].filter(Boolean).map(x=>x.toLowerCase());
@@ -7161,7 +7039,7 @@ async function voDown(){if(VO.held||VO.busy)return;voOpen();voQuiet();
  catch(e){VO.held=VO.busy=false;voEnd();if(music)music.then(()=>voMusic(false));voSay('Recording failed: '+e.name);}}
 function voUp(){voOpen();if(!VO.held)return;VO.held=false;if(VO.rec&&VO.rec.state==='recording')VO.rec.stop();}
 async function voSend(b){try{const j=await (await fetch('/api/voice',{method:'POST',body:b})).json();let t=j.say||j.status||'Failed',ok=1;
-  for(const a of j.acts||[]){voSay(t+'\u2026',j.said,true);const m=(await (await fetch('/api/'+a,{method:'POST'})).json()).status||'';if(/fail|\bnot?\b|cannot|can't|unknown|nothing|still|unavailable|lock|PIN/i.test(m)){t=m;ok=0;break;}}
+  for(const a of j.acts||[]){voSay(t+'\u2026',j.said,true);const q=await (await fetch('/api/'+a,{method:'POST'})).json(),m=q.status||'';if(q.ok===false||q.locked){t=m;ok=0;break;}}
   voSay(t,j.said);if(j.k)fetch('/api/voicesay?ok='+ok+'&k='+encodeURIComponent(j.k),{method:'POST'}).then(r=>r.json()).then(a=>{if(a.sound&&!VO.held)voPlay(a.sound,a.more);}).catch(()=>{});}
  catch(e){voSay('Homewave did not answer');}refresh();}
 /* the side menu: which items are the first and last of their group, in the order they are shown */
@@ -7186,7 +7064,7 @@ document.querySelector('.nav').addEventListener('click',e=>{const a=e.target.clo
  if(a.getAttribute('href')===location.hash){e.preventDefault();if(NSUB)subView();else window.scrollTo(0,0);}});
 $('srcc').addEventListener('toggle',()=>navOn(),true);setView();
 setInterval(()=>{if(document.hidden)return;if(VIEW==='home')loadHome();if(VIEW==='library'||VIEW==='stations'){loadRads();if(!PSH)loadPods();}},20000);
-refresh();setInterval(refresh,1000);
+refresh();setInterval(()=>refresh(1),1000);
 setInterval(()=>{const dt=document.querySelector('details[data-k="spk"]');if(dt&&dt.open&&!document.hidden)loadBt();},3000);
 setInterval(()=>{const dt=document.querySelector('details[data-k="spk"]');if(dt&&dt.open&&!document.hidden&&!$('aesrow').classList.contains('hid'))loadOut();},5000);
 </script></body></html>'''
@@ -7250,10 +7128,48 @@ def refused(method, headers, tls):
     return '' if own else 'Refused: sent by another website'
 
 
+# what the status asks the player for, each time
+LIVEQ = ['path', 'time-pos', 'duration', 'pause', 'metadata', 'loop-file', 'playlist-pos', 'playlist-count', 'audio-codec-name', 'audio-params', 'volume-gain', 'user-data/homewave/tries']
+PAGEZ = []  # the page, compressed once, and its mark
+
+
+def page():
+    if not PAGEZ:
+        b = PAGE.encode()
+        PAGEZ[:] = b, gzip.compress(b, 9), '"' + hashlib.sha256(b).hexdigest()[:20] + '"'
+    return PAGEZ
+
+
 class H(BaseHTTPRequestHandler):
+    # connections stay open: a page asks once a second, and setting up an encrypted connection costs more than the answer
+    protocol_version = 'HTTP/1.1'
+    IDLE = 75  # seconds without a question
+    disable_nagle_algorithm = True  # or the second half of each answer waits 40 ms for the first to be confirmed
+
+    def handle_one_request(self):
+        self.sized, self.unread = False, False
+        self.connection.settimeout(self.IDLE)
+        super().handle_one_request()
+
+    def send_header(self, k, v):
+        self.sized = self.sized or k.lower() == 'content-length'
+        super().send_header(k, v)
+
+    def send_response(self, code, message=None):
+        self.sized = code in (204, 304)
+        super().send_response(code, message)
+
+    def end_headers(self):
+        # an answer without a length ends with the connection; and what came with a question may not have been read
+        if not self.close_connection and (not self.sized or self.unread):
+            super().send_header('Connection', 'close')
+        super().end_headers()
+
     def parse_request(self):
         if not super().parse_request():
             return False
+        self.connection.settimeout(None)
+        self.unread = self.headers.get('Content-Length', '0') != '0' or 'Transfer-Encoding' in self.headers
         why = refused(self.command, self.headers, isinstance(self.connection, ssl.SSLSocket))
         if why:
             self.close_connection = True
@@ -7304,11 +7220,17 @@ class H(BaseHTTPRequestHandler):
         msg = why or {'pin': 'Unlocked', 'pinlock': 'Locked'}.get(a) or ('PIN lock on' if pin else 'PIN lock off')
         self.out(json.dumps({'status': msg, 'ok': not why}), 'application/json', head=head)
 
+    def zips(self):
+        return 'gzip' in (self.headers.get('Accept-Encoding') or '')
+
     def out(self, body, ctype, code=200, head=()):
         b = body.encode()
         self.send_response(code)
         for k, v in head:
             self.send_header(k, v)
+        if len(b) > 1400 and self.zips():
+            b = gzip.compress(b, 4)
+            self.send_header('Content-Encoding', 'gzip')
         self.send_header('Content-Type', ctype)
         self.send_header('Content-Length', str(len(b)))
         self.send_header('Cache-Control', 'no-store')
@@ -7317,8 +7239,7 @@ class H(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == '/api/state':
-            with LOCK:
-                d = state()
+            d = state_now()
             # 0: no PIN, 1: locked, 2: this browser is unlocked
             d['pin'] = 0 if not pinlock.stored() else 2 if pinlock.browser_in(self.headers, self.pin_cookie()) else 1
             d['pinopen'] = pinlock.left_open()
@@ -7596,11 +7517,27 @@ class H(BaseHTTPRequestHandler):
         elif self.path.split('?')[0] == '/stream':
             self.stream()
         elif self.path in ('/', '/index.html'):
-            self.out(PAGE, 'text/html; charset=utf-8')
+            b, z, tag = page()
+            same = self.headers.get('If-None-Match') == tag
+            self.send_response(304 if same else 200)
+            self.send_header('ETag', tag)
+            self.send_header('Cache-Control', 'no-cache')  # asked for each time, sent only when it changed
+            self.send_header('Vary', 'Accept-Encoding')
+            if not same:
+                b = z if self.zips() else b
+                self.send_header('Content-Type', 'text/html; charset=utf-8')
+                if b is z:
+                    self.send_header('Content-Encoding', 'gzip')
+                self.send_header('Content-Length', str(len(b)))
+            self.end_headers()
+            if not same:
+                self.wfile.write(b)
         else:
             self.send_error(404)
 
     def stream(self):
+        self.protocol_version = 'HTTP/1.0'  # as players have always been given it
+        self.close_connection = True
         aac = False  # no lossy stream, ever
         if (self.headers.get('Range') or '').replace(' ', '') == 'bytes=0-1' and 'Chrome/' not in (self.headers.get('User-Agent') or ''):
             self.send_response(206)
@@ -7944,7 +7881,7 @@ class H(BaseHTTPRequestHandler):
                 return
         except Exception as e:
             msg = 'Failed: ' + type(e).__name__
-        self.out(json.dumps({'status': msg or ''}), 'application/json')
+        self.out(json.dumps({'status': msg or '', 'ok': voice.worked(a, msg or '')}), 'application/json')
 
 CTX = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
 CTX.load_cert_chain(HOME + '/Homewave/tls/cert.pem', HOME + '/Homewave/tls/key.pem')

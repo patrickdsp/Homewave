@@ -10,7 +10,7 @@ it was asked on.
 While someone speaks, or the answer is spoken on the speaker, the music goes down by 18 dB, on the player's own volume, which nothing else in Homewave uses:
 the volume of the speaker stays what it was.
 """
-import collections, difflib, hashlib, json, mmap, os, queue, re, secrets, shutil, socket, struct, subprocess, sys, threading, time, unicodedata, urllib.parse, urllib.request
+import array, collections, difflib, hashlib, json, mmap, os, queue, re, secrets, shutil, socket, struct, subprocess, sys, threading, time, unicodedata, urllib.parse, urllib.request
 import radiocfg
 
 MODEL = radiocfg.CFG + '/voice/ggml-base-q5_1.bin'
@@ -65,8 +65,14 @@ DUCK = 10 ** (-18 / 60) * 100  # mpv's volume is cubic: this is 18 dB below 100
 _one = threading.Lock()
 
 
+_ready = [0, False]
+
+
 def ready():
-    return bool(shutil.which('whisper-cli')) and os.path.exists(MODEL)
+    """Whether the speech program and its model are here. The page asks every second; looked at again after half a minute."""
+    if not _ready[1] or time.monotonic() - _ready[0] > 30:
+        _ready[:] = time.monotonic(), os.path.exists(MODEL) and shutil.which('whisper-cli') is not None
+    return _ready[1]
 
 
 # ---------------------------------------------------------------- the recording, as text
@@ -194,9 +200,16 @@ ONES = 'zero one two three four five six seven eight nine ten eleven twelve thir
 TENS = {w: 10 * i for i, w in enumerate('twenty thirty forty fifty sixty seventy eighty ninety'.split(), 2)}
 
 
+LETTERS = str.maketrans({'\u00f8': 'o', '\u00e6': 'ae', '\u0153': 'oe', '\u00df': 'ss', '\u0142': 'l', '\u0111': 'd', '\u00f0': 'd', '\u00fe': 'th'})
+
+
 def plain(t):
     """Lower case, no accents or punctuation, so names compare whichever way they are written."""
-    t = ''.join(c for c in unicodedata.normalize('NFKD', t.lower()) if not unicodedata.combining(c))
+    t = t.lower().translate(LETTERS)
+    if not t.isascii():
+        t = ''.join(c for c in unicodedata.normalize('NFKD', t) if not unicodedata.combining(c))
+    if '!' in t or '$' in t:
+        t = re.sub(r'(?<=\w)!(?=\w)', 'i', t).replace('$', 's')  # P!nk, A$AP
     t = t.replace('%', ' percent ').replace('&', ' and ').replace("'", '').replace('\u2019', '')
     return ' '.join(re.sub(r'[^\w]+', ' ', t).replace('_', ' ').split())
 
@@ -223,59 +236,135 @@ def _short(t):
     return re.sub(r'^(the|a|an) ', '', t)
 
 
+def sound(p):
+    """A plain name by its sound: only consonants, those that sound alike the same, and the vowel it begins with."""
+    out = []
+    for w in p.split():
+        for a, b in (('sch', 'S'), ('tch', 'S'), ('ch', 'S'), ('sh', 'S'), ('ph', 'f'), ('gh', ''), ('wr', 'r'), ('kn', 'n'), ('ck', 'k'), ('qu', 'k'), ('x', 'ks'), ('th', 't')):
+            w = w.replace(a, b)
+        w = re.sub(r'c(?=[eiy])', 's', w)
+        w = re.sub(r'g(?=[eiy])|j', 'S', w).translate(ALIKE)
+        out.append(('A' if w[:1] in 'aeiouy' else '') + re.sub(r'[aeiouyhw]', '', w))
+    return re.sub(r'(.)\1+', r'\1', ''.join(out))
+
+
+ALIKE = str.maketrans('czdbvgq', 'kstpfkk')
+
+
 class Names:
-    """Names to choose from, made ready once: a library has a hundred thousand of them.
+    """Names to choose from, made ready once: a library has a hundred thousand of them, so what is kept is small.
     items: a name, what it stands for, and for an album or a song its artist."""
 
     def __init__(self, items):
-        self.rows, self.exact = [], {}
+        self.plain, self.names, self.values, self.artist, self.exact = [], [], [], [], {}
+        full, self.of = [], {}  # of: artist -> places of their albums or songs
         for name, value, *artist in items:
-            p = _short(plain(name))
-            if p:
-                self.rows.append((p, name, value, artist[0] if artist else ''))
-                self.exact.setdefault(p, len(self.rows) - 1)
-                self.exact.setdefault(p.replace(' ', ''), len(self.rows) - 1)
-        self.artists = {r[3] for r in self.rows}
+            f = plain(name)
+            if not f:
+                continue
+            i, p = len(self.names), _short(f)
+            self.names.append(name)
+            self.values.append(value)
+            self.plain.append(name if p == name else p)
+            if artist:
+                self.of.setdefault(artist[0], array.array('I')).append(i)
+            if f != p:
+                full.append((f, i))
+            self.exact.setdefault(p, i)
+        for f, i in full:  # The Prodigy is that, before it is Prodigy
+            if f not in self.exact or plain(self.names[self.exact[f]]) != f:
+                self.exact[f] = i
+        self.called, self.known, self.heard = {}, {}, None
 
-    def best(self, said, least=.8, by=None):
-        """(name, what it stands for, how close from 0 to 1) of the closest name, or None. by: only of these artists."""
+    def _got(self, i, score):
+        return self.names[i], self.values[i], score
+
+    def same(self, said):
+        """The name that is exactly this one, however it is written: also with or without spaces."""
+        f = plain(said)
+        i = self.exact.get(f, self.exact.get(_short(f)))
+        if i is None and f:
+            q = _short(f).replace(' ', '')
+            i = next((i for i, p in enumerate(self.plain) if len(p) >= len(q) and p[0] == q[0] and p.replace(' ', '') == q), None)
+        return None if i is None else self._got(i, 1.0)
+
+    def best(self, said, least=.8, among=None):
+        """(name, what it stands for, how close from 0 to 1) of the closest name, or None. among: only these places."""
         q = _short(plain(said))
         if not q:
             return None
-        if by is None:
-            i = self.exact.get(q, self.exact.get(q.replace(' ', '')))
-            if i is not None:
-                return (*self.rows[i][1:3], 1.0)
-            if least >= 1:
-                return None
+        if among is None:
+            x = self.same(said)
+            if x or least >= 1:
+                return x
         top, sm = (least, None), difflib.SequenceMatcher(autojunk=False)
         sm.set_seq2(q)
-        for row in self.rows:
-            p = row[0]
-            if by is not None and row[3] not in by:
-                continue
+        n, far = len(q), max(3, len(q) * .4)
+        for i in range(len(self.plain)) if among is None else among:
+            p = self.plain[i]
             if p == q:
-                return (*row[1:3], 1.0)
-            if abs(len(p) - len(q)) > max(3, len(q) * .4):
+                return self._got(i, 1.0)
+            if abs(len(p) - n) > far or 2 * min(len(p), n) / (len(p) + n) < top[0]:
                 continue
             sm.set_seq1(p)
-            if sm.real_quick_ratio() >= top[0] and sm.quick_ratio() >= top[0]:
-                r = sm.ratio()
-                if r >= top[0] and (top[1] is None or r > top[0]):
-                    top = (r, row)
-        return (*top[1][1:3], top[0]) if top[1] else None
+            if sm.quick_ratio() >= top[0]:
+                x = sm.ratio()
+                if x >= top[0] and (top[1] is None or x > top[0]):
+                    top = (x, i)
+        return self._got(top[1], top[0]) if top[1] is not None else None
+
+    def by(self, said):
+        """The artists meant: first those with this very name, then those with its longest word in theirs."""
+        f = _short(plain(said))
+        if not self.called:
+            for a in self.of:
+                self.called.setdefault(_short(plain(a)), []).append(a)
+        if f in self.called:
+            yield self.called[f]
+        if f not in self.known:
+            word, near = max(f.split() or [''], key=len), []
+            sm = difflib.SequenceMatcher(None, '', word)
+            for p, a in self.called.items():
+                if p != f and any(w == word or abs(len(w) - len(word)) < 4 and (sm.set_seq1(w), sm.quick_ratio() >= .75 and sm.ratio() >= .75)[1] for w in p.split()):
+                    near += a
+            if len(self.known) > 50:
+                self.known.clear()
+            self.known[f] = near
+        yield self.known[f]
 
     def best_by(self, said, least=.8):
         """The album or song meant by "title" or "title by artist". Of the artist one word is enough: "Dave Brubeck" is
         found as "The Dave Brubeck Quartet"."""
+        f = plain(said)
+        if f in self.exact:  # Stand by Me
+            return self._got(self.exact[f], 1.0)
         title, _, artist = said.rpartition(' by ')
-        word = max(plain(artist).split() or [''], key=len)
-        if title and word:
-            by = {a for a in self.artists if any(difflib.SequenceMatcher(None, word, w).ratio() >= .75 for w in plain(a).split())}
-            x = by and self.best(title, least, by)
+        for who in self.by(artist) if title and plain(artist) else ():
+            x = self.best(title, least, [i for a in who for i in self.of[a]])
             if x:
                 return x
         return self.best(said, least)
+
+    def sounds(self, said, least=.72):
+        """The name that sounds most like this. For what was written down as it was heard: Roxy Music as "Rocksing Music"."""
+        q = _short(plain(said))
+        if len(q) < 3:
+            return None
+        if self.heard is None:
+            self.heard = [sound(p) for p in self.plain]
+        k, top = sound(q), (least, None)
+        a, b = difflib.SequenceMatcher(None, '', k, autojunk=False), difflib.SequenceMatcher(None, '', q, autojunk=False)
+        for i, h in enumerate(self.heard):
+            if not h or 2 * min(len(h), len(k)) / ((len(h) + len(k)) or 1) < .6:
+                continue
+            a.set_seq1(h)
+            if a.quick_ratio() < .6 or (x := a.ratio()) < .6:
+                continue
+            b.set_seq1(self.plain[i])
+            x = (x + b.ratio()) / 2
+            if x >= top[0] and (top[1] is None or x > top[0]):
+                top = (x, i)
+        return self._got(top[1], top[0]) if top[1] is not None else None
 
 
 def best(said, names, least=.8):
@@ -284,6 +373,18 @@ def best(said, names, least=.8):
 
 def _q(s):
     return urllib.parse.quote(str(s), safe='')
+
+
+def worked(act, status):
+    """Whether one of the page's actions did what it should, from what it answers. What plays names itself in there, so a word
+    like "still" or "not" in an answer says nothing."""
+    if re.match(r'(station|artist|artistname|album|song|tag)\b', act):
+        return bool(re.match(r'(Station|Artist|Album|Genre|Style|Mood|Playing): ', status) or re.search(r': [\d,]+ tracks?(, plays after this song)?$', status))
+    if act.startswith('spk/'):
+        n = urllib.parse.unquote(act[4:])
+        rest = status.replace(n, '', 1)
+        return not re.search(r"\bnot?\b|unknown|fail|could|can't|cannot|still switching|refuse|needs|asks|password|is (AirPlay|AES67);", rest, re.I)
+    return not re.match(r'Failed|Favourite failed|Could not|Unknown|No |Radio not running|Volume unavailable|Still switching|This is live|Internet radio |Podcasts play|Nothing ', status)
 
 
 def _do(say, *acts):
@@ -299,6 +400,7 @@ def understand(text, st):
     t = plain(text)
     t = re.sub(r'^(?:(?:hey|hi|ok|okay|homewave|home wave|computer|please|now|so|um|uh) )+', '', t)
     t = re.sub(r'^(?:can|could|would|will) you (?:please )?', '', t)
+    whole = t
     t = re.sub(r'(?: (?:please|now|for me|thanks|thank you|right now))+$', '', t)
     t = re.sub(r'^(?:i want to (?:hear|listen to)|i would like to (?:hear|listen to)|id like to (?:hear|listen to)|lets (?:hear|listen to)|listen to|put on|start|start playing) ', 'play ', t)
     is_ = lambda p: re.fullmatch(p, t)
@@ -371,7 +473,8 @@ def understand(text, st):
     if not m:
         return _do("I didn't understand that")
     what = re.sub(r'(?: (?:please|now|for me|thanks|thank you|right now))+$', '', m.group(1))
-    x = play(what, st, 1)  # a name with "on" in it is itself, before it is a speaker
+    w = re.fullmatch('play (?:something by )?(.+ please)', whole)  # Quiet Please is a name
+    x = w and next((_do(*r) for r in (st.find(k, w.group(1), 1) for k in ('station', 'artist', 'album')) if r), None) or play(what, st, 1)  # a name with "on" in it is itself, before it is a speaker
     m = re.fullmatch(r'(.+) (?:on|through|in) (?:the |my )?(.+)', what)
     if not x and m and speaker(m.group(2)):
         n = speaker(m.group(2))
@@ -379,6 +482,9 @@ def understand(text, st):
         if x:
             return _do(f"{x['say']} on {n}", 'spk/' + _q(n), *x['acts'])
     x = x or play(what, st, .8)
+    if not x and not re.match(r'(?:the )?(?:album|song|track|genre|style|station)\b', what):
+        r = st.find('sounds', re.sub(r'^(?:the )?(?:band|artist) ', '', what), .755)
+        x = r and _do(*r)
     return x or _do(f"I couldn't find {what}")
 
 
@@ -387,6 +493,10 @@ def play(what, st, least):
     def got(kind, name):
         r = st.find(kind, name, least)
         return r and _do(*r)
+    if least >= 1:  # Band of Horses, The Style Council: the name itself comes before what its first word could mean
+        for kind in ('station', 'artist', 'album', 'song') if re.match(r'(?:the )?(?:album|song|track|artist|band|genre|style|something|anything|music|some|more|any|tracks|station)\b', what) and ' by ' not in what else ():
+            if got(kind, what):
+                return got(kind, what)
     m = re.fullmatch(r'(?:the |my )?(?:station|radio station) (.+)|(.+) station', what)
     if m and got('station', m.group(1) or m.group(2)):
         return got('station', m.group(1) or m.group(2))
@@ -396,7 +506,8 @@ def play(what, st, least):
         return got(kind, m.group(2))
     m = re.fullmatch(r'(?:(?:something|anything|music|songs?|some music|some songs|more|some|tracks|a song|the music|the songs) (?:by|from|of) )(.+)', what)
     if m:
-        return got('artist', m.group(1))
+        r = got('artist', m.group(1)) or least < 1 and st.find('sounds', m.group(1), .7)
+        return r and (r if isinstance(r, dict) else _do(*r)) or None
     m = re.fullmatch(r'(?:some |more |any )(.+?)(?: music| songs)?', what)
     if m:
         what = m.group(1)

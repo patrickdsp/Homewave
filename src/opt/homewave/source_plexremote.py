@@ -20,7 +20,6 @@ FIELDS = []  # connected in steps, see below, and not with a form
 STEPS = True
 KIND = 'plexremote'
 PLEXTV = os.environ.get('RADIO_PLEXTV', 'https://plex.tv')  # another one only for testing
-LEVEL = 0.0
 
 
 def _index(sid):

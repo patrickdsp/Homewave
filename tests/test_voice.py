@@ -25,10 +25,13 @@ for t in sys.stdin:
 class Now:
     on, paused, shuffled, looped, night, fav, volume = True, False, False, False, False, False, 40
     title, artist, album, speakers = 'So What', 'Miles Davis', 'Kind of Blue', ['Bose', 'BH100', 'Studio', 'Line']
-    have = {'station': ['Chill/Ambient', 'Funk', 'Jazz/Blues', 'House'], 'artist': ['Miles Davis', 'The Beatles'],
+    have = {'station': ['Chill/Ambient', 'Funk', 'Jazz/Blues', 'House'], 'artist': ['Miles Davis', 'The Beatles', 'Band of Horses', 'The Style Council', 'Quiet Please', 'Roxy Music', 'Wire', 'W I R E', 'P!nk', 'Pink Floyd'],
             'album': ['Kind of Blue'], 'song': ['On the Road Again', 'Come Together'], 'tag': ['Jazz']}
 
     def find(self, kind, name, least):
+        if kind == 'sounds':
+            x = voice.Names([(n, n) for n in self.have['artist']]).sounds(name, least)
+            return x and ('Playing ' + x[0], 'artist/' + x[0])
         x = voice.best(name, [(n, n) for n in self.have[kind]], least)
         return x and ('Playing ' + x[0], f'{kind}/{x[0]}')
 
@@ -50,6 +53,9 @@ class Sentences(unittest.TestCase):
             'Play something by Miles Davis.': ['artist/Miles Davis'], 'Please something by Miles Davis.': ['artist/Miles Davis'],
             'Play the album Kind of Blue.': ['album/Kind of Blue'], 'Play some jazz.': ['tag/Jazz'], 'Play Beatles': ['artist/The Beatles'],
             'Play On the Road Again': ['song/On the Road Again'], 'What song is this?': [],
+            'Play Band of Horses.': ['artist/Band of Horses'], 'Play the Style Council.': ['artist/The Style Council'], 'Play Quiet, please.': ['artist/Quiet Please'],
+            'Play something by Rocksing Music.': ['artist/Roxy Music'], 'Play Rocksing Music.': ['artist/Roxy Music'], 'Play Wire.': ['artist/Wire'],
+            'Play Pink.': ['artist/P!nk'], 'Find something by mouse Davis.': ['artist/Miles Davis'],
             'Play jazz and blues on the Bose.': ['spk/Bose', 'station/Jazz/Blues'], 'Play Jazz and Blues on the booths.': ['spk/Bose', 'station/Jazz/Blues'],
         }.items():
             self.assertEqual(self.acts(text), acts, text)
@@ -74,6 +80,16 @@ class Sentences(unittest.TestCase):
         self.assertIsNone(voice.best('xylophone wizard', names))
         self.assertEqual(voice.best('song number 59999 of the long list', names)[1], 59999)
         self.assertLess(time.time() - t, 8)
+
+    def test_an_answer_is_not_taken_for_a_failure(self):
+        for a, m in (('artist/1', 'Pink Floyd: 300 tracks'), ('artist/1', 'A Flock of Seagulls: 12 tracks'), ('album/1', 'Album: Nothing Fails'), ('song?f=x', 'Playing: No Doubt - Not Still'),
+                     ('station/3', 'Station: Unknown'), ('album/9', 'No Need to Argue: 1 track'), ('tag?kind=mood&n=x', 'Mood: Not Sad'), ('spk/Not%20Mine', 'Playing on Not Mine'),
+                     ('fav', "Favourited: Can't - Unknown"), ('volset/30', 'Volume: 30%'), ('pause', 'Paused'), ('radio', 'Radio started'), ('next', '')):
+            self.assertTrue(voice.worked(a, m), m)
+        for a, m in (('artist/1', 'Artist not in library: x'), ('album/1', 'Unknown album'), ('song?f=x', 'Unknown song'), ('station/99', 'Unknown station'), ('tag?kind=mood&n=x', 'Not found: x'),
+                     ('spk/Bose', 'Bose is not found on the network'), ('spk/Bose', 'Speaker: Bose (not connected)'), ('spk/x', 'Unknown speaker'), ('fav', 'No track to rate'), ('fav', 'Favourite failed'),
+                     ('volset/3', 'Volume unavailable'), ('next', 'Failed: OSError'), ('artist/1', 'Failed: OSError')):
+            self.assertFalse(voice.worked(a, m), m)
 
     def test_title_and_artist(self):
         songs = [('Take Five', 1, 'The Dave Brubeck Quartet'), ('Take Five', 2, 'Al Jarreau'), ('Stand by Me', 3, 'Ben E. King')]
@@ -441,6 +457,8 @@ class Page(unittest.TestCase):
 
     def test_without_the_speech_program(self):
         self.model(False)
+        self.web.close()  # what is installed is not looked at every second
+        type(self).web = WebPlayer(self.box, again=True)
         self.assertFalse(json.loads(self.web.get('/api/state'))['voice'])
         self.assertIn('not installed', self.say('Pause')['say'])
 

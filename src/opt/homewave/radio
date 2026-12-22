@@ -50,7 +50,46 @@ def current():
     except OSError:
         return ''
 
+_once = threading.local()
+
+
+def at_once(props):
+    """Ask mpv for all of these in one go; for this thread, q() then answers from that until q_done()."""
+    _once.d = None
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(3)
+    try:
+        s.connect(SOCK)
+        s.sendall(b''.join(json.dumps({"command": ["get_property", p], "request_id": i}).encode() + b'\n' for i, p in enumerate(props, 1)))
+        d, buf = {}, b''
+        while len(d) < len(props):
+            chunk = s.recv(65536)
+            if not chunk:
+                break
+            buf += chunk
+            *lines, buf = buf.split(b'\n')
+            for l in lines:
+                try:
+                    a = json.loads(l)
+                except ValueError:
+                    continue
+                if a.get('request_id'):
+                    d[props[a['request_id'] - 1]] = a.get('data')
+        _once.d = d
+    except OSError:
+        pass  # q() will find out by itself
+    finally:
+        s.close()
+
+
+def q_done():
+    _once.d = None
+
+
 def q(prop):
+    d = getattr(_once, 'd', None)
+    if d is not None and prop in d:
+        return d[prop]
     s = socket.socket(socket.AF_UNIX)
     s.settimeout(3)
     s.connect(SOCK)

@@ -278,7 +278,7 @@ def st_label(k, stations, show=str):
     """A station's name for lists without groups: with its group, when another has the same name. The group
     is written as it was typed, whatever show makes of the name."""
     name = st_name(k)
-    if sum(st_name(x) == name for x in stations) < 2:
+    if name == k and not any(x.startswith(name + SAME) for x in stations) or sum(st_name(x) == name for x in stations) < 2:
         return show(name)
     return f'{show(name)} ({dict(st_groups())[st_group(k)]})'
 

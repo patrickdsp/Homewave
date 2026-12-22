@@ -8,7 +8,7 @@ speaker's own microphone is opened for as long as someone speaks. Music has a ch
 
 Run by the web page (radio-gui). What is heard goes the same way as from the page: to /api/voice, and is then done by the
 page's own actions. The recording is in memory only and is overwritten after use."""
-import array, collections, json, math, os, re, signal, socket, ssl, struct, subprocess, sys, threading, time, urllib.parse, urllib.request
+import array, collections, json, math, os, re, signal, socket, ssl, struct, sys, threading, time, urllib.parse, urllib.request
 sys.path.insert(0, '/opt/homewave')
 import pinlock, radiocfg
 
@@ -17,7 +17,6 @@ SETTING = 'monitor.bluez.properties = {\n  # Homewave: Settings > Voice control 
 AG, HF = '0000111f-0000-1000-8000-00805f9b34fb', '0000111e-0000-1000-8000-00805f9b34fb'
 BATTERY = '/tmp/radio-battery.json'  # it comes over this channel too: {speaker: percent}
 RATE = 8000  # the microphone of a hands-free channel
-FAILED = re.compile(r"fail|\bnot?\b|cannot|can't|unknown|nothing|still|unavailable|lock|PIN", re.I)
 
 
 def possible():
@@ -193,7 +192,7 @@ def request(pcm):
         body[:] = bytes(len(body))
     ok = 1
     for a in r.get('acts') or []:
-        if FAILED.search(ask(a).get('status') or ''):
+        if ask(a).get('ok') is False:
             ok = 0
             break
     if r.get('k'):
