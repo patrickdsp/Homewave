@@ -29,7 +29,7 @@ AREAS = [(k, name, part, re.compile(f'({acts})', re.S), re.compile(f'/api/({read
     ('fav', 'Favourites and ratings', 'Player', r'fav|rateup|ratedown|rate/\d+', ''),
     ('stations', 'Changing stations', 'Player', r'(stsave|stdel|stcopy|stopts|hwadd|hwdel)|(stpic|groupname|groupadd|groupdel|groupset|listsave'
      r'|podfollow|podunfollow|livefollow|liveunfollow|liveadd)\?.*', ''),
-    ('sources', 'Audio Sources', 'Settings', r'mfadd|mfdel|plset\?.*', 'drives|musicfolders'),
+    ('sources', 'Audio Sources', 'Settings', r'mfadd|mfdel|plexsign|plexservers|plexlibs|plexadd|plexdel|plset\?.*', 'drives|musicfolders'),
     ('speakers', 'Speakers', 'Settings', r'airpair|btscan|(btorder|grpsave|bthide|btdisc|btadd|btrename|btremove|linerate|outmode)\?.*',
      'airpass|bt|out|job'),
     ('playback', 'Playback', 'Settings', r'(xfset|spotdays|playsset)\?.*', 'spots'),

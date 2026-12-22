@@ -714,6 +714,13 @@ def gain_for(path):
         except Exception as e:
             print('loudness:', type(e).__name__, flush=True)
             return -2.0
+    if path.startswith('homewave://'):
+        import sources
+        try:
+            return sources.gain(path)
+        except Exception as e:
+            print('loudness:', type(e).__name__, flush=True)
+            return -4.0
     k = rk_cache.get(path)
     if not k:
         try:

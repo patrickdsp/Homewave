@@ -20,7 +20,7 @@ def _old(p):
 def what(current, followed):
     """The files to clear. current: the station that is on; followed: the ids of the podcasts that are followed."""
     playing = radiocfg.st_slug(current or '')
-    out = [p for p in glob.glob(CACHE + '/*.json') if os.path.basename(p)[:-5] not in KEEP | {playing}]
+    out = [p for p in glob.glob(CACHE + '/*.json') if os.path.basename(p)[:-5] not in KEEP | {playing} and not os.path.basename(p).startswith('remote-')]
     # podcasts: pictures, which come back when they are shown, and what is left of shows no longer followed
     out += [p for p in glob.glob(CACHE + '/podcasts/*') if p.endswith('.img') or p.endswith('.json') and os.path.basename(p)[:-5] not in followed]
     out += glob.glob(CACHE + '/voice/*.s16')  # spoken answers, made again when they are needed

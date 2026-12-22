@@ -328,6 +328,16 @@ def _tags(path, rel):
 
 def songs(want):
     """What a station plays, for radio.py: {files, titles, rk} of these folders (IDs) in order, and how many are gone."""
+    far = [i for i in want if i.startswith('r-')]  # a library of another Plex (source_plexremote.py), chosen in the same place
+    if far:
+        import source_plexremote
+        want, got, lost = [i for i in want if i not in far], {}, 0
+        for i in far:
+            x = source_plexremote.songs(i)
+            lost += not x
+            got.update(x)
+        d, n = songs(want) if want else ({'files': [], 'titles': {}, 'rk': {}}, 0)
+        return {'files': d['files'] + [f for f in got if f not in d['titles']], 'titles': {**got, **d['titles']}, 'rk': d['rk']}, n + lost
     if not roots():
         raise LookupError('there are no local folders: add one in Settings')
     try:

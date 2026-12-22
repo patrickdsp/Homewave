@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HOME = os.path.expanduser('~')
 import sys
 sys.path.insert(0, '/opt/homewave')
-import backup, cleanup, folders, handsfree, netports, radiocfg, sources
+import backup, cleanup, folders, handsfree, netports, source_plexremote as far, radiocfg, sources
 import base64, hashlib, pinlock, stationart, suggest, voice
 PLEX = radiocfg.plex()
 HEAD = open('/opt/homewave/radio').read().split('\nif len(sys.argv) > 1:')[0]
@@ -170,6 +170,12 @@ def _artists_of(lid):
     return [{'k': d.get('ratingKey'), 'name': d.get('title') or ''} for d in _paged(f'/library/sections/{lid}/all?type=8')]
 
 def artists():
+    own = own_artists()
+    have = {a['name'].lower() for a in own}
+    more = {a['artist']: a['lib'] for a in far.albums() if a['artist'] and a['artist'].lower() not in have}
+    return own + [{'k': 'r-' + hashlib.sha1(n.encode()).hexdigest()[:12], 'name': n, 'lib': l} for n, l in more.items()]
+
+def own_artists():
     return _cached('artists', 3600, lambda: sorted((dict(a, lib=l.get('title') or '') for l in radiocfg.music() for a in _artists_of(l['id'])), key=lambda a: a['name'].lower()))
 
 def do_artist(k):
@@ -189,9 +195,12 @@ def albums_of(lid):
     return _cached('albums-' + str(lid), 3600, lambda: sorted(({'k': d.get('ratingKey'), 'title': d.get('title') or '', 'artist': d.get('parentTitle') or '', 'year': d.get('year') or ''} for d in _paged(f'/library/sections/{lid}/all?type=9')), key=lambda a: a['title'].lower()))
 
 def albums():
-    return [dict(a, lib=l.get('title') or '') for l in radiocfg.music() for a in albums_of(l['id'])]
+    return [dict(a, lib=l.get('title') or '') for l in radiocfg.music() for a in albums_of(l['id'])] + far.albums()
 
 def do_album(k, keep=False):
+    x = far.album(k)
+    if x:
+        return _play_tracks([], x[0], keep=False, extra=[(f, x[3][f], None) for f in x[2]])
     a = next((x for x in albums() if x['k'] == k), None)  # /* anylib */
     if not a and k:
         try:
@@ -220,9 +229,14 @@ def all_music():
     p = CFG + '/cache/library.json'
     if not os.path.exists(p):
         p = CFG + '/cache/all-music.json'
-    m = os.path.getmtime(p)
+    m = os.path.getmtime(p), far.version()
     if AMC[0] != m or AMC[2] != p:
-        AMC[:] = [m, json.load(open(p)), p]
+        d = json.load(open(p))
+        for sid in far.ids():
+            x = far.index(sid)
+            d['files'] += x['files']
+            d['titles'].update(x['titles'])
+        AMC[:] = [m, d, p]
     return AMC[1]
 
 
@@ -258,6 +272,9 @@ def lib_index_watch():
 
 def album_tracks(k):
     """The songs of one album, in order, for the library lists."""
+    x = far.album(k)
+    if x:
+        return [{'f': f, 't': x[3][f].split(' - ', 1)[-1], 'n': n, 'a': x[3][f].split(' - ', 1)[0] if ' - ' in x[3][f] else x[1]} for n, f in enumerate(x[2], 1)]
     out = []
     for t in _plex(f'/library/metadata/{k}/children', 15).iter('Track'):
         f = next((pt.get('file') for pt in t.iter('Part') if pt.get('file')), None)
@@ -784,6 +801,48 @@ def do_folder(i, mix):
                         extra=[(f, ' - '.join(x for x in folders._known(f, d['titles']) if x), d['rk'].get(f)) for f in fs])
 
 
+def far_step(a, b):
+    """Audio Sources: connect another Plex server, step by step, or disconnect one."""
+    try:
+        if a == 'plexsign':
+            return far.sign_in()
+        if a == 'plexservers':
+            s = far.servers(str(b.get('sign')))
+            return {'wait': True} if s is None else {'servers': s}
+        if a == 'plexlibs':
+            return {'libs': far.libraries(str(b.get('sign')), b.get('server'))}
+        if a == 'plexadd':
+            sid = far.connect_to(str(b.get('sign')), b.get('server'), [str(x) for x in b.get('libs') or []])
+            far.read_apart(sid)
+            return {'ok': True, 'status': f"{sources.load()[sid]['name']} is connected. Its songs are being read"}
+        sid = str(b.get('id'))
+        if sid not in far.ids():
+            return {'status': 'That server is not connected'}
+        name = sources.load()[sid]['name']
+        sources.remove(sid)
+        far.forget(sid)
+        return {'ok': True, 'status': name + ' is disconnected'}
+    except ValueError as e:
+        return {'status': str(e)}
+    except Exception as e:  # its text could hold an address or a sign-in
+        print('remote Plex:', type(e).__name__, flush=True)
+        return {'status': 'Plex could not be reached' if isinstance(e, OSError) else 'That did not work'}
+
+
+def far_watch():
+    """Read the songs of other Plex servers again twice a day."""
+    time.sleep(60)
+    while True:
+        for sid in far.ids():
+            try:
+                if time.time() - os.path.getmtime(far._index(sid)) < 12 * 3600:
+                    continue
+            except OSError:
+                pass
+            far.read_apart(sid).wait()
+        time.sleep(1800)
+
+
 def folder_songs():
     """The songs of the music folders that Plex does not have: (file, 'Artist - Title')."""
     known = all_music()['titles']
@@ -801,8 +860,8 @@ def folders_watch():
 
 def do_artist_all(name, k=None):
     name = (name or '').strip()
-    keys = [x['k'] for x in artists() if x['name'].lower() == name.lower()]
-    if k and k not in keys:
+    keys = [x['k'] for x in artists() if x['name'].lower() == name.lower() and not x['k'].startswith('r-')]
+    if k and k not in keys and not k.startswith('r-'):
         keys.append(k)
     tracks = []
     for x in keys:
@@ -828,6 +887,10 @@ def do_artist_all(name, k=None):
                 extra.append((f, t, r))
     except Exception:
         pass
+    for x in far.albums():  # albums of this artist, whoever plays along on a song
+        if x['artist'].lower() == name.lower():
+            t = far.album(x['k'])
+            extra += [(f, t[3][f], None) for f in t[2]] if t else []
     if not tracks and not extra:
         return 'Artist not in library: ' + name
     return _play_tracks(tracks, name, keep=False, shuffle=True, extra=extra)
@@ -1683,6 +1746,8 @@ def state():
                             d['plabel'] = i.get('title')
                     if sources.keeps_place(path):
                         d['show'] = o[1]
+                    if o[0] in far.ids():
+                        d['fold'] = True  # Plex here does not know it: no stars, and nothing similar
                     if cur == SHOWS:
                         d['book'], d['plabel'] = True, sources.track(path).get('artist')
                 d['rk'] = R['rk_map']().get(path)
@@ -2315,7 +2380,7 @@ def st_save(b):
         return {'status': 'That internet radio station is not there any more'}
     if fold:
         was = set(folders.ids(st_load().get(old))) if old else set()  # one that is away for now may stay
-        if not set(fold) <= {x['id'] for x in folders.listing()} | was or len(fold) > 200:
+        if not set(fold) <= {x['id'] for x in folders.listing()} | {x['id'] for x in far.libs()} | was or len(fold) > 200:
             return {'status': 'That folder is not there any more' if folders.roots() else 'Add a local folder in Settings first, under Audio Sources'}
     pos = [x for x in spec if not x.startswith(('-',) + radiocfg.LIMITS)]
     neg = [x for x in spec if x.startswith('-')]
@@ -4134,6 +4199,15 @@ html{--tc:var(--bg);--tc2:var(--bg);transition:--tc 2s ease,--tc2 2s ease}
 .mfr>i.bad{color:var(--yel)}
 .mfr>button{flex:none;min-width:36px;height:36px;border:0;background:none;box-shadow:none;color:var(--mut);font:inherit;font-size:18px;cursor:pointer}
 .mfr>button.sure{padding:0 10px;font-size:var(--f-m);color:var(--red)}
+.plxgo{display:grid!important;place-items:center;margin:14px 0;text-decoration:none;color:var(--hi)}
+#plxb{margin-top:8px}
+#plxr small{color:var(--lab);font-size:var(--f-s)}
+#plxr .plxk{float:right;font-style:normal;color:var(--acc);visibility:hidden}
+#plxr .on .plxk{visibility:visible}
+#plxp .stedc{height:auto;max-height:min(720px,100%)}
+#plxd.hid{display:none!important}
+.plxoff{margin-left:auto;min-height:var(--h);padding:0 14px!important;border-radius:var(--r)!important;background:var(--btn);color:var(--hi)}
+.plxoff.sure{color:var(--red)}
 #mfh{margin:14px 2px 2px;font-size:var(--f-m);font-weight:600;color:var(--hi)}
 #mfb{margin-top:8px}
 #mfx{color:var(--red);font-size:var(--f-m)}
@@ -5641,7 +5715,7 @@ body #vlan{margin-left:auto;flex:none;width:auto;height:var(--h-in);padding:0 34
 <div id="pinp" class="hid" role="dialog" aria-modal="true" aria-labelledby="pint"><form autocomplete="off"><b id="pint">Enter the PIN</b><input id="pini" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" aria-labelledby="pint"><p id="pine" role="alert"></p><button type="button" id="pinx">Cancel</button></form></div>
 <div class="card outc" data-page="settings"><div class="chips hid" id="chips"></div>
 <div class="acc hid" id="setl">
-<details data-k="src"><summary><span class="an">Audio Sources</span><span class="as" id="sum-src"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab"><div id="srcl"></div><div class="ngn" id="srcn"></div><div id="mfh">Local Folders</div><div class="ngn">Stations can play these folders and what is in them.</div><div id="mfl"></div><button type="button" id="mfb" class="srab">Add a local folder</button>
+<details data-k="src"><summary><span class="an">Audio Sources</span><span class="as" id="sum-src"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab"><div id="srcl"></div><button type="button" id="plxb" class="srab">Connect another Plex server</button><div class="ngn" id="srcn"></div><div id="mfh">Local Folders</div><div class="ngn">Stations can play these folders and what is in them.</div><div id="mfl"></div><button type="button" id="mfb" class="srab">Add a local folder</button>
 <div class="ngh">Playlist stations</div>
 <div class="ngn">Plex playlists to play as stations, at the top of the list.</div><div id="pll"></div>
 </div></details>
@@ -5736,6 +5810,11 @@ body #vlan{margin-left:auto;flex:none;width:auto;height:var(--h-in);padding:0 34
  <h2 id="mfph">Add a local folder</h2>
  <div id="mfw" class="fpw"></div><div id="mfl2" class="fpr"></div><div id="mfx"></div>
  <div class="sbtn"><span class="sp"></span><span class="btng"><button type="button" id="mfc">Cancel</button><button type="button" id="mfd" class="pri">Add this folder</button></span></div>
+</div></div>
+<div id="plxp" class="fpop hid" role="dialog" aria-modal="true" aria-labelledby="plxh"><div class="stedc">
+ <h2 id="plxh">Connect another Plex server</h2>
+ <div id="plxt" class="ngn"></div><div id="plxr" class="fpr"></div><div id="plxx" class="ngn"></div>
+ <div class="sbtn"><span class="sp"></span><span class="btng"><button type="button" id="plxc">Cancel</button><button type="button" id="plxd" class="pri hid">Connect</button></span></div>
 </div></div>
 <div id="stfp" class="fpop hid" role="dialog" aria-modal="true" aria-labelledby="stfh"><div class="stedc">
  <h2 id="stfh">Choose folders</h2>
@@ -6004,8 +6083,30 @@ const SRCST={ready:['Ready','ok'],connected:['Connected','ok'],signin:['Sign in 
 const SRCAB={search:'search',library:'library',playlists:'playlists',play:'play',mix:'mix with other sources'};
 async function loadSources(){loadFolders();let d;try{d=await (await fetch('/api/sources')).json();}catch(e){return;}
  SUM.src=d.sources.map(x=>x.name).join(' \u00b7 ');sumUpd();
- $('srcl').innerHTML=d.sources.map(x=>{const st=SRCST[x.state]||[x.state,'bad'];return '<div class="srcr"><div><b>'+esc(x.name)+'</b><span class="'+st[1]+'">'+esc(st[0])+'</span>'+(x.libraries!=null?'<span>'+x.libraries+(x.libraries===1?' library':' libraries')+'</span>':'')+(x.count?'<span>'+esc(x.count)+'</span>':'')+(x.builtin?'<span class="srcb">Built in</span>':'')+(x.kind==='podcasts'?'<button type="button" class="srcp">'+(x.state==='ready'?'Find podcasts':'Open podcasts')+'</button>':x.kind==='radio'?'<button type="button" class="srcp" data-k="radio">Open Internet Radio</button>':'')+'</div><span>Can: '+x.can.map(a=>esc(SRCAB[a]||a)).join(', ')+'</span></div>';}).join('');
- $('srcn').textContent='';loadMf();}
+ $('srcl').innerHTML=d.sources.map(x=>{const st=SRCST[x.state]||[x.state,'bad'];return '<div class="srcr"><div><b>'+esc(x.name)+'</b><span class="'+st[1]+'">'+esc(st[0])+'</span>'+(x.libraries!=null?'<span>'+x.libraries+(x.libraries===1?' library':' libraries')+'</span>':'')+(x.count?'<span>'+esc(x.count)+'</span>':'')+(x.builtin?'<span class="srcb">Built in</span>':'')+(x.kind==='podcasts'?'<button type="button" class="srcp">'+(x.state==='ready'?'Find podcasts':'Open podcasts')+'</button>':x.kind==='radio'?'<button type="button" class="srcp" data-k="radio">Open Internet Radio</button>':x.kind==='plexremote'?'<button type="button" class="plxoff" data-id="'+esc(x.id)+'">Disconnect</button>':'')+'</div><span>Can: '+x.can.map(a=>esc(SRCAB[a]||a)).join(', ')+'</span></div>';}).join('');
+ $('srcn').textContent='';loadMf();loadLibs();clearTimeout(PLX.w);if(d.sources.some(x=>x.kind==='plexremote'&&/reading/.test(x.count||'')))PLX.w=setTimeout(loadSources,3000);}
+/* another Plex server: approved at Plex itself, then its server and libraries are picked here */
+const PLX={w:0,t:0,sign:'',srv:null};
+const plxPost=async(a,b)=>(await (await fetch('/api/'+a,{method:'POST',body:JSON.stringify(b||{})})).json());
+function plxClose(){clearTimeout(PLX.t);PLX.sign='';$('plxp').classList.add('hid');document.body.style.overflow='';}
+function plxShow(t,rows,x){$('plxt').textContent=t;$('plxr').textContent='';(rows||[]).forEach(e=>$('plxr').append(e));$('plxx').textContent=x||'';$('plxd').classList.add('hid');}
+const plxRow=(h,f)=>{const d=document.createElement('div');d.className='fr';d.innerHTML='<button type="button" style="width:100%"><span style="flex:1;text-align:left">'+h+'</span></button>';d.firstChild.onclick=()=>f(d.firstChild);return d;};
+$('plxb').onclick=async()=>{if(pinned('sources')&&!await pinIn())return;$('plxp').classList.remove('hid');document.body.style.overflow='hidden';plxShow('Asking Plex\u2026');
+ let j;try{j=await plxPost('plexsign');}catch(e){j={};}if(!j.url)return plxShow(j.status||'Plex could not be reached');PLX.sign=j.sign;
+ const a=document.createElement('a');a.href=j.url;a.target='_blank';a.rel='noopener noreferrer';a.className='srab plxgo';a.textContent='Sign in at Plex';
+ plxShow('Sign in with the account that has the server, or that it is shared with. Plex asks whether Homewave may use it. Your password stays with Plex.',[a],'Waiting for Plex\u2026');plxWait();};
+function plxWait(){clearTimeout(PLX.t);const me=PLX.sign;PLX.t=setTimeout(async()=>{if(!me||PLX.sign!==me)return;let j;try{j=await plxPost('plexservers',{sign:me});}catch(e){j={wait:true};}if(PLX.sign!==me)return;
+  if(j.wait)return plxWait();if(!j.servers)return plxShow(j.status||'That did not work');
+  if(!j.servers.length)return plxShow('This account has no other Plex server.');
+  plxShow('Pick a server.',j.servers.map(v=>plxRow('<b>'+esc(v.name)+'</b> <small>'+(v.owned?'yours':v.by?'shared by '+esc(v.by):'shared with you')+'</small>',()=>plxLibs(v))));},2000);}
+async function plxLibs(v){plxShow('Looking for '+v.name+'\u2026');let j;try{j=await plxPost('plexlibs',{sign:PLX.sign,server:v.i});}catch(e){j={};}
+ if(!j.libs)return plxShow(j.status||'That did not work');if(!j.libs.length)return plxShow(v.name+' has no music libraries.');
+ const on=new Set(j.libs.length===1?[j.libs[0].id]:[]),go=()=>$('plxd').classList.toggle('hid',!on.size);
+ plxShow('Pick the music libraries to use from '+v.name+'.',j.libs.map(l=>{const w=plxRow(esc(l.title)+'<i class="plxk">\u2713</i>',b=>{on.has(l.id)?on.delete(l.id):on.add(l.id);b.classList.toggle('on',on.has(l.id));b.setAttribute('aria-pressed',on.has(l.id));go();});w.firstChild.classList.toggle('on',on.has(l.id));return w;}));go();
+ $('plxd').onclick=async()=>{$('plxd').disabled=true;let k;try{k=await plxPost('plexadd',{sign:PLX.sign,server:v.i,libs:[...on]});}catch(e){k={};}$('plxd').disabled=false;if(!k.ok){$('plxx').textContent=k.status||'That did not work';return;}plxClose();say(k.status);loadSources();};}
+$('plxc').onclick=plxClose;$('plxp').addEventListener('click',e=>{if(e.target===$('plxp'))plxClose();});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('plxp').classList.contains('hid'))plxClose();});
+$('srcl').addEventListener('click',async e=>{const b=e.target.closest('.plxoff');if(!b)return;if(!b.classList.contains('sure')){b.classList.add('sure');b.textContent='Disconnect?';setTimeout(()=>{b.classList.remove('sure');b.textContent='Disconnect';},4000);return;}
+ const j=await plxPost('plexdel',{id:b.dataset.id}).catch(()=>({}));say(j.status||'That did not work');loadSources();});
 /* music folders: where folder stations may play from; the page only ever sends an id it was given */
 async function loadMf(){let d;if(!$('mfl').children.length)$('mfl').innerHTML='<div class="ngn">Looking for music\u2026</div>';try{d=await (await fetch('/api/musicfolders')).json();}catch(e){return;}
  $('mfl').innerHTML=d.map(x=>'<div class="mfr"><span>'+esc(x.path)+'</span><i class="'+(x.ok&&x.n?'':'bad')+'">'+(x.ok?x.n?x.n.toLocaleString()+(x.n===1?' song':' songs'):'No music found':'Not answering')+'</i><button type="button" data-i="'+x.id+'" aria-label="Remove '+esc(x.path)+'">&times;</button></div>').join('');}
@@ -6409,7 +6510,7 @@ function musicTab(did,box,qid,lid){let t=null;
    bx.appendChild(d);});letterize(bx,q);};
  $(qid).addEventListener('input',()=>{clearTimeout(t);t=setTimeout(draw,200);});
  $(did).addEventListener('toggle',()=>{if($(did).open)load();});}
-function wireTabs(row){const bs=[...row.querySelectorAll('button')];
+function wireTabs(row){const bs=[...row.querySelectorAll('button')].filter(b=>!b.dataset.w&&(b.dataset.w=1));
  bs.forEach(b=>{const d=$(b.dataset.d);d.addEventListener('toggle',()=>b.classList.toggle('on',d.open));
   b.addEventListener('click',()=>{const o=!d.open;document.querySelectorAll('.brw .tabs button').forEach(x=>{const xd=x.dataset.d&&$(x.dataset.d);if(x!==b&&xd)xd.open=false;});d.open=o;});});}
 document.querySelectorAll('.tabs').forEach(wireTabs);
@@ -6487,10 +6588,11 @@ let FOL=null,FAT='';
 async function loadFol(){try{FOL=(await (await fetch('/api/folders')).json()).rows;}catch(e){FOL=[];}if(ED)drawFol();}
 function drawSrc(){const f=ED.fold,p=ED.plex,dec=/decade/.test($('stedh').textContent);$('stsrw').style.display=ED.full&&!dec?'':'none';$('stfol').style.display=ED.full&&f?'':'none';
  if(ED.full){$('stgen').style.display=p?'':'none';$('stlw').style.display=!p||ED.libs.length<2?'none':'';$('stpx').style.display=f||!ED.old?'none':'';}
- [...$('stsr').children].forEach(b=>{const on=b.dataset.v==='fold'?f:p;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);});$('stsrn').textContent=f&&p?'Songs from both are mixed':!f&&!p?(ED.pod.length?'Only what is picked below':'Pick Plex, Local Folders or both'):'';drawFol();
+ [...$('stsr').children].forEach(b=>{const on=b.dataset.v==='fold'?f:p;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);});$('stsrn').textContent=f&&p?'Songs from both are mixed':!f&&!p?(ED.pod.length?'Only what is picked below':'Pick one of them, or both'):'';drawFol();
  $('stmus').style.display=['stsrw','stfol','stgen','stlw'].some(i=>$(i).style.display!=='none')?'':'none';}
 const folName=r=>r?r.split('/').pop():'All folders';
-function folChip(){if(!ED||!ED.fold)return;$('stfb').textContent=ED.canFol||ED.fol.length?'Choose folders':'Add a local folder in Settings';const by=Object.fromEntries((FOL||[]).map(r=>[r[0],r]));
+const folWord=()=>(FOL||[]).some(r=>r[0].startsWith('r-'))?'Folders and servers':'Local Folders';  // libraries of another Plex server are picked in the same place
+function folChip(){$('stsr').lastElementChild.textContent=folWord();if(!ED||!ED.fold)return;$('stfb').textContent=ED.canFol||ED.fol.length?'Choose folders':'Add a local folder in Settings';const by=Object.fromEntries((FOL||[]).map(r=>[r[0],r]));
  $('stfi').innerHTML=ED.fol.map(i=>{const r=by[i];return '<span class="ch"><span><b>'+esc(r?folName(r[1]):FOL?'Folder not found':'\u2026')+'</b>'+(r?'<i>'+r[2].toLocaleString()+'</i>':'')+'</span><button type="button" data-f="'+i+'" aria-label="Remove">&times;</button></span>';}).join('')||'<span class="none">No folders chosen yet.</span>';}
 /* the folder browser: tick any number, in any folder; nothing changes in the station until Done */
 let FSEL=null,FTOP=0;
@@ -6576,7 +6678,7 @@ async function edPost(a,b){const r=await fetch('/api/'+a,{method:'POST',headers:
 $('stsv').onclick=async()=>{if(!ED.full){edBusy(true);$('stinfo').className='';$('stinfo').textContent='Saving and building the station...';
   let j;try{j=await edPost('stopts',{name:ED.old,rename:ED.ren?$('stn').value:'',opts:ED.opts});}catch(e){j={status:'Failed'};}edBusy(false);lastSt='';refresh();
   if(j.tracks!=null){$('msg').textContent=j.status+(j.warn?' ('+j.warn+')':'');clearTimeout(msgT);msgT=setTimeout(()=>{$('msg').textContent='';},6000);closeEd();}else edErr(j.status||'Failed');return;}
- const pl=ED.plex,fo=ED.fold;let spec=pl?ED.spec.slice():[];if(fo&&!ED.fol.length)return edErr('Choose a folder first, or turn Local Folders off.');if(!pl&&!fo&&!ED.pod.length)return edErr('Pick Plex, Local Folders or both for the music.');
+ const pl=ED.plex,fo=ED.fold;let spec=pl?ED.spec.slice():[];if(fo&&!ED.fol.length)return edErr('Choose a folder first, or turn '+folWord()+' off.');if(!pl&&!fo&&!ED.pod.length)return edErr('Pick Plex, Local Folders or both for the music.');
  for(const r of (pl?ED.yr||[]:[])){if(!/^\d{4}$/.test(r.a)&&!(r.op==='..'&&/^\d{1,4}$/.test(r.a))||(r.op==='..'&&(!/^\d{4}$/.test(r.b)||+r.a>+r.b)))return edErr('Each year rule needs 4-digit years, the first not after the second.');spec.push(r.op==='..'?'years:'+r.a+'-'+r.b:'year:'+r.op+r.a);}
  if(pl)(ED.rat||[]).forEach(r=>spec.push('rating:'+r.op+r.v));
  if(!$('stn').value.trim()){const a=pl?autoName():'';if(!a)return edErr('Give the station a name.');$('stn').value=a;}if(spec.length&&!spec.some(e=>!e.startsWith('-')))return edErr('Add a genre, style or mood to include, a range of years or a rating, for the exclusions to apply to.');
@@ -6906,17 +7008,21 @@ function addPlay(box){if(!box.dataset.play)return;[...box.querySelectorAll('deta
  b.onclick=e=>{e.preventDefault();e.stopPropagation();act(box.dataset.play+encodeURIComponent(sm.firstChild.textContent));};sm.appendChild(b);});}
 const RV={};
 const ICLB='M20 2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-2 5h-3v5.5a2.5 2.5 0 1 1-2.5-2.5c.57 0 1.08.19 1.5.51V5h4v2zM4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6z',ICBK='M18 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 4h5v8l-2.5-1.5L6 12V4z';
-/* libraries */(async()=>{let LL=[];try{LL=await (await fetch('/api/libs')).json();}catch(e){}
+/* libraries: those of another Plex server come and go */const LSHOW=new Map();
+async function loadLibs(){let LL=[];try{LL=await (await fetch('/api/libs')).json();}catch(e){return;}
+ for(const [k,els] of LSHOW)if(!LL.some(x=>x.kind===k)){els.forEach(e=>e.remove());LSHOW.delete(k);delete MUS['lx-'+k];}
  LL.sort((a,b)=>a.title.localeCompare(b.title,undefined,{numeric:true,sensitivity:'base'}));
  const tabs=$('libtabs'),wrap=$('libs');
- LL.forEach(x=>{const d='lb-'+x.kind,q='lq-'+x.kind,b='lx-'+x.kind,lis=x.role==='separate';
+ LL.forEach(x=>{if(LSHOW.has(x.kind)){if(x.kind.startsWith('r-')&&!(MUS['lx-'+x.kind]||[]).length)delete MUS['lx-'+x.kind];return;}const d='lb-'+x.kind,q='lq-'+x.kind,b='lx-'+x.kind,lis=x.role==='separate';
   tabs.insertAdjacentHTML('beforeend','<button data-d="'+d+'">'+esc(x.title)+'</button>');
   wrap.insertAdjacentHTML('beforeend','<details id="'+d+'" class="tp"><summary>'+esc(x.title)+'</summary><div style="padding:0 10px 10px"><input id="'+q+'" class="lsq" type="search" placeholder="Search '+esc(x.title.toLowerCase())+'" autocomplete="off"><div class="bk lbox '+(lis?'lis':'mus')+'" id="'+b+'"></div></div></details>');
   if(lis){$(b).dataset.play='authorplay?kind='+encodeURIComponent(x.kind)+'&n=';lib(b,'/api/listen?kind='+encodeURIComponent(x.kind),q,'listen/'+x.kind+'/','listenstart/'+x.kind+'/',letterize);LIBS.push([x.title,x.kind,()=>LIB[b].data,'listen/'+x.kind+'/']);RV[x.kind]=[d,b];}
   else{$(b).dataset.play='artistname?n=';musicTab(d,b,q,x.id);}
   wrapQ(q);
-  document.querySelector('.nav').insertAdjacentHTML('beforeend','<a class="ns n2" href="#library/'+encodeURIComponent(d)+'" data-sub="library/'+esc(d)+'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+(lis?ICBK:ICLB)+'"/></svg><span>'+esc(x.title)+'</span></a>');});
- $('nlh').classList.toggle('hid',!LL.length);wireTabs(tabs);if(VIEW==='library'&&NSUB)subView();})();
+  document.querySelector('.nav').insertAdjacentHTML('beforeend','<a class="ns n2" href="#library/'+encodeURIComponent(d)+'" data-sub="library/'+esc(d)+'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+(lis?ICBK:ICLB)+'"/></svg><span>'+esc(x.title)+'</span></a>');
+  LSHOW.set(x.kind,[tabs.lastElementChild,$(d),document.querySelector('.nav').lastElementChild]);});
+ $('nlh').classList.toggle('hid',!LL.length);const by=(a,b)=>a.textContent.localeCompare(b.textContent,undefined,{numeric:true,sensitivity:'base'});[...tabs.children].sort(by).forEach(e=>tabs.append(e));[...document.querySelectorAll('.nav .n2:not(.nh)')].sort(by).forEach(e=>document.querySelector('.nav').append(e));wireTabs(tabs);if(VIEW==='library'&&NSUB)subView();}
+loadLibs();
 /* the music folders: opened one level at a time, as they are on the drive */
 const ICFO='M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z';
 function folSongs(w,id,l,play){const t=document.createElement('div');t.className='trl';
@@ -7219,7 +7325,8 @@ class H(BaseHTTPRequestHandler):
         elif self.path.startswith('/api/art?'):
             k = urllib.parse.parse_qs(self.path.split('?', 1)[1]).get('k', [''])[0]
             try:
-                a = art(k) if re.fullmatch(r'\d+', k) else None
+                x = far.album(k)
+                a = sources.art(x[2][0]) if x else art(k) if re.fullmatch(r'\d+', k) else None
             except Exception:
                 a = None
             if not a:
@@ -7273,12 +7380,13 @@ class H(BaseHTTPRequestHandler):
         elif self.path.startswith('/api/lib?'):
             lid = urllib.parse.parse_qs(self.path.split('?', 1)[1]).get('id', [''])[0]
             try:
-                d = albums_of(lid) if any(str(l['id']) == lid for l in radiocfg.music()) else []
+                d = far.albums(lid) if lid.startswith('r-') else albums_of(lid) if any(str(l['id']) == lid for l in radiocfg.music()) else []
             except Exception:
                 d = []
             self.out(json.dumps(d), 'application/json')
         elif self.path == '/api/libs':
-            self.out(json.dumps([{'kind': radiocfg.slug(l['title']), 'id': l['id'], 'title': l['title'], 'role': l['role']} for l in sorted(radiocfg.C['libraries'], key=lambda l: l['title'].lower())]), 'application/json')
+            self.out(json.dumps([{'kind': radiocfg.slug(l['title']), 'id': l['id'], 'title': l['title'], 'role': l['role']} for l in sorted(radiocfg.C['libraries'], key=lambda l: l['title'].lower())]
+                                + [{'kind': x['id'], 'id': x['id'], 'title': f"{x['title']} ({x['server']})", 'role': 'grouped'} for x in far.libs()]), 'application/json')
         elif self.path == '/api/folderlibs':
             self.out(json.dumps(folders.tops()), 'application/json')
         elif self.path.startswith(('/api/folder?', '/api/folderfind?')):
@@ -7327,7 +7435,7 @@ class H(BaseHTTPRequestHandler):
             self.out(json.dumps(folders.browse(i) or {'gone': True}), 'application/json')
         elif self.path == '/api/folders':
             try:  # names and counts only; stations are made with the id
-                d = {'on': bool(folders.roots()), 'rows': [[x['id'], x['rel'], x['n']] for x in folders.listing()]}
+                d = {'on': bool(folders.roots() or far.libs()), 'rows': [[x['id'], x['rel'], x['n']] for x in folders.listing()] + [[x['id'], f"{x['title']} ({x['server']})".replace('/', '\u2215'), x['n']] for x in far.libs()]}
             except Exception as e:
                 print('folders:', type(e).__name__, flush=True)
                 d = {'on': True, 'rows': []}
@@ -7444,7 +7552,7 @@ class H(BaseHTTPRequestHandler):
         elif self.path.startswith('/api/albumtracks?'):
             k = urllib.parse.parse_qs(self.path.split('?', 1)[1]).get('k', [''])[0]
             try:
-                d = album_tracks(k) if re.fullmatch(r'\d+', k) else []
+                d = album_tracks(k) if re.fullmatch(r'\d+|r-[a-z]+\d*-\d+', k) else []
             except Exception:
                 d = []
             self.out(json.dumps(d), 'application/json')
@@ -7649,6 +7757,11 @@ class H(BaseHTTPRequestHandler):
                 else:
                     r = pic_set(urllib.parse.parse_qs(a.split('?', 1)[1]).get('name', [''])[0], self.rfile.read(n) if n else b'')
                 self.out(json.dumps(r), 'application/json')
+                return
+            if a in ('plexsign', 'plexservers', 'plexlibs', 'plexadd', 'plexdel'):
+                n = int(self.headers.get('Content-Length') or 0)
+                b = json.loads(self.rfile.read(min(n, 10000)) or b'{}') if n else {}
+                self.out(json.dumps(far_step(a, b)), 'application/json')
                 return
             if a in ('mfadd', 'mfdel'):
                 n = int(self.headers.get('Content-Length') or 0)
@@ -8286,6 +8399,8 @@ def recent_item(x, lib):
             return {'f': p, 't': i.get('title') or t, 'rk': None, 'art': art, 'act': 'liveplay?id=' + uuid} if uuid else None
         if not i:
             return None
+        if o[0] in far.ids():
+            return {'f': p, 't': ' - '.join(y for y in (i.get('artist'), i.get('title')) if y), 'rk': None, 'art': art, 'act': 'song?f=' + urllib.parse.quote(p, safe=''), 'next': True}
         return {'f': p, 't': ' - '.join(y for y in (i.get('artist'), i.get('title')) if y), 'rk': None, 'art': art,
                 'act': 'podplay?p=' + urllib.parse.quote(p, safe='') + ('&again=1' if (sources.places().get(p) or {}).get('done') else '')}
     if p in lib['titles'] or folders.title(p):
@@ -8453,6 +8568,7 @@ voice.duck.put_back()
 threading.Thread(target=voice_warm, args=(10,), daemon=True).start()
 threading.Thread(target=folders_watch, daemon=True).start()
 threading.Thread(target=button_watch, daemon=True).start()
+threading.Thread(target=far_watch, daemon=True).start()
 try:
     live_sync()
 except Exception as e:
