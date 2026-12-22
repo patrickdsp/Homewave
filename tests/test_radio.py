@@ -26,7 +26,9 @@ class Net:
                     me.asked.append(self.path)
                     q = urllib.parse.parse_qs(u.query)
                     rows = [me.row(i) for i in range(3)]
-                    if 'byuuid' in u.path:
+                    if u.path.endswith('byuuid'):
+                        rows = [r for r in rows if r['stationuuid'] in q['uuids'][0].split(',')]
+                    elif 'byuuid' in u.path:
                         rows = [r for r in rows if r['stationuuid'] == u.path.split('/')[-1]]
                     elif q.get('name'):
                         rows = [r for r in rows if q['name'][0].lower() in r['name'].lower()]
@@ -68,7 +70,7 @@ class Net:
 
     def row(self, i):
         return {'stationuuid': IDS[i], 'name': ['\t*** FIP Jazz ***', 'KEXP 90.3', 'FIP Rock'][i], 'url': f'{self.url}/live/{i}', 'url_resolved': f'{self.url}/live/{i}?visit=1',
-                'country': 'The United States Of America', 'countrycode': 'US', 'state': 'Ohio', 'homepage': ['https://www.fip.example/jazz', '', 'javascript:alert(1)'][i], 'codec': 'MP3', 'bitrate': 128, 'tags': 'jazz,fip' if i == 0 else 'rock', 'favicon': '', 'hls': 0}
+                'country': 'The United States Of America', 'countrycode': 'US', 'state': 'Ohio', 'homepage': ['https://www.fip.example/jazz', '', 'javascript:alert(1)'][i], 'codec': 'MP3', 'bitrate': 128, 'tags': 'jazz,fip' if i == 0 else 'rock', 'favicon': '', 'hls': 0, 'clickcount': [50, 900, 7][i]}
 
     def close(self):
         self.stop = True
@@ -124,6 +126,40 @@ class Adding(Base):
         n = len(self.net.asked)
         self.assertEqual([], self.find(q=' ')['rows'])
         self.assertEqual(n, len(self.net.asked))  # nothing to look for: nothing is asked
+
+    def test_search_in_another_order(self):
+        names = lambda **q: [x['name'] for x in self.find(c='us', **q)['rows']]
+        self.assertEqual(['FIP Jazz', 'FIP Rock', 'KEXP 90.3'], names(s='name'))
+        n = len(self.net.asked)
+        self.assertEqual(['KEXP 90.3', 'FIP Rock', 'FIP Jazz'], names(s='name~'))
+        self.assertEqual(n, len(self.net.asked))  # the same answer turned round: nothing is asked
+        self.assertEqual(['KEXP 90.3', 'FIP Jazz', 'FIP Rock'], names(s='quality'))  # all the same: the popular first
+        self.assertEqual(['FIP Rock', 'KEXP 90.3'], names(g='Rock', s='name'))
+        names(s='popular~')
+        self.assertIn('reverse=false', self.net.asked[-1])
+        self.assertEqual(900, next(x for x in self.find(q='kexp')['rows'])['clicks'])
+        self.box.python("import source_radio as r; x = [{'name': n, 'bitrate': b, 'clicks': c} for n, b, c in (('!! B', 128, 1), ('a', 0, 9), ('\u00c9', 99999, 5), ('C', 320, 2))]\n"
+                        "def o(k): r._ordered(x, k); return ''.join(y['name'][-1] for y in x)\n"
+                        "assert (o('name'), o('quality'), o('quality~'), o('popular'), o('popular~')) == ('aBC\u00c9', 'CBa\u00c9', 'BCa\u00c9', 'a\u00c9CB', 'BC\u00c9a'), [o(k) for k in ('name', 'quality', 'quality~', 'popular', 'popular~')]")
+
+    def test_followed_in_another_order(self):
+        for i in IDS[:3]:
+            self.web.post('livefollow?id=' + i)
+        mine = lambda: [x['name'] for x in json.loads(self.web.get('/api/radios'))]
+        self.assertEqual(('name', ['FIP Jazz', 'FIP Rock', 'KEXP 90.3']), (self.state()['radsort'], mine()))
+        for by, want in (('name~', ['KEXP 90.3', 'FIP Rock', 'FIP Jazz']), ('popular', ['KEXP 90.3', 'FIP Jazz', 'FIP Rock']),
+                         ('popular~', ['FIP Rock', 'FIP Jazz', 'KEXP 90.3']), ('country', ['FIP Jazz', 'FIP Rock', 'KEXP 90.3'])):
+            self.assertIn('sorted by', self.web.post('radiosort?by=' + by)['status'])
+            self.assertEqual((by, want), (self.state()['radsort'], mine()))
+        n = len(self.net.asked)
+        mine()
+        self.assertEqual(n, len(self.net.asked))  # how popular they are is asked for once a day
+        gid = self.box.python("import source_radio as r; print(next(g for g, s in r.stations().items() if s['name'] == 'FIP Rock'), end='')")
+        self.box.python(f'import source_radio as r; r.played({gid!r})')
+        self.web.post('radiosort?by=recent')
+        self.assertEqual(['FIP Rock', 'FIP Jazz', 'KEXP 90.3'], mine())
+        self.web.post('radiosort?by=../x')
+        self.assertEqual('name', self.state()['radsort'])
 
     def test_menus_of_a_country(self):
         get = lambda c='': json.loads(self.web.get('/api/radiomenus?c=' + c))
@@ -372,13 +408,12 @@ class Playing(Base):
         s = keys('d')  # closes the details; the player stays
         for _ in range(8):  # it is paused for a moment when the browser's output gets another sample rate
             s = s if '\u25cf Live' in s else keys('', 1)
-        for x in ('Long Song', 'Bea', '\u25cf Live', '[Stop]', 'FIP Jazz'):
+        for x in ('Long Song', 'Bea', '\u25cf Live', '[Previous] [Stop] [Next]', 'FIP Jazz'):
             self.assertIn(x, s)
         self.assertNotIn('Similar songs]', s)
         s = keys('t')  # the other pages have what plays in a bar at the bottom
         self.assertNotIn('\u25cf Live', s)
-        self.assertIn('[Stop]', s)
-        self.assertNotIn('[Previous]', s)
+        self.assertIn('[Previous] [Stop] [Next]', s)
         self.assertIn('Long Song  Bea', s)
         self.assertIn('\u25cf Live', click(s, 'Player]'))
         keys('/', .5)

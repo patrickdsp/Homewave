@@ -3,8 +3,8 @@
 Stations are found in Radio Browser (radio-browser.info), a free directory kept by its users, which gets the words,
 country and genre searched for. Only an added station, or one being tried, is kept, in sources.json. It plays
 straight from the station's own server, as a station of its own in stations.json: ['live:ID']."""
-import json, re, subprocess, threading, time, urllib.parse, urllib.request
-import radiogenres, sources
+import json, os, re, subprocess, threading, time, urllib.parse, urllib.request
+import radiocfg, radiogenres, sources
 from source_podcasts import ART, ART_MAX, _checked, _get, _id
 
 TITLE = 'Internet Radio'
@@ -17,6 +17,9 @@ AGENT = 'Homewave'
 LEVEL = -18  # LUFS, where Plex brings songs to; most stations are louder
 UNKNOWN = -14  # what a station is taken for until it has been measured
 PAGE = 30
+POOL = 500  # of the most popular ones, put in another order
+SORTS = {'name': 'Name', 'recent': 'Recently played', 'popular': 'Popularity', 'country': 'Country'}  # the stations followed
+PLAYED = radiocfg.CFG + '/radio-played.json'  # {station: when it last played}
 
 
 def _ask(path, **args):
@@ -51,7 +54,7 @@ def count(settings):
 def track(settings, secrets, gid, item):
     s = settings['stations'][gid]
     return {'title': s['name'], 'artist': '', 'album': s['name'], 'duration': 0, 'year': '', 'live': True,
-            'about': about(s)}
+            'about': about(s), 'tags': s.get('tags') or ''}
 
 
 def stream(settings, secrets, gid, item):
@@ -98,7 +101,7 @@ def _row(x):
     place = {'The United States Of America': 'United States', 'The United Kingdom Of Great Britain And Northern Ireland': 'United Kingdom',
              'The Netherlands': 'Netherlands', 'The Russian Federation': 'Russia'}
     return {'id': x['stationuuid'], 'name': _name(x.get('name')), 'country': place.get(x.get('country'), x.get('country') or ''),
-            'codec': str(x.get('codec') or '')[:12], 'bitrate': int(x.get('bitrate') or 0), 'art': https(x.get('favicon')),
+            'codec': str(x.get('codec') or '')[:12], 'bitrate': int(x.get('bitrate') or 0), 'clicks': int(x.get('clickcount') or 0), 'art': https(x.get('favicon')),
             'site': sources.web_address(x.get('homepage')),
             'tags': ', '.join([t.strip() for t in str(x.get('tags') or '').split(',') if t.strip()][:3])}
 
@@ -140,8 +143,43 @@ def menus(country=''):
     return {'genres': [g for g in radiogenres.GENRES if genres.get(g, 0) >= few], 'places': places if len(places) > 1 else []}
 
 
-def find(text='', country='', genre='', skip=0, place=''):
-    """Stations by name or genre, the ones most listened to first: {rows, more}."""
+def _by_name(name):
+    n = radiogenres.fold(name)
+    return re.sub(r'^\W+', '', n) or n
+
+
+def _ordered(rows, order):
+    """Search results in another order: name, quality or popular; with ~ at the end the other way round."""
+    o, flip = order.rstrip('~'), order.endswith('~')
+    rows.sort(key=lambda r: -r['clicks'])  # the most popular first where the rest is the same
+    if o == 'name':
+        rows.sort(key=lambda r: _by_name(r['name']), reverse=flip)
+    elif o == 'quality':  # what is not known comes last, both ways; more than 3000 is a mistake
+        rate = lambda r: r['bitrate'] if 0 < r['bitrate'] <= 3000 else 0
+        rows.sort(key=lambda r: (not rate(r), rate(r) if flip else -rate(r)))
+    elif flip:
+        rows.reverse()
+
+
+_pools = {}  # question -> (when, the answer)
+
+
+def _pool(text, genre, args):
+    """The most popular stations for a question, to put in another order; kept for ten minutes, for the next pages."""
+    k = json.dumps([text, genre, args], sort_keys=True)
+    if k not in _pools or time.time() - _pools[k][0] > 600:
+        args = dict(args, limit=POOL, offset=0)
+        got = _ask('stations/search', **args, **({'name': text} if text else {}))
+        if text and not genre and len(got) < PAGE:
+            got += _ask('stations/search', **args, tag=text.lower())
+        while len(_pools) > 7:
+            _pools.pop(min(_pools, key=lambda x: _pools[x][0]), None)
+        _pools[k] = (time.time(), [(_row(x), _where(x)) for x in got])
+    return _pools[k][1]
+
+
+def find(text='', country='', genre='', skip=0, place='', order=''):
+    """Stations by name or genre: {rows, more}. The most popular first, or in an order of _ordered()."""
     text, genre = ' '.join(text.split())[:100], genre.strip()[:40]
     cc = country.upper() if re.fullmatch(r'[A-Za-z]{2}', country or '') else ''
     if not (text or cc or genre):
@@ -158,6 +196,8 @@ def find(text='', country='', genre='', skip=0, place=''):
         for r, gs, p, at in _country(cc):
             if genre in gs and place in ('', p) and want in radiogenres.fold(r['name']):
                 show(r, at)
+        if order:
+            _ordered(rows, order)
         skip = max(0, int(skip))
         return {'rows': rows[skip:skip + PAGE], 'more': len(rows) > skip + PAGE}
     genre = radiogenres.ASK.get(genre, genre.lower())
@@ -170,6 +210,16 @@ def find(text='', country='', genre='', skip=0, place=''):
             args['tagExact'] = 'true'
     if cc and place:
         args.update(state=place[:60], stateExact='true')
+    if order == 'popular~':
+        args['reverse'] = 'false'
+    elif order.rstrip('~') in ('name', 'quality'):
+        got = _pool(text, genre, {k: v for k, v in args.items() if k not in ('limit', 'offset')})
+        for r, at in got:
+            show(r, at)
+        _ordered(rows, order)
+        skip = max(0, int(skip))
+        more = len(rows) > skip + PAGE
+        return {'rows': rows[skip:skip + PAGE], 'more': more, **({'most': POOL} if len(got) >= POOL and not more else {})}
     got = _ask('stations/search', **args, **({'name': text} if text else {}))
     more = len(got) == PAGE
     if text and not genre and not skip and len(got) < PAGE:  # 'jazz' is a name and a genre
@@ -209,6 +259,7 @@ def keep(uuid):
     if not got:
         raise ValueError('That station is not there any more')
     s = _row(got[0])
+    s.pop('clicks')  # another number tomorrow
     s = {'uuid': s.pop('id'), 'url': _link(got[0]), **s}
     s['name'] = s['name'] or 'Radio'
     put_all({gid: s})
@@ -244,10 +295,75 @@ def followed():
     return {g for g, s in stations().items() if s.get('fol')}
 
 
+def _played():
+    """{station: when it last played}, also from the list of what played before this was noted."""
+    out = {}
+    try:
+        for x in json.load(open(radiocfg.CFG + '/recent.json')):
+            if sources.live(x['path']):
+                out[sources.parts(x['path'])[1]] = x['ts']
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    try:
+        for g, t in json.load(open(PLAYED)).items():
+            out[g] = max(t, out.get(g, 0))
+    except (OSError, ValueError, AttributeError, TypeError):
+        pass
+    return out
+
+
+def played(gid):
+    have = stations()
+    d = {g: t for g, t in _played().items() if g in have}
+    d[gid] = time.time()
+    with open(PLAYED + '.tmp', 'w') as f:
+        json.dump(d, f)
+    os.replace(PLAYED + '.tmp', PLAYED)
+
+
+_heard = {'t': 0, 'ids': None, 'n': {}}
+
+
+def _listens(ids):
+    """{id in the directory: how often it was listened to in the last day}, asked for once a day."""
+    ids = sorted(ids)
+    if ids and (_heard['ids'] != ids or time.time() - _heard['t'] > 86400):
+        _heard.update(ids=ids, t=time.time())
+        try:
+            _heard['n'] = {x['stationuuid']: int(x.get('clickcount') or 0) for x in _ask('stations/byuuid', uuids=','.join(ids))}
+        except (OSError, ValueError, KeyError, TypeError):
+            _heard['t'] -= 86400 - 600  # away: again in ten minutes
+    return _heard['n']
+
+
+def order():
+    """How the stations followed are sorted: one of SORTS, with ~ at the end the other way round."""
+    o = str(radiocfg.fresh().get('radio_sort') or '')
+    return o if re.fullmatch('(%s)~?' % '|'.join(SORTS), o) else 'name'
+
+
+def sort_by(o):
+    c = radiocfg.load()
+    c['radio_sort'] = o if re.fullmatch('(%s)~?' % '|'.join(SORTS), o) else 'name'
+    radiocfg.save(c)
+    return 'Internet radio sorted by ' + SORTS[c['radio_sort'].rstrip('~')].lower()
+
+
 def mine():
-    """The stations that are followed, for the Search and Stations pages."""
-    return sorted(({'id': s['uuid'], 'name': s['name'], 'about': about(s), 'fol': True, 'p': sources.live_address(g)}
-                   for g, s in stations().items() if s.get('fol')), key=lambda x: x['name'].lower())
+    """The stations that are followed, for the Search and Stations pages, in the order picked."""
+    st, o = {g: s for g, s in stations().items() if s.get('fol')}, order()
+    o, flip = o.rstrip('~'), o.endswith('~')
+    gs = sorted(st, key=lambda g: _by_name(st[g]['name']), reverse=flip and o == 'name')
+    if o == 'recent':
+        t = _played()
+        gs.sort(key=lambda g: t.get(g, 0), reverse=not flip)
+    elif o == 'popular':
+        n = _listens([st[g]['uuid'] for g in gs])
+        gs.sort(key=lambda g: n.get(st[g]['uuid'], 0), reverse=not flip)
+    elif o == 'country':
+        gs.sort(key=lambda g: st[g].get('country') or '', reverse=flip)
+        gs.sort(key=lambda g: not st[g].get('country'))  # not known: last
+    return [{'id': s['uuid'], 'name': s['name'], 'about': about(s), 'fol': True, 'p': sources.live_address(g)} for g, s in ((g, st[g]) for g in gs)]
 
 
 def follow(uuid, on=True):

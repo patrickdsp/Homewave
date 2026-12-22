@@ -1402,8 +1402,12 @@ def radio_row(s, x):
     """An internet radio station, with what can be done with it."""
     lv = airing() or {}
     on = lv and (lv['add'] == x['id'] if lv.get('add') else x.get('fol') and lv.get('name') == x['name'])
-    s.item(x['name'], x['about'], ('web', 'liveplay?id=' + x['id']), 'on' if on else '', '\u25b6')
+    s.item(x['name'], ' \u00b7 '.join(y for y in (x['about'], f"{x['clicks']:,} listen{'' if x['clicks'] == 1 else 's'} a day" if x.get('clicks') else '') if y), ('web', 'liveplay?id=' + x['id']), 'on' if on else '', '\u25b6')
     s.buttons([('Play', ('web', 'liveplay?id=' + x['id']), False), ('Stop following' if x.get('fol') else 'Follow', ('livefollow', x['id'], not x.get('fol')), False)])
+
+
+RADIOSORT = {'name': ('Name', 'A to Z', 'Z to A'), 'recent': ('Recently played', 'Last played first', 'Longest ago first'),
+             'popular': ('Popularity', 'Most popular first', 'Least popular first'), 'country': ('Country', 'A to Z', 'Z to A')}
 
 
 def draw_followed(s, empty=False):
@@ -1414,6 +1418,12 @@ def draw_followed(s, empty=False):
         return shut
     if NET.get('radios') or empty:
         shut = head('Internet radio', 'radio', len(NET.get('radios') or []))
+        if not shut and len(NET.get('radios') or []) > 1:
+            v = ST.get('radsort') or 'name'
+            k, flip = v.rstrip('~'), v.endswith('~')
+            ks = list(RADIOSORT)
+            s.buttons([('Sort by: ' + RADIOSORT[k][0], ('radiosort', ks[(ks.index(k) + 1) % len(ks)]), False),
+                       (RADIOSORT[k][2 if flip else 1], ('radiosort', k if flip else k + '~'), False)])
         for x in [] if shut else NET.get('radios') or []:
             radio_row(s, x)
         if not NET.get('radios'):
@@ -1585,8 +1595,8 @@ def draw_now(s, running, rows, note):
     if sb:
         seek_line(s, sb, [('  ' + t(sb[1]) + ' ', '')], [(' ' + t(sb[2]) + '   -' + t(sb[2] - sb[1]) + ' left', '')] + ([('   paused', 'yel')] if paused else []))
     s.gap()
-    if live_:  # no songs to go or wind through, repeat or rate, and nothing to pick others by
-        s.buttons([('Play' if paused else 'Stop', 'pause', paused)])
+    if live_:  # Previous and Next go to the other stations followed; nothing to wind through, repeat or rate, and nothing to pick others by
+        s.buttons([('Previous', 'prev', False), ('Play' if paused else 'Stop', 'pause', paused), ('Next', 'next', False)])
     else:
         s.buttons([('Shuffle', 'shuffle', ST.get('shuf')), ('\u00ab 10 s', 'back10', False),
                    ('Previous', 'prev', False), ('Play' if paused else 'Pause', 'pause', paused),
@@ -1638,7 +1648,7 @@ def build(width, running, rows, note):
     bar.add([('\u2501' * k, 'on'), ('\u2500' * (width - k), 'dim')])
     by = rows.get('Artist')
     bar.add([('  ' + (rows.get('Title') or full(current())), 'b'), ('  ' + by if by and by != '-' else '', 'grey'), ('   paused' if paused and not live_ else '', 'yel')], 'now')
-    bar.buttons(([] if live_ else [('Previous', 'prev', False)]) + [('Play' if paused else 'Stop' if live_ else 'Pause', 'pause', paused)] + ([] if live_ else [('Next', 'next', False)]) + [('', None, False),
+    bar.buttons([('Previous', 'prev', False), ('Play' if paused else 'Stop' if live_ else 'Pause', 'pause', paused), ('Next', 'next', False), ('', None, False),
                  ('Player', 'now', False), ('Queue', 'queue', False), (sname() + ', ' + (vol_text() or '-'), 'speakers', False)])
     return menu, s, bar
 
@@ -1691,6 +1701,11 @@ def follow(url, art):
             if x['url'] == url:
                 x['mine'] = True
     return msg
+
+
+def radio_sort(by):
+    web('radiosort?by=' + by)
+    NET['radios'] = get('radios') or []
 
 
 def live_follow(uuid, on):
@@ -1748,6 +1763,9 @@ def act(a):
         elif a[0] == 'dj':
             ST['dj'] = a[1]
             in_background(web, 'dj/' + a[1])
+        elif a[0] == 'radiosort':
+            ST['radsort'] = a[1]
+            in_background(radio_sort, a[1])
         elif a[0] == 'follow':
             say('Adding\u2026', 60)
             in_background(follow, a[1], a[2])

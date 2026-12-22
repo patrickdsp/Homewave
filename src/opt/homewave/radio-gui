@@ -1745,6 +1745,7 @@ def state():
     d['voice'] = voice.ready()
     d['night'] = os.path.exists(CFG + '/night')
     d['picv'] = PICV[0]
+    d['radsort'] = lrad().order()
     d['dj'] = radiocfg.C.get('dj') or 'off'
     d['groups'] = [{'i': i, 'n': n} for i, n in radiocfg.st_groups()]
     try:
@@ -1803,7 +1804,7 @@ def state():
                     d['site'] = sources.site(path, next((v for k, v in (R['q']('metadata') or {}).items() if k.lower() == 'icy-url'), ''))
                     if sources.live(path):  # internet radio: no length, and what is kept in memory says nothing
                         i, tries = sources.track(path), R['q']('user-data/homewave/tries') or 0
-                        d['live'] = {'about': i.get('about') or '', 'name': i.get('title') or '', 'on': d['pos'] is not None and not tries, 'tries': tries, 'mix': not R['live'](),
+                        d['live'] = {'about': i.get('about') or '', 'tags': i.get('tags') or '', 'name': i.get('title') or '', 'on': d['pos'] is not None and not tries, 'tries': tries, 'mix': not R['live'](),
                                      'add': lrad().stations().get(o[1], {}).get('uuid') if cur == sources.TRY else None}
                         d['pos'] = d['dur'] = None
                         d['artist'] = d['artist'].strip('-')
@@ -5050,6 +5051,20 @@ body :is(#stn,#stgrp,#stq,#stfq,#stpl,#stfb){width:100%!important;max-width:none
 #radf{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0 10px}
 #radf.hid,#radp.hid{display:none}
 #radp{grid-column:1/-1}
+/* sort by, and which way round: one block */
+.rsr{grid-column:1/-1;display:flex}
+#radf .rsr select{border-radius:var(--r) 0 0 var(--r)}
+#radf .rsr button{flex:none;width:44px;height:40px;padding:0;border:0;border-left:1px solid var(--line);border-radius:0 var(--r) var(--r) 0;background:var(--btn);color:var(--hi);display:flex;align-items:center;justify-content:center;cursor:pointer}
+#radf .rsr button:hover{background:var(--ctlh)}
+.rsr svg,.rsw svg{width:18px;height:18px;fill:currentColor}
+.rsw{display:flex;margin-left:auto}
+.gh.shut .rsw,.rsw.hid{display:none}
+.rsw .rso:not(#_h){display:flex;align-items:center;justify-content:center;width:auto;height:32px;min-height:0;padding:0 10px;margin:0;border:0;border-radius:var(--r) 0 0 var(--r);background:var(--btn);color:var(--hi);font:inherit;font-size:13px;font-weight:400;letter-spacing:0;text-transform:none;white-space:nowrap;cursor:pointer}
+.rsw #rsup:not(#_h){width:36px;padding:0;border-left:1px solid var(--line);border-radius:0 var(--r) var(--r) 0}
+.rsw .rso:not(#_h):hover{background:var(--ctlh)}
+.rsw+.ghc{margin-left:0!important}
+.rsw .rso i{font-style:normal}
+@media (max-width:600px){.rsw .rso i{display:none}}
 #radf select{width:100%;min-width:0;height:40px;padding:0 10px;border:0;border-radius:var(--r);background:var(--btn);color:var(--hi);font:inherit;font-size:13px}
 .pr .prp{flex:1;min-width:0;display:flex;align-items:center;gap:11px;text-align:left;background:none!important;border:0!important;box-shadow:none!important;padding:0!important;height:auto!important}
 #livb{display:none;align-items:center;gap:14px;min-height:52px;margin-top:6px}
@@ -5061,11 +5076,31 @@ body.live #livb{display:flex}
 body.lon #pbl{display:block;flex:none;margin-left:auto;padding:2px 7px;border-radius:6px;background:color-mix(in srgb,var(--red,#df6f68) 18%,transparent);color:var(--red,#df6f68);font-size:12px;font-style:normal;font-weight:600;line-height:1.35}
 body.live :is(#seek,.times,#rate,#fav),body.live #pbk{display:none!important}
 #liva{margin-left:auto}
-/* a stream on its own has no songs to go through, shuffle or repeat; in a station with songs around it Next stays */
-body.stream .nowc .tr>:is(#shf,#rew,#prv,#nxt,#ff,#rep),body.stream #pbar .pbg>:is(#pbsh,#pbp,#pbn,#pbrp){display:none!important}
+/* a stream on its own has nothing to wind through, shuffle or repeat; Previous and Next go to the other stations followed */
+body.stream .nowc .tr>:is(#shf,#rew,#ff,#rep),body.stream #pbar .pbg>:is(#pbsh,#pbrp),body.stream #ntabs>:disabled:not(#_h#_h#_h#_h#_h#_h#_h#_h#_h){display:none!important}
 body.stream .nowc .tr:not(#_h){justify-content:center;gap:16px}
-body.stream .nowc .tr #vob:not(#_h#_h){flex:none;width:58px;border-radius:var(--r)}
-@media (min-width:900px){body.stream #pbar .pbg:not(#_h#_h#_h#_h#_h#_h#_h#_h#_h#_h#_h)>#pbdj{border-radius:var(--r) 0 0 var(--r)!important}}
+@media (min-width:900px){
+  body.stream .nowc .tr:not(#_h){gap:0}
+  body.stream .nowc .tr>.rb:not(.main):not(#_h#_h#_h){flex:0 0 130px}
+  body.stream .nowc .tr>#prv:not(#_h#_h){border-radius:var(--r) 0 0 var(--r)}
+  body.stream .nowc .tr:has(#vob.hid)>#nxt:not(#_h#_h){border-radius:0 var(--r) var(--r) 0}
+  body.stream #pbar .pbg:not(#_h#_h#_h#_h#_h#_h#_h#_h#_h#_h#_h)>#pbp{border-radius:var(--r) 0 0 var(--r)!important}
+}
+body.stream #ntabs:not(#_h#_h#_h#_h#_h#_h#_h#_h#_h){grid-template-columns:repeat(2,minmax(0,1fr))!important}
+body.stream #ntabs>*{grid-column:auto!important}
+body.stream #album{display:none}  /* the station's name, which is at the top */
+#livi{display:none;color:var(--lab);font-size:var(--f-m)}
+body.stream #livi{display:block}
+#livi a{color:var(--acc);text-decoration:none}
+/* a small logo stays small, and sharp */
+body.live .art.tiny{background:var(--card2);border-radius:12px}
+body.live .art.tiny>img{inset:0;margin:auto;width:min(60%,calc(var(--nw)*1.5px));height:min(60%,calc(var(--nw)*1.5px));border-radius:0}
+#lvw{display:none;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+body.stream #lvw:not(.hid){display:block}
+#lvw h2{margin:0 0 10px}
+#lvs .hr{flex:0 0 92px;width:92px;min-width:0}
+#lvs .hr b{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#lvs .hr.on b{color:var(--acc)}
 @media (max-width:360px){body .srch .seg>button{font-size:11px!important}}
 #nowc:not(#_h#_h#_h#_h#_h#_h#_h#_h) .ntabs>:disabled{color:var(--off)!important}
 .djw:has(select:disabled){pointer-events:none}
@@ -5609,8 +5644,8 @@ body #vlan{margin-left:auto;flex:none;width:auto;height:var(--h-in);padding:0 34
 <div class="pbar" id="pbar"><a class="pbi" href="#now" title="Open the player"><span class="pba"><i class="wvm" aria-hidden="true"><svg viewBox="1.15 1.15 29.7 29.7"><path d="M-11.5 21.2C-9.5 21.2 -8 10.8 -6 10.8C-4 10.8 -2.5 21.2 -0.5 21.2C1.5 21.2 3 10.8 5 10.8C7 10.8 8.5 21.2 10.5 21.2C12.5 21.2 14 10.8 16 10.8C18 10.8 19.5 21.2 21.5 21.2C23.5 21.2 25 10.8 27 10.8C29 10.8 30.5 21.2 32.5 21.2C34.5 21.2 36 10.8 38 10.8C40 10.8 41.5 21.2 43.5 21.2"/><circle cx="16" cy="16" r="14"/></svg></i><img id="pba" alt=""><i class="pbu" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41 15.41 12 10.83l4.59 4.58L18 14l-6-6-6 6z"/></svg></i><svg class="pbo" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41 15.41 12 10.83l4.59 4.58L18 14l-6-6-6 6z"/></svg></span><span class="pbt"><b id="pbt">-</b><span id="pbs"></span><span id="pbal"></span></span><em id="pbl">Live</em></a><span class="btng pbg"><button type="button" id="pbsh" class="pbx" aria-label="Shuffle" title="Shuffle on / off"><svg viewBox="0 0 24 24"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg></button><button type="button" id="pbp" aria-label="Previous track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button><button type="button" id="pbm" aria-label="Play or pause"><svg viewBox="0 0 24 24" id="pbpp"></svg></button><button type="button" id="pbn" aria-label="Next track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button><button type="button" id="pbrp" class="pbx" aria-label="Repeat song" title="Repeat this song on / off"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4zm-4-2V9h-1l-2 1v1h1.5v4H13z"/></svg></button><button type="button" id="pbdj" class="pbx" aria-label="Guest DJ" title="Guest DJ: picks songs to play between the station’s songs"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v12h16V6H4zM10 7.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zm0 3.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM17 7h1.5v5.2l-3.2 3.3-1.05-1.05 2.75-2.85V7z"/></svg></button><button type="button" id="pbng" class="pbx" aria-label="Night mode" title="Night mode on / off: gently cuts the bass on the speakers"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.3 2a9.9 9.9 0 1 0 9.7 12.2A7.9 7.9 0 0 1 12.3 2z"/></svg></button></span><div class="pbw"><span id="pbps"></span><div id="pbk" title="Click or drag to move through the song"><canvas id="pbwv"></canvas><i id="pbf"></i></div><span id="pbdr"></span></div><div class="srate" id="pbst" title="Your rating, saved in Plex"><div class="stars" role="slider" tabindex="0" aria-label="Your rating" aria-valuemin="0" aria-valuemax="5"></div></div><button type="button" id="pbvo" class="vob hid" aria-label="Hold and speak"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg></button><button type="button" class="pbv" id="pbs2" title="Speaker and volume" aria-label="Speaker and volume" aria-haspopup="dialog"><svg class="sb" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zm-5 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm0 16a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-8a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg><svg class="sv" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg><span id="pbv"></span></button><input type="range" id="pbvr" class="vrl" min="0" max="100" step="1" aria-label="Volume"><button type="button" id="pbmo" title="More" aria-label="More" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg></button></div>
 <div class="card nowc" data-page="now" id="nowc">
  <div class="nhead" ><button type="button" id="nback" title="Close the player" aria-label="Close the player"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg></button><span id="nst"></span></div>
- <div class="head"><div class="art"><i class="wvm" aria-hidden="true"><svg viewBox="1.15 1.15 29.7 29.7"><path d="M-11.5 21.2C-9.5 21.2 -8 10.8 -6 10.8C-4 10.8 -2.5 21.2 -0.5 21.2C1.5 21.2 3 10.8 5 10.8C7 10.8 8.5 21.2 10.5 21.2C12.5 21.2 14 10.8 16 10.8C18 10.8 19.5 21.2 21.5 21.2C23.5 21.2 25 10.8 27 10.8C29 10.8 30.5 21.2 32.5 21.2C34.5 21.2 36 10.8 38 10.8C40 10.8 41.5 21.2 43.5 21.2"/><circle cx="16" cy="16" r="14"/></svg></i><img id="art" alt="" onload="this.style.visibility='visible';this.parentNode.classList.add('has')" onerror="this.style.visibility='hidden';this.parentNode.classList.remove('has')"></div>
- <div class="meta"><div id="title">-</div><div id="artist"></div><div id="album"></div><div class="mline"><span id="year"></span><span id="genre" class="gl"></span><span id="label"></span></div><div class="rline"><div class="rate srate" id="rate"></div><button id="fav" onclick="act('fav')" aria-label="Favourite"><svg viewBox="0 0 24 24"><path d="M12 20.6C7.6 17 2.9 13.3 2.9 8.9 2.9 6.2 5 4.3 7.4 4.3 9.3 4.3 11 5.3 12 7.1 13 5.3 14.7 4.3 16.6 4.3 19 4.3 21.1 6.2 21.1 8.9 21.1 13.3 16.4 17 12 20.6Z"/></svg></button></div><span id="srcb" class="srcb"></span></div></div>
+ <div class="head"><div class="art"><i class="wvm" aria-hidden="true"><svg viewBox="1.15 1.15 29.7 29.7"><path d="M-11.5 21.2C-9.5 21.2 -8 10.8 -6 10.8C-4 10.8 -2.5 21.2 -0.5 21.2C1.5 21.2 3 10.8 5 10.8C7 10.8 8.5 21.2 10.5 21.2C12.5 21.2 14 10.8 16 10.8C18 10.8 19.5 21.2 21.5 21.2C23.5 21.2 25 10.8 27 10.8C29 10.8 30.5 21.2 32.5 21.2C34.5 21.2 36 10.8 38 10.8C40 10.8 41.5 21.2 43.5 21.2"/><circle cx="16" cy="16" r="14"/></svg></i><img id="art" alt="" onload="this.style.visibility='visible';this.parentNode.classList.add('has');this.parentNode.classList.toggle('tiny',this.naturalWidth<200&amp;&amp;this.naturalHeight<200);this.style.setProperty('--nw',this.naturalWidth)" onerror="this.style.visibility='hidden';this.parentNode.classList.remove('has')"></div>
+ <div class="meta"><div id="title">-</div><div id="artist"></div><div id="album"></div><div id="livi"></div><div class="mline"><span id="year"></span><span id="genre" class="gl"></span><span id="label"></span></div><div class="rline"><div class="rate srate" id="rate"></div><button id="fav" onclick="act('fav')" aria-label="Favourite"><svg viewBox="0 0 24 24"><path d="M12 20.6C7.6 17 2.9 13.3 2.9 8.9 2.9 6.2 5 4.3 7.4 4.3 9.3 4.3 11 5.3 12 7.1 13 5.3 14.7 4.3 16.6 4.3 19 4.3 21.1 6.2 21.1 8.9 21.1 13.3 16.4 17 12 20.6Z"/></svg></button></div><span id="srcb" class="srcb"></span></div></div>
  <div class="seek" id="seek"><canvas id="wave"></canvas><div class="bar"><div id="fill"></div></div><div id="knob"></div></div>
  <div class="times"><span id="pos">-</span><span id="left">-</span></div>
  <div id="livb"><b id="livt">Live</b><button type="button" id="liva" class="hs">Follow</button></div>
@@ -5625,6 +5660,7 @@ body #vlan{margin-left:auto;flex:none;width:auto;height:var(--h-in);padding:0 34
   <button type="button" id="vob" class="rb sm vob hid" aria-label="Hold and speak"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg></button>
  </div>
  <div class="seg ntabs" id="ntabs"><button type="button" data-p="more"><svg class="hi" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 10.5h2V17h-2zM11 7h2v2h-2zM12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16z"/></svg><span>Details</span></button><button type="button" data-p="queue"><svg class="hi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h12v2H4zM4 11h12v2H4zM4 16h8v2H4zM15 14.5v6l5-3z"/></svg><span>Queue</span></button><button type="button" data-p="lyrics"><svg class="hi" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 3H4a2 2 0 0 0-2 2v16l4-4h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 12H5.2L4 16.2V5h16v10zM7 7h10v2H7zM7 11h7v2H7z"/></svg><span>Lyrics</span></button><button type="button" data-p="dj"><svg class="hi" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v12h16V6H4zM10 7.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zm0 3.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM17 7h1.5v5.2l-3.2 3.3-1.05-1.05 2.75-2.85V7z"/></svg><span id="djn">DJ</span></button><button type="button" id="nsng" onclick="busy(this,'trackradio')"><svg class="hi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg><span>Similar songs</span></button><button type="button" id="nalb" onclick="busy(this,'albumradio')"><svg class="hi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 14.5c-2.49 0-4.5-2.01-4.5-4.5S9.51 7.5 12 7.5s4.5 2.01 4.5 4.5-2.01 4.5-4.5 4.5zm0-5.5c-.55 0-1 .45-1 1s.45 1 1 1 1-.45 1-1-.45-1-1-1z"/></svg><span>Similar albums</span></button><button type="button" id="nsp" aria-haspopup="dialog"><svg class="hi" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zm-5 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm0 16a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-8a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg><span id="nspn">Speaker</span></button></div>
+ <div id="lvw" class="hid"><h2>Your stations</h2><div class="hrow" id="lvs"></div></div>
  <div class="nx" id="nx"></div>
  <div id="p-dj" class="hid" role="radiogroup" aria-label="Guest DJ"></div>
  <div id="p-queue" class="hid">
@@ -5711,7 +5747,7 @@ body #vlan{margin-left:auto;flex:none;width:auto;height:var(--h-in);padding:0 34
 </div>
 <audio id="au" preload="none"></audio>
 <div class="card grp1 srcc" id="srcc" data-page="library"><div class="srch"><input id="q" type="search" placeholder="Search music, podcasts and radio" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"><div class="seg"><button data-m="all" class="on">All</button><button data-m="aq">Artist</button><button data-m="lq">Album</button><button data-m="sq">Song</button><button data-m="pod">Podcast</button><button data-m="rad">Radio</button></div></div>
-<div id="radf" class="hid"><select id="radc" aria-label="Country"><option value="">Any country</option></select><select id="radg" aria-label="Genre"><option value="">Any genre</option></select><select id="radp" aria-label="State or province" class="hid"><option value="">Any state or province</option></select></div>
+<div id="radf" class="hid"><select id="radc" aria-label="Country"><option value="">Any country</option></select><select id="radg" aria-label="Genre"><option value="">Any genre</option></select><select id="radp" aria-label="State or province" class="hid"><option value="">Any state or province</option></select><div class="rsr"><select id="rado" aria-label="Sort by"><option value="popular">Sort by: Popularity</option><option value="name">Sort by: Name</option><option value="quality">Sort by: Sound quality</option></select><button type="button" id="radd"></button></div></div>
 <div class="brw">
 <div class="tabs"><button data-d="ged">Genres</button><button data-d="syd">Styles</button><button data-d="mod">Moods</button></div>
 <div class="tabs" id="libtabs"></div><div class="tabs hid" id="foltabs"></div></div>
@@ -5735,7 +5771,7 @@ body #vlan{margin-left:auto;flex:none;width:auto;height:var(--h-in);padding:0 34
 <section id="h-re" class="hid"><div class="hrh"><h2>History</h2></div><div class="hre hrow" id="hre"></div></section></div>
 <div class="card grp1" data-page="stations"><div id="stations"></div>
 <div class="gadd"><button type="button" id="gnew" class="hs">+ New group</button></div></div>
-<div class="card grp1 homec" data-page="library stations" id="radfc"><section><h2 class="gh gf" data-f="radio"><i>Internet radio</i><em></em><button type="button" class="ghc" aria-expanded="true" aria-label="Show or hide Internet radio"><svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5z"/></svg></button></h2><div class="hre" id="rshows"></div></section></div>
+<div class="card grp1 homec" data-page="library stations" id="radfc"><section><h2 class="gh gf" data-f="radio"><i>Internet radio</i><em></em><div class="rsw hid" id="rsw"><button type="button" class="rso" id="rso" title="Sort the stations" aria-haspopup="menu" aria-expanded="false"></button><button type="button" class="rso" id="rsup"></button></div><button type="button" class="ghc" aria-expanded="true" aria-label="Show or hide Internet radio"><svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5z"/></svg></button></h2><div class="hre" id="rshows"></div></section></div>
 <div class="card grp1 homec" data-page="library stations" id="podc"><section><h2 class="gh gf" data-f="podcasts"><i>Podcasts</i><em></em><button type="button" class="ghc" aria-expanded="true" aria-label="Show or hide Podcasts"><svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5z"/></svg></button></h2>
 <div class="hre" id="pshows"></div><div id="pshow" class="hid"></div></section></div>
 <div id="lb"><img id="lbi" alt=""></div>
@@ -5912,7 +5948,7 @@ function drawHome(){const s=window.S;if(!HM||!s||!s.stations)return;
  const at=$('hre').scrollLeft;$('hre').innerHTML=HM.recent.map((x,i)=>{const j=x.t.indexOf(' - '),a=j>0?x.t.slice(0,j):'',t=j>0?x.t.slice(j+3):x.t;return '<button type="button" class="hr" data-i="'+i+'" title="Play '+esc(x.t)+(x.next?' next':'')+'"><span class="ha">'+artImg(x.rk,x.art)+'</span><b>'+esc(t)+'</b><span>'+esc(a)+'</span></button>';}).join('');
  [...$('hre').children].forEach(b=>b.onclick=()=>act(HM.recent[+b.dataset.i].act));$('hre').scrollLeft=at;hrEnds();}
 /* each part of Home is one row: swipe it, or take hold of it with the mouse and slide */
-const HROWS=['hst','hgo','hmx','hlk','hnw','hre'];
+const HROWS=['lvs','hst','hgo','hmx','hlk','hnw','hre'];
 function hrEnds(){HROWS.forEach(k=>{const r=$(k);r.classList.toggle('ml',r.scrollLeft>3);r.classList.toggle('mr',r.scrollLeft+r.clientWidth<r.scrollWidth-3);});}
 window.addEventListener('resize',hrEnds);
 HROWS.forEach(k=>{const r=$(k);r.addEventListener('scroll',hrEnds,{passive:true});let x0=null,from=0,v=0,px=0,pt=0,slid=false;
@@ -5967,14 +6003,15 @@ $('rshows').onclick=async e=>{const b=e.target.closest('button');if(!b)return;if
  menu(b,[['Play',()=>act('liveplay?id='+b.dataset.more)],['Stop following',()=>radFollow(b.dataset.more,false),'Tap again to stop following']]);};
 'AD AE AF AG AI AL AM AO AR AT AU AW AZ BA BB BD BE BG BH BI BJ BM BO BQ BR BS BW BY CA CD CG CH CI CL CM CN CO CR CU CV CW CY CZ DE DK DM DO DZ EC EE EG ER ES ET FI FJ FO FR GB GD GE GH GI GL GN GP GR GT GU GY HK HN HR HT HU ID IE IL IM IN IQ IR IS IT JM JO JP KE KG KH KM KP KR KW KY KZ LB LC LI LK LR LT LU LV LY MA MC MD ME MG MK ML MM MN MO MQ MT MU MW MX MY MZ NA NC NG NI NL NO NP NZ OM PA PE PF PH PK PL PR PS PT PY QA RE RO RS RU RW SA SC SD SE SG SI SK SM SN SR SV SY TG TH TJ TN TR TT TW TZ UA UG US UY UZ VA VC VE VI VN XK YE ZA ZM ZW'
  .split(' ').map(c=>{let n=c;try{n=new Intl.DisplayNames(['en'],{type:'region'}).of(c)||c;}catch(e){}return [n,c];}).sort((a,b)=>a[0].localeCompare(b[0])).forEach(([n,c])=>$('radc').add(new Option(n,c)));
-const radKey=()=>[$('q').value.trim(),SM==='rad'?$('radc').value:'',SM==='rad'?$('radg').value:'',SM==='rad'?$('radp').value:''];
+const radKey=()=>[$('q').value.trim(),SM==='rad'?$('radc').value:'',SM==='rad'?$('radg').value:'',SM==='rad'?$('radp').value:'',SM==='rad'?radSort():''];
 /* the genres and places that the stations of the country give */
 let RMC=null;
 async function radMenus(){const c=$('radc').value;if(RMC===c)return;RMC=c;let d;try{d=await (await fetch('/api/radiomenus?c='+c)).json();}catch(e){RMC=null;return;}if($('radc').value!==c)return;
  const g=$('radg'),was=g.value;g.length=1;d.genres.forEach(n=>g.add(new Option(n,n)));if(was&&!d.genres.includes(was))g.add(new Option(was,was));g.value=was;
  const p=$('radp');p.length=1;d.places.sort((a,b)=>a.localeCompare(b)).forEach(n=>p.add(new Option(n,n)));p.classList.toggle('hid',!d.places.length);}
 const radNow=x=>{const s=window.S||{},l=s.radio&&s.live;return !!l&&(l.add?l.add===x.id:!!x.fol&&l.name===x.name);};
-const radRow=(x,art)=>'<div class="pr'+(radNow(x)?' on':'')+'"><button type="button" class="prp" data-play="'+esc(x.id)+'" title="Play '+esc(x.name)+'"><span class="ha">'+artImg(null,art)+'</span><span class="ht"><b>'+esc(x.name)+'</b><span>'+esc([x.about,x.tags].filter(Boolean).join(' \u00b7 '))+'</span></span></button><span class="btng"><button type="button" class="lpl'+(radNow(x)?' on':'')+'" data-play="'+esc(x.id)+'" title="'+(radNow(x)?'Playing now':'Play it now')+'" aria-label="Play '+esc(x.name)+'"><svg viewBox="0 0 24 24">'+PLAY+'</svg></button><button type="button" class="lfo'+(x.fol?' on':'')+'" data-fol="'+esc(x.id)+'" aria-pressed="'+!!x.fol+'" title="'+(x.fol?'Stop following':'Keep it with your internet radio, for the schedule and your stations')+'">'+(x.fol?'Following':'Follow')+'</button></span></div>';
+const radWords=x=>{const n=x.clicks?x.clicks.toLocaleString()+(x.clicks===1?' listen':' listens')+' a day':'';return ($('rado').value==='popular'?[n,x.about,x.tags]:[x.about,n,x.tags]).filter(Boolean).join(' \u00b7 ');};
+const radRow=(x,art)=>'<div class="pr'+(radNow(x)?' on':'')+'"><button type="button" class="prp" data-play="'+esc(x.id)+'" title="Play '+esc(x.name)+'"><span class="ha">'+artImg(null,art)+'</span><span class="ht"><b>'+esc(x.name)+'</b><span>'+esc(radWords(x))+'</span></span></button><span class="btng"><button type="button" class="lpl'+(radNow(x)?' on':'')+'" data-play="'+esc(x.id)+'" title="'+(radNow(x)?'Playing now':'Play it now')+'" aria-label="Play '+esc(x.name)+'"><svg viewBox="0 0 24 24">'+PLAY+'</svg></button><button type="button" class="lfo'+(x.fol?' on':'')+'" data-fol="'+esc(x.id)+'" aria-pressed="'+!!x.fol+'" title="'+(x.fol?'Stop following':'Keep it with your internet radio, for the schedule and your stations')+'">'+(x.fol?'Following':'Follow')+'</button></span></div>';
 function drawRad(){const k=radKey(),q=k[0],pick=k[1]||k[2];$('srcc').classList.toggle('srpick',!!pick);/* a country or genre picked is a search as well */if(RF&&RF.k!==k.join('|'))RF=null;
  if(!radOn()||(q.length<2&&!pick)||/^https?:/i.test(q)){$('rads').innerHTML=SM==='rad'?'<div class="ngn">Live stations from all over the world. Type a name or a genre and press Enter, or pick a country or genre. With a country picked, a city finds its stations too. Play one straight away, or follow it to keep it here and on the Stations page. They are looked up in the free directory radio-browser.info.</div>':'';return;}
  const what=q?'\u201c'+esc(q)+'\u201d':'stations';let h='';
@@ -5984,15 +6021,28 @@ function drawRad(){const k=radKey(),q=k[0],pick=k[1]||k[2];$('srcc').classList.t
  else{const few=SM==='all'?RF.rows.slice(0,4):RF.rows,now=((window.S||{}).stations||[]).find(x=>x.cur);
   h=few.map(x=>radRow(x,/^https:/.test(x.art)?x.art:'')).join('')||'<div class="ngn">No stations found</div>';
   if(RF.rows.length>few.length)h+='<button type="button" class="hs all" data-all="1">Show more stations</button>';
-  else if(RF.more&&SM==='rad')h+='<button type="button" class="hs all" data-more="1">'+(RF.busy?'Looking…':'Show more stations')+'</button>';}
+  else if(RF.more&&SM==='rad')h+='<button type="button" class="hs all" data-more="1">'+(RF.busy?'Looking…':'Show more stations')+'</button>';else if(RF.most&&SM==='rad')h+='<div class="ngn">These are the '+RF.most+' most popular ones. Search for more words, or pick a country or genre, to find others.</div>';}
  $('rads').innerHTML=h;}
 async function lookRad(more){const k=radKey();if(!radOn()||(k[0].length<2&&!k[1]&&!k[2])||/^https?:/i.test(k[0]))return;
  if(!more&&RF&&RF.k===k.join('|')&&!RF.error)return;const me=RF=more?RF:{k:k.join('|'),skip:0};if(more){if(me.busy)return;me.busy=true;me.skip+=30;}drawRad();
- const d=await podGet('/api/radiofind?q='+encodeURIComponent(k[0])+'&c='+k[1]+'&g='+encodeURIComponent(k[2])+'&p='+encodeURIComponent(k[3])+'&skip='+me.skip);if(RF!==me)return;me.busy=false;
- if(d.error)me.error=d.error;else{const have=new Set((me.rows||[]).map(x=>x.id));me.rows=(me.rows||[]).concat(d.rows.filter(x=>!have.has(x.id)));me.more=d.more;}drawRad();}
+ const d=await podGet('/api/radiofind?q='+encodeURIComponent(k[0])+'&c='+k[1]+'&g='+encodeURIComponent(k[2])+'&p='+encodeURIComponent(k[3])+'&s='+k[4]+'&skip='+me.skip);if(RF!==me)return;me.busy=false;
+ if(d.error)me.error=d.error;else{const have=new Set((me.rows||[]).map(x=>x.id));me.rows=(me.rows||[]).concat(d.rows.filter(x=>!have.has(x.id)));me.more=d.more;me.most=d.most;}drawRad();}
+/* sort by: each way starts at its most useful end; with ~ it is the other way round. [name, that way, the other way, is it rising] */
+const RSO={name:['Name','A to Z','Z to A',1],recent:['Recently played','Last played first','Longest ago first',0],popular:['Popularity','Most popular first','Least popular first',0],country:['Country','A to Z','Z to A',1],quality:['Sound quality','Best first','Lowest first',0]};
+const rsWay=(b,v)=>{const k=v.replace('~',''),f=v.endsWith('~'),o=RSO[k]||RSO.name,t=o[f?2:1];b.title=t+'. Tap to turn it round';b.setAttribute('aria-label',b.title);b.innerHTML='<svg viewBox="0 0 24 24"><path d="'+(!!o[3]!==f?'M4 12l1.41 1.41L11 7.83V20h2V7.83l5.58 5.59L20 12l-8-8-8 8z':'M20 12l-1.41-1.41L13 16.17V4h-2v12.17l-5.58-5.59L4 12l8 8 8-8z')+'"/></svg>';};
+let RSF='';{let v='';try{v=localStorage.getItem('hw-radsort')||'';}catch(e){}$('rado').value=v.replace('~','');if($('rado').selectedIndex<0)$('rado').value='popular';else if(v.endsWith('~'))RSF='~';rsWay($('radd'),$('rado').value+RSF);}
+const radSort=()=>{const v=$('rado').value+RSF;return v==='popular'?'':v;};
+const radResort=()=>{rsWay($('radd'),$('rado').value+RSF);try{localStorage.setItem('hw-radsort',$('rado').value+RSF);}catch(e){}drawRad();lookRad();};
+$('rado').onchange=()=>{RSF='';radResort();};$('radd').onclick=()=>{RSF=RSF?'':'~';radResort();};
+/* the order of the stations followed: the same on every device, and in the terminal */
+let RSN='';
+function rsoDraw(s){const v=s.radsort||'name',n=(RFO||[]).length>1,k=v+n;if(k===RSN)return;RSN=k;$('rsw').classList.toggle('hid',!n);$('rso').innerHTML='<i>Sort by:&nbsp;</i>'+(RSO[v.replace('~','')]||RSO.name)[0];rsWay($('rsup'),v);}
+const rsoSet=async v=>{await act('radiosort?by='+v);loadRads();};
+$('rso').onclick=()=>menu($('rso'),['name','recent','popular','country'].map(k=>[RSO[k][0],()=>rsoSet(k),'','','',((window.S||{}).radsort||'name').replace('~','')===k?'On':'']));
+$('rsup').onclick=()=>{const v=(window.S||{}).radsort||'name';rsoSet(v.endsWith('~')?v.slice(0,-1):v+'~');};
 ['radc','radg','radp'].forEach(i=>$(i).onchange=()=>{if(i==='radc'){$('radp').length=1;$('radp').classList.add('hid');radMenus();}drawRad();lookRad();});
 $('rads').onclick=async e=>{const b=e.target.closest('button');if(!b)return;
- if(b.dataset.look){lookRad();return;}if(b.dataset.all){const was=RF;setSM('rad');if(was&&!radKey()[1]&&!radKey()[2]){RF=was;drawRad();}else lookRad();return;}if(b.dataset.more){lookRad(true);return;}
+ if(b.dataset.look){lookRad();return;}if(b.dataset.all){const was=RF;setSM('rad');if(was&&!radKey()[1]&&!radKey()[2]&&!radKey()[4]){RF=was;drawRad();}else lookRad();return;}if(b.dataset.more){lookRad(true);return;}
  if(b.dataset.play){act('liveplay?id='+b.dataset.play);return;}
  const id=b.dataset.fol,x=((RF||{}).rows||RFO||[]).find(y=>y.id===id);if(!x)return;
  b.disabled=true;await radFollow(id,!x.fol);drawRad();};
@@ -6116,9 +6166,15 @@ let pbK=null,volHold=0,pbD=false;
 let LNOW='';
 function liveBar(s){const l=s.radio&&s.live,b=document.body.classList,k=l?(l.add||'')+l.name:'';if(k!==LNOW){LNOW=k;drawRfo();if(RF&&RF.rows)drawRad();}b.toggle('live',!!l);b.toggle('stream',!!l&&!l.mix);b.toggle('lon',!!l&&l.on&&!s.paused);b.toggle('lwait',!!l&&!l.on&&!s.paused);$('rep').disabled=!!l;
  $('ntabs').querySelectorAll('[data-p=queue],[data-p=lyrics]').forEach(x=>x.disabled=!!l&&!(l.mix&&x.dataset.p==='queue'));if(l&&(NTAB==='queue'&&!l.mix||NTAB==='lyrics'))nowTab('');
- if(!l)return;$('livt').textContent=s.paused?'Stopped':l.on?'Live':l.tries>2?'No answer, trying again':'Connecting…';$('liva').style.display=l.add?'':'none';}
+ if(!l)return;$('livt').textContent=s.paused?'Stopped':l.on?'Live':l.tries>2?'No answer, trying again':'Connecting…';$('liva').style.display=l.add?'':'none';
+ const st=s.site,i=esc([l.about,l.tags].filter(Boolean).join(' \u00b7 '))+(st?(l.about||l.tags?' \u00b7 ':'')+'<a href="'+esc(st.url)+'" target="_blank" rel="noopener noreferrer" title="Open '+esc(st.name)+' in a new tab">'+esc(st.name)+'</a>':'');if(i!==LVI){LVI=i;$('livi').innerHTML=i;}if(!l.mix)liveRow();}
+/* the stations followed, by name: the order that Previous and Next go through */
+let LVI='',LVK='';
+function liveRow(){if(!RFO){if(!liveRow.asked){liveRow.asked=1;loadRads();}return;}const x=[...RFO].sort((a,b)=>a.name.toLowerCase()<b.name.toLowerCase()?-1:1),k=JSON.stringify(x.map(y=>[y.id,y.name,radNow(y)]));if(k===LVK)return;LVK=k;$('lvw').classList.toggle('hid',x.length<2);
+ const b=$('lvs'),at=b.scrollLeft;b.innerHTML=x.map(y=>'<button type="button" class="hr'+(radNow(y)?' on':'')+'" data-play="'+esc(y.id)+'" title="Play '+esc(y.name)+'"><span class="ha">'+artImg(null,'/api/srcart?p='+encodeURIComponent(y.p))+'</span><b>'+esc(y.name)+'</b></button>').join('');b.scrollLeft=at;const n=b.querySelector('.on');if(n&&(n.offsetLeft-b.offsetLeft<b.scrollLeft||n.offsetLeft-b.offsetLeft+n.offsetWidth>b.scrollLeft+b.clientWidth))b.scrollLeft=n.offsetLeft-b.offsetLeft-(b.clientWidth-n.offsetWidth)/2;}
+$('lvs').onclick=e=>{const b=e.target.closest('.hr');if(b)act('liveplay?id='+b.dataset.play);};
 $('liva').onclick=()=>{const l=(window.S||{}).live;if(l&&l.add)radFollow(l.add,true);};
-function bar(s){VOB.forEach(b=>b.classList.toggle('hid',!s.voice));scope(s);document.body.classList.toggle('playing',!!s.radio&&!s.paused);if(document.body.classList.contains('playing'))document.querySelector('.brand .lw').classList.add('mv');const r=s.rows||{},t=s.title||(s.radio?'-':'Radio is off');$('pbt').textContent=t;if(!pbD)$('pbs').textContent=s.radio&&s.live&&!s.paused&&!s.live.on?(s.live.tries>2?'Not answering, trying again':'Connecting…'):s.artist||(s.live&&s.title!==s.live.name?s.live.name:'')||(s.radio?'':'Tap play to start');$('pbk').classList.toggle('no',!s.dur||!s.radio);
+function bar(s){rsoDraw(s);VOB.forEach(b=>b.classList.toggle('hid',!s.voice));scope(s);document.body.classList.toggle('playing',!!s.radio&&!s.paused);if(document.body.classList.contains('playing'))document.querySelector('.brand .lw').classList.add('mv');const r=s.rows||{},t=s.title||(s.radio?'-':'Radio is off');$('pbt').textContent=t;if(!pbD)$('pbs').textContent=s.radio&&s.live&&!s.paused&&!s.live.on?(s.live.tries>2?'Not answering, trying again':'Connecting…'):s.artist||(s.live&&s.title!==s.live.name?s.live.name:'')||(s.radio?'':'Tap play to start');$('pbk').classList.toggle('no',!s.dur||!s.radio);
  $('pbpp').innerHTML=s.paused||!s.radio?PLAY:s.live?STOP:PAUSE;if(!pbD)$('pbf').style.width=(s.pos!=null&&s.dur?Math.min(100,s.pos/s.dur*100):0)+'%';
  const ak=artOf(s);document.body.classList.toggle('talk',!!s.show);if(ak!==pbK){pbK=ak;const im=$('pba');artFade(im,ak);if(ak){im.style.visibility='hidden';im.src=ak;}else{im.style.visibility='hidden';im.removeAttribute('src');}if(VIEW==='home')setTimeout(loadHome,1500);}
  const v=$('vol').textContent,n=parseInt(v,10);$('pbv').textContent=(s.listen?(want?'Here':'Browser'):(s.scur||'Speaker'))+(isNaN(n)?'':', '+n+'%');
@@ -7476,7 +7532,7 @@ class H(BaseHTTPRequestHandler):
             q = urllib.parse.parse_qs(self.path.split('?', 1)[1])
             v = lambda k: q.get(k, [''])[0]
             try:
-                d = lrad().find(v('q'), v('c'), v('g'), int(v('skip') or 0), v('p'))
+                d = lrad().find(v('q'), v('c'), v('g'), int(v('skip') or 0), v('p'), v('s'))
             except Exception as e:
                 print('radio directory:', type(e).__name__, flush=True)
                 d = {'error': 'The radio directory gave no answer. Try again later'}
@@ -7829,6 +7885,8 @@ class H(BaseHTTPRequestHandler):
             elif a.startswith('adventure?'):
                 qs = urllib.parse.parse_qs(a.split('?', 1)[1])
                 msg = do_adventure(qs.get('to', [''])[0], qs.get('from', [''])[0])
+            elif a.startswith('radiosort?'):
+                msg = lrad().sort_by(urllib.parse.parse_qs(a.split('?', 1)[1]).get('by', [''])[0])
             elif a.startswith('dj/'):
                 msg = dj_set(a.split('/', 1)[1])
             elif a.startswith('mix?'):
@@ -8106,6 +8164,8 @@ def recent_watch():
             continue
         try:
             uuid = lrad().stations().get(sources.parts(path)[1], {}).get('uuid') if sources.live(path) else None
+            if uuid:
+                lrad().played(sources.parts(path)[1])
             recent_add(path, R['label'](path), R['rk_map']().get(path), R['current'](), **({'uuid': uuid} if uuid else {}))
         except Exception as e:
             print('recently played:', type(e).__name__, flush=True)

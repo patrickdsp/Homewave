@@ -17,7 +17,7 @@ FREE, FREE_ALL = 5, 50  # wrong tries before there is a wait: from one address, 
 OPEN = re.compile(r'''(pin | pinlock | voice | voiceon | voiceoff | voicesay\?.*
     | prev | next | pause | shuffle | reshuffle | repeat | back10 | fwd10 | back2 | fwd2 | albumradio | trackradio | author
     | (station|seekto|qplay|play|album|artist|listen|listenstart|dj|mslog)/.*
-    | (song|foldersong|folderplay|authorplay|tag|artistname|adventure|mix|podplay|podqueue|podmark|liveplay|homehide)\?.*
+    | (song|foldersong|folderplay|authorplay|tag|artistname|adventure|mix|podplay|podqueue|podmark|liveplay|homehide|radiosort)\?.*
     | listenoff\?id=[^&]+)''', re.X | re.S)
 # what can be locked or left open: key, name, where it is listed, what it answers to, and what only it reads.
 # Setting the PIN and these choices is in none of them: that always needs the PIN
