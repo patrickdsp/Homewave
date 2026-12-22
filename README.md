@@ -1,4 +1,4 @@
-# Homewave 2.5.1
+# Homewave 2.5.2
 
 **[Download the latest version](https://github.com/patrickdsp/Homewave/releases/latest)** · **[Installation](#download--installation)** · **[Website](https://patrickdsp.github.io/Homewave/)** · **[Home Assistant](https://github.com/patrickdsp/homewave-ha)**
 
@@ -185,6 +185,15 @@ Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/p
 [Troubleshooting](https://github.com/patrickdsp/Homewave/wiki/Troubleshooting) when something does not work.
 
 ## Changelog
+
+**2.5.2** (2026-12-22)
+
+*Added*
+- Pick the music libraries that Homewave uses, of your Plex server and of others, and change them later (Settings > Audio Sources)
+
+*Changed*
+- Local folders are in the list of audio sources, with a window of their own to add and remove them
+- Playlist stations are now called Plex playlists as stations
 
 **2.5.1** (2026-12-22)
 

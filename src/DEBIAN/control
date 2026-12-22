@@ -1,5 +1,5 @@
 Package: homewave
-Version: 2.5.2~dev3
+Version: 2.5.2
 Section: sound
 Priority: optional
 Architecture: all
