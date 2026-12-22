@@ -3391,7 +3391,7 @@ def do_rebuild_caches():
     if st in ('activating', 'active', 'reloading'):
         return 'Already rebuilding'
     r = systemctl('start', '--no-block', 'homewave-refresh.service')
-    return 'Rebuilding years, stations and caches. This takes a few minutes.' if r and r.returncode == 0 else 'Could not start the rebuild'
+    return 'Rebuilding stations and track lists. This takes a few minutes.' if r and r.returncode == 0 else 'Could not start the rebuild'
 
 
 def do_clear_cache():
@@ -5832,7 +5832,7 @@ body #vlan{margin-left:auto;flex:none;width:auto;height:var(--h-in);padding:0 34
 <div id="pnal"></div>
 </div></details>
 <details data-k="tls"><summary><span class="an">Maintenance</span><span class="as" id="sum-tls"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab" id="tlp">
-<div class="tlg"><button type="button" data-a="restartradio" title="Stop and start the radio, keeping your place">Restart radio</button><button type="button" data-a="restartweb" title="Restart this web page's server">Restart web page</button><button type="button" data-a="updatestations" title="Read genres and styles from Plex and update the stations you have not edited">Update stations</button><button type="button" data-a="rebuildcaches" title="Read years, update stations and rebuild every station's track list (also runs daily at 05:00)">Rebuild caches</button><button type="button" data-a="clearcache" title="Remove song lists, podcast pictures, spoken answers and temporary files. They are made again when they are needed. Your stations, pictures, places and settings stay">Clear cache</button></div>
+<div class="tlg"><button type="button" data-a="restartradio" title="Stop and start the radio, keeping your place">Restart radio</button><button type="button" data-a="restartweb" title="Restart this web page's server">Restart web page</button><button type="button" data-a="updatestations" title="Read genres and styles from Plex and update the stations you have not edited">Update stations</button><button type="button" data-a="rebuildcaches" title="Update stations and rebuild every station's track list (also runs daily at 05:00)">Rebuild caches</button><button type="button" data-a="clearcache" title="Remove song lists, podcast pictures, spoken answers and temporary files. They are made again when they are needed. Your stations, pictures, places and settings stay">Clear cache</button></div>
 <div class="bkr"><span class="bkt">Settings backup</span><div class="btng"><button type="button" id="bkd">Back up</button><button type="button" id="bkf">Restore…</button><button type="button" id="bku" class="hid" title="Put the settings back as they were before the last restore">Undo</button></div><input type="file" id="bki" class="hid" aria-label="Backup file"></div>
 <div id="bko" class="hid"><p id="bkw"></p><div class="btng"><button type="button" id="bkn">Cancel</button><button type="button" id="bky">Restore</button></div></div>
 <div class="ngn" id="bkh">Stations, groups, schedule, playback, speakers, podcasts, internet radio and your colours. Passwords and the Plex sign-in are never in a backup.</div>

@@ -177,7 +177,7 @@ Lyrics from Plex's online service need Plex Pass; lyric files (`.lrc`) next to y
 |---|---|
 | `homewave` | show the radio in the terminal |
 | `homewave-setup` | run setup again, or one part of it: `libraries`, `stations`, `speakers`, `network`, `ports`, `schedule`, `night`, `folders`, `servers`, `voice` or `signin` |
-| `homewave-recache` | rebuild years, stations and track lists |
+| `homewave-recache` | rebuild stations and track lists |
 | `homewave-report` | a report to paste when asking for help, with passwords left out |
 | `homewave-uninstall` | turn off the radio and uninstall |
 
