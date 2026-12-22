@@ -623,6 +623,19 @@ def count_tags():
             print('tag counts failed:', type(e).__name__, str(e)[:80], flush=True)
         time.sleep(86400)
 
+def lists_ahead():
+    """Read the lists of artists, albums, genres, styles and moods before someone opens them: with a big library that takes seconds.
+    Again twice a day, so that they never get so old (a day, see _cached) that the page waits for new ones."""
+    time.sleep(6)
+    while True:
+        try:
+            for fn in (artists, albums, lambda: tag_list('genre'), lambda: tag_list('style'), lambda: tag_list('mood')):
+                fn()
+            time.sleep(12 * 3600)
+        except Exception:
+            time.sleep(120)  # Plex is away: until it is back they are read when they are opened
+
+
 TAGSECS = [l['id'] for l in radiocfg.music()]
 
 def tag_list(kind):
@@ -2162,12 +2175,14 @@ def night_sync():
             os.remove(f)
         print('night mode', 'on' if inwin else 'off', 'by schedule', flush=True)
     NIGHT_LAST[0] = inwin
-    want = os.path.exists(CFG + '/night') and not os.path.exists(LISTEN) and radio_on(False)
     try:
         have = 'night' in json.dumps(R['q']('af') or [])
     except Exception:
-        return
-    flt = night_filter()
+        return  # nothing plays
+    flt, want = night_filter(), os.path.exists(CFG + '/night') and not os.path.exists(LISTEN)
+    if want and have and NIGHT_AF[0] in (None, flt):
+        return  # as it should be; this is looked at every second
+    want = want and radio_on(False)
     if want and have and NIGHT_AF[0] not in (None, flt):
         R['send'](['af', 'remove', '@night'])  # gain or frequency changed: put it back with the new values
         have = False
@@ -3593,7 +3608,7 @@ def bt_list():
         v2names |= {n.lower() for n in radiocfg.airplay2_found()}
     air = [a for a in air if a.get('v2') or a['name'].lower() not in v2names]
     out = []
-    lines, cast = radiocfg.line_outputs(), googlecast.found()
+    lines, cast = radiocfg.line_outputs(), googlecast.found(wait=False)  # the page asks again every few seconds
     aes = radiocfg.output_mode() == 'aes67'
     if aes:  # AirPlay is switched off: no AirPlay speakers to add
         air, here, ips = [], set(), {}
@@ -8705,6 +8720,7 @@ def recent_item(x, lib):
 
 
 threading.Thread(target=count_tags, daemon=True).start()
+threading.Thread(target=lists_ahead, daemon=True).start()
 threading.Thread(target=recent_watch, daemon=True).start()
 threading.Thread(target=suggest_watch, daemon=True).start()
 threading.Thread(target=pics_watch, daemon=True).start()

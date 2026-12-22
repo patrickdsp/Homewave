@@ -26,8 +26,13 @@ _SEEN = [0, {}]
 _SLOCK = threading.Lock()
 
 
-def found(max_age=60):
-    """Cast devices with sound on the network: {id: {'name', 'model', 'ip', 'port'}}, from avahi."""
+def found(max_age=60, wait=True):
+    """Cast devices with sound on the network: {id: {'name', 'model', 'ip', 'port'}}, from avahi. With none around, looking takes
+    a second. wait=False: what was found last, at once; when that is old, a look in the background for the next time."""
+    if not wait:
+        if time.time() - _SEEN[0] >= max_age and not _SLOCK.locked():
+            threading.Thread(target=found, args=(max_age,), daemon=True).start()
+        return _SEEN[1]
     with _SLOCK:
         if time.time() - _SEEN[0] < max_age:
             return _SEEN[1]

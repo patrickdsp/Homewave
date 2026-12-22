@@ -4,13 +4,20 @@ The program uses fixed places (/opt/homewave, /tmp/radio...). The copy points th
 and stand-ins replace systemctl, pactl, bluetoothctl and the like, so a test never touches a Homewave that is
 running on the same computer.
 """
-import json, os, re, shutil, socket, ssl, subprocess, sys, tempfile, threading, time, urllib.parse, urllib.request
+import ast, json, os, re, shutil, socket, ssl, subprocess, sys, tempfile, threading, time, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from xml.sax.saxutils import quoteattr
 
 SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src/opt/homewave')
 STUBS = ('systemctl', 'pactl', 'bluetoothctl', 'avahi-publish', 'avahi-browse', 'mpv', 'sudo', 'pw-dump',
          'btmgmt', 'hciconfig', 'hcitool', 'parec', 'dpkg-query', 'journalctl')
+
+
+def functions(*names, src=SRC):
+    """These functions of the web page's program on their own, to run with exec."""
+    with open(src + '/radio-gui', encoding='utf-8') as f:
+        tree = ast.parse(f.read())
+    return compile(ast.Module([n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in names], []), 'radio-gui', 'exec')
 
 
 def track(key, artist, album, n, year, genre='Jazz', by=''):

@@ -1,6 +1,6 @@
 """A genre, style or mood with many songs starts with a few of them, and the rest comes behind."""
 import json, os, random, shutil, signal, socket, subprocess, sys, time, unittest, urllib.parse
-from harness import Plex, Sandbox, track
+from harness import Plex, Sandbox, functions, track
 
 MPV = '/usr/bin/mpv'
 
@@ -120,6 +120,28 @@ class Quick(unittest.TestCase):
         self.until(lambda: self.ask('get_property', 'time-pos'))
         self.assertEqual(self.ask('get_property', 'path'), song)
         self.assertEqual(len(self.names()), 150)
+
+
+class Ahead(unittest.TestCase):
+    def test_the_lists_are_read_before_someone_opens_them(self):
+        read, slept, away = [], [], [2]
+
+        def sleep(s):
+            slept.append(s)
+            if len(slept) > 4:
+                raise SystemExit  # the test is over
+
+        def albums():
+            if away[0]:
+                away[0] -= 1
+                raise OSError('Plex is away')
+            read.append('albums')
+        g = {'time': type('T', (), {'sleep': staticmethod(sleep)}), 'artists': lambda: read.append('artists'), 'albums': albums, 'tag_list': read.append}
+        exec(functions('lists_ahead'), g)
+        with self.assertRaises(SystemExit):
+            g['lists_ahead']()
+        self.assertEqual(['artists', 'artists'] + ['artists', 'albums', 'genre', 'style', 'mood'] * 2, read)
+        self.assertEqual([6, 120, 120, 43200, 43200], slept)  # soon after the start, again when Plex was away, then twice a day
 
 
 if __name__ == '__main__':

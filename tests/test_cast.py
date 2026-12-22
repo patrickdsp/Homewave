@@ -226,12 +226,18 @@ class Page(unittest.TestCase):
         os.makedirs(b.dir + '/pw')
         b.env['CASTDIR'] = b.dir + '/pw'
         b.stub('pactl', PACTL)
-        b.stub('avahi-browse', '#!/bin/sh\n[ "$2" = _googlecast._tcp ] && cat <<X\n'
+        b.stub('avahi-browse', '#!/bin/sh\n[ "$2" = _googlecast._tcp ] && sleep 1 && cat <<X\n'
                '=;eth0;IPv4;x;_googlecast._tcp;local;x.local;127.0.0.1;9;"id=AB-12" "md=Nest Mini" "fn=Kitchen speaker" "ca=4"\nX\n')
         b.write('speakers.json', {'Bose': 'AA:BB:CC:DD:EE:01'})
         web = WebPlayer(b)
         self.addCleanup(web.close)
-        d = json.loads(web.get('/api/bt'))
+        took, d = [], {'cast': []}
+        while not d['cast'] and len(took) < 30:  # the page asks every few seconds, and does not wait for the search, which takes one
+            t = time.time()
+            d = json.loads(web.get('/api/bt'))
+            took.append(time.time() - t)
+            time.sleep(.2)
+        self.assertLess(max(took), .8, took)
         self.assertEqual([(x['mac'], x['name']) for x in d['cast']], [('cast:AB12', 'Kitchen speaker')])
         self.assertNotIn('cast_sink', open(b.dir + '/pw/calls').read())  # nothing is made before one is added
         self.assertEqual(web.post('btadd?mac=cast:nope&name=X')['status'], 'This speaker is not found on the network')
