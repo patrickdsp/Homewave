@@ -565,8 +565,8 @@ def setup_night():
 
 
 def setup_folders():
-    head('Music folders')
-    print('  Stations can play folders of music on this server, also when the music is not in Plex. Add one music folder or')
+    head('Local folders')
+    print('  Homewave can play music from folders on this server. Add one local folder or')
     print('  more, on any drive or mount. Homewave offers the folders in them, and can play nothing outside them.')
     print('  This is also in Settings on the web page, under Audio Sources.')
     radiocfg.save(C)  # what was changed so far: the music folders are saved one by one
@@ -575,7 +575,7 @@ def setup_folders():
         for n, r in enumerate(rs, 1):
             print(f"    {n}. {r}{'' if os.path.isdir(r) else '  (cannot be reached)'}")
         if not rs:
-            print('    None yet (folder stations are off).')
+            print('    None yet.')
         a = ask('  Path of a folder to add' + (', or a number to remove one' if rs else '') + ' (Enter: done)', '').strip()
         if not a:
             break

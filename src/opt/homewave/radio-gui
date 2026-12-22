@@ -2316,7 +2316,7 @@ def st_save(b):
     if fold:
         was = set(folders.ids(st_load().get(old))) if old else set()  # one that is away for now may stay
         if not set(fold) <= {x['id'] for x in folders.listing()} | was or len(fold) > 200:
-            return {'status': 'That folder is not there any more' if folders.roots() else 'Add a music folder in Settings first, under Audio Sources'}
+            return {'status': 'That folder is not there any more' if folders.roots() else 'Add a local folder in Settings first, under Audio Sources'}
     pos = [x for x in spec if not x.startswith(('-',) + radiocfg.LIMITS)]
     neg = [x for x in spec if x.startswith('-')]
     yrs = [x for x in spec if x.startswith(('years:', 'year:'))][:4]
@@ -5594,7 +5594,7 @@ body #vlan{margin-left:auto;flex:none;width:auto;height:var(--h-in);padding:0 34
 <div id="pinp" class="hid" role="dialog" aria-modal="true" aria-labelledby="pint"><form autocomplete="off"><b id="pint">Enter the PIN</b><input id="pini" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" aria-labelledby="pint"><p id="pine" role="alert"></p><button type="button" id="pinx">Cancel</button></form></div>
 <div class="card outc" data-page="settings"><div class="chips hid" id="chips"></div>
 <div class="acc hid" id="setl">
-<details data-k="src"><summary><span class="an">Audio Sources</span><span class="as" id="sum-src"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab"><div id="srcl"></div><div class="ngn" id="srcn"></div><div id="mfh">Music folders</div><div class="ngn">Stations can play these folders and what is in them, also music that is not in Plex.</div><div id="mfl"></div><button type="button" id="mfb" class="srab">Add a music folder</button>
+<details data-k="src"><summary><span class="an">Audio Sources</span><span class="as" id="sum-src"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab"><div id="srcl"></div><div class="ngn" id="srcn"></div><div id="mfh">Local Folders</div><div class="ngn">Stations can play these folders and what is in them.</div><div id="mfl"></div><button type="button" id="mfb" class="srab">Add a local folder</button>
 <div class="ngh">Playlist stations</div>
 <div class="ngn">Plex playlists to play as stations, at the top of the list.</div><div id="pll"></div>
 </div></details>
@@ -5685,7 +5685,7 @@ body #vlan{margin-left:auto;flex:none;width:auto;height:var(--h-in);padding:0 34
 <div class="hre" id="pshows"></div><div id="pshow" class="hid"></div></section></div>
 <div id="lb"><img id="lbi" alt=""></div>
 <div id="mfp" class="fpop hid" role="dialog" aria-modal="true" aria-labelledby="mfph"><div class="stedc">
- <h2 id="mfph">Add a music folder</h2>
+ <h2 id="mfph">Add a local folder</h2>
  <div id="mfw" class="fpw"></div><div id="mfl2" class="fpr"></div><div id="mfx"></div>
  <div class="sbtn"><span class="sp"></span><span class="btng"><button type="button" id="mfc">Cancel</button><button type="button" id="mfd" class="pri">Add this folder</button></span></div>
 </div></div>
@@ -6436,7 +6436,7 @@ function drawSrc(){const f=ED.fold,p=ED.plex,dec=/decade/.test($('stedh').textCo
  [...$('stsr').children].forEach(b=>{const on=b.dataset.v==='fold'?f:p;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);});$('stsrn').textContent=f&&p?'Songs from both are mixed':!f&&!p?(ED.pod.length?'Only what is picked below':'Pick Plex, Local Folders or both'):'';drawFol();
  $('stmus').style.display=['stsrw','stfol','stgen','stlw'].some(i=>$(i).style.display!=='none')?'':'none';}
 const folName=r=>r?r.split('/').pop():'All folders';
-function folChip(){if(!ED||!ED.fold)return;$('stfb').textContent=ED.canFol||ED.fol.length?'Choose folders':'Add a music folder in Settings';const by=Object.fromEntries((FOL||[]).map(r=>[r[0],r]));
+function folChip(){if(!ED||!ED.fold)return;$('stfb').textContent=ED.canFol||ED.fol.length?'Choose folders':'Add a local folder in Settings';const by=Object.fromEntries((FOL||[]).map(r=>[r[0],r]));
  $('stfi').innerHTML=ED.fol.map(i=>{const r=by[i];return '<span class="ch"><span><b>'+esc(r?folName(r[1]):FOL?'Folder not found':'\u2026')+'</b>'+(r?'<i>'+r[2].toLocaleString()+'</i>':'')+'</span><button type="button" data-f="'+i+'" aria-label="Remove">&times;</button></span>';}).join('')||'<span class="none">No folders chosen yet.</span>';}
 /* the folder browser: tick any number, in any folder; nothing changes in the station until Done */
 let FSEL=null,FTOP=0;
@@ -7891,7 +7891,7 @@ def skipped_read():
         if os.path.exists(p):
             return 'the file cannot be played'
         top = '/'.join(p.split('/')[:3])  # /mnt/music: the share, when the files are on another machine
-        return 'the file is gone' if os.path.isdir(top) and os.listdir(top) else 'the music folder cannot be reached'
+        return 'the file is gone' if os.path.isdir(top) and os.listdir(top) else 'the local folder cannot be reached'
     new = sorted(last, key=lambda p: -last[p])
     return {'n': len(new), 'ts': last[new[0]], 'songs': [[R['label'](p), why(p)] for p in new[:3]]}
 

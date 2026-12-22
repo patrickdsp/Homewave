@@ -329,7 +329,7 @@ def _tags(path, rel):
 def songs(want):
     """What a station plays, for radio.py: {files, titles, rk} of these folders (IDs) in order, and how many are gone."""
     if not roots():
-        raise LookupError('folder stations are not set up: add a music folder in Settings')
+        raise LookupError('there are no local folders: add one in Settings')
     try:
         rows = json.load(open(PLACES))
     except (OSError, ValueError):
@@ -349,7 +349,7 @@ def songs(want):
         if not ok(i) or len(found) == n and not any(x for _, x in _walk(rows[i])):
             gone.append(i)
     if want and not found and not all(os.path.isdir(r) for r in roots()):
-        raise LookupError('the music folder cannot be reached')
+        raise LookupError('the local folder cannot be reached')
     try:
         lib = json.load(open(radiocfg.CFG + '/cache/library.json'))
         lib, known = lib.get('rk') or {}, lib.get('titles') or {}

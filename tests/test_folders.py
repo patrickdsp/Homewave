@@ -67,7 +67,7 @@ class Folders(unittest.TestCase):
         self.station('Funk')
         env = dict(self.box.env, RADIO_STATION='mine', RADIO_WARM='1')
         run = lambda: subprocess.run([sys.executable, self.box.app + '/radio.py'], env=env, capture_output=True, text=True)
-        for root, said in ((None, 'not set up'), ('/', 'not set up'), ('../x', 'not set up'), (self.top + '/nowhere', 'cannot be reached')):
+        for root, said in ((None, 'no local folders'), ('/', 'no local folders'), ('../x', 'no local folders'), (self.top + '/nowhere', 'cannot be reached')):
             self.conf(root)
             r = run()
             self.assertNotEqual(0, r.returncode)

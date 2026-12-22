@@ -94,7 +94,7 @@ class Home(unittest.TestCase):
                 break
             time.sleep(0.1)
         self.assertEqual(k['n'], 4)  # not the one of over an hour ago
-        self.assertEqual([w for _, w in k['songs']], ['could not be opened', 'the music folder cannot be reached', 'the file is gone'])
+        self.assertEqual([w for _, w in k['songs']], ['could not be opened', 'the local folder cannot be reached', 'the file is gone'])
         with open(d + '/radio-skipped', 'w') as f:
             f.write(json.dumps({'ts': int(now), 'path': bad}) + '\n')
         for _ in range(50):
