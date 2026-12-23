@@ -3081,9 +3081,9 @@ def ha_set(on):
     return 'Home Assistant can find Homewave' if on == '1' else 'Homewave is no longer announced to Home Assistant'
 
 
-def voice_sound(m):
+def voice_sound(m, lower=True):
     """The next part of an answer, for the page; 'more' is what to ask for the part after it."""
-    b, more = voice.answers.wav(m, os.path.exists(LISTEN))
+    b, more = voice.answers.wav(m, lower and os.path.exists(LISTEN))
     return {'sound': base64.b64encode(b).decode(), 'more': more}
 
 
@@ -6426,6 +6426,11 @@ function waOut(){if(!SIL)return;const a=$('au');
  if(!sil){sil=true;a.loop=true;a.src=silence();}
  if(a.paused&&!window.MSPAUSE&&!(window.S||{}).paused)a.play().then(()=>{if(window.msReg)msReg();}).catch(()=>{});}
 function waStart(){if(!actx){actx=new AC();try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch(e){}}actx.resume();waOut();waFetch(0);waFetch(1);setTimeout(()=>{if(window.msReg)msReg();},1500);if(window.skSoon)skSoon();}
+/* how loud the music is that this browser plays: all the way, but for the time that someone speaks */
+const WAG=new WeakMap();let waLv=1,waLt=0;
+function waTo(cx){let g=WAG.get(cx);if(!g){g=cx.createGain();g.gain.value=waLv;g.connect(cx.destination);WAG.set(cx,g);}return g;}
+function waLevel(v,secs){clearTimeout(waLt);waLv=v;new Set([actx,...ACX]).forEach(cx=>{if(!cx||cx.state==='closed')return;const p=waTo(cx).gain,t=cx.currentTime;p.cancelScheduledValues(t);p.setValueAtTime(p.value,t);p.linearRampToValueAtTime(v,t+secs);});
+ if(v<1)waLt=setTimeout(()=>waLevel(1,.6),45000);}  // whatever happens, it comes back
 function waKill(){SRCS.forEach(x=>{try{x.stop();}catch(e){}});SRCS=[];wnext=[0,0];}
 async function waFetch(k){const c=new AbortController();wctl[k]=c;
  try{const r=await fetch(streamOf(k)+'&fmt=pcm',{signal:c.signal,cache:'no-store'});if(!r.ok)throw new Error('http '+r.status);
@@ -6436,7 +6441,7 @@ async function waFetch(k){const c=new AbortController();wctl[k]=c;
    const dv=new DataView(b.buffer,b.byteOffset,n*8),buf=cx.createBuffer(2,n,rate),L=buf.getChannelData(0),R=buf.getChannelData(1);
    for(let i=0;i<n;i++){L[i]=dv.getInt32(i*8,true)/2147483648;R[i]=dv.getInt32(i*8+4,true)/2147483648;}
    const now=cx.currentTime;if(wnext[k]<now+0.03)wnext[k]=now+(NOCU?0.25:0.4);if(wnext[k]-now>1.0)continue;
-   waOut();const x=cx.createBufferSource();x.buffer=buf;x.connect(cx.destination);x.onended=()=>{const j=SRCS.indexOf(x);if(j>=0)SRCS.splice(j,1);};x.start(wnext[k]);SRCS.push(x);wnext[k]+=buf.duration;}
+   waOut();const x=cx.createBufferSource();x.buffer=buf;x.connect(waTo(cx));x.onended=()=>{const j=SRCS.indexOf(x);if(j>=0)SRCS.splice(j,1);};x.start(wnext[k]);SRCS.push(x);wnext[k]+=buf.duration;}
  }catch(e){if(e&&e.name!=='AbortError'&&/createBuffer|NotSupported/i.test(String(e)+e.name))$('msg').textContent='This device cannot play the stream: '+e.name;}
  if(wctl[k]===c){wctl[k]=null;again2(k,k=>{if(!wctl[k]){actx.resume();waFetch(k);}});}}
 function waStop(){const c=wctl;wctl=[null,null];c.forEach(x=>x&&x.abort());listening=false;waKill();ACX.forEach(x=>x&&x.close());ACX=[null,null];if(SIL)$('au').pause();}
@@ -7351,41 +7356,53 @@ document.querySelector('.pbi').addEventListener('click',e=>{if(VIEW==='now'){e.p
 /* voice control: hold, speak, let go. The recording goes to this server and nowhere else; what was meant comes back as
    actions of this page, which are then done as if they were tapped */
 const VOB=[$('vob'),$('pbvo')],voCl=(on,...c)=>VOB.forEach(b=>c.forEach(x=>b.classList.toggle(x,on)));
-const VO={held:false,busy:false,st:null,cx:null,rec:null,raf:0,max:0,hide:0,ses:null,out:null,src:null,run:null,all:[]};
+const VO={held:false,busy:false,st:null,cx:null,rec:null,raf:0,max:0,hide:0,ses:null,out:null,src:null,run:null,all:[],here:false,calm:0,back:0};
+/* While the microphone is open, phones and tablets play everything as in a phone call: other speakers, another volume. A page has no say in
+   that. So the music that plays in this very browser is silent there, from just before until the usual sound is back, and an answer waits for
+   that too. On a computer the music goes down, as on a speaker */
+const PHONE=IOS||/Android/.test(navigator.userAgent),VODIM=.126,voHere=()=>want&&listening,voWait=ms=>new Promise(r=>setTimeout(r,ms));
+function voSound(t){try{const a=navigator.audioSession;if(!a)return;if(VO.ses===null)VO.ses=a.type;a.type=t;}catch(e){}}
+function voRest(){try{if(VO.ses!==null)navigator.audioSession.type=want?'playback':VO.ses;}catch(e){}VO.ses=null;}
+function voBack(){clearTimeout(VO.back);if(VO.here)VO.back=setTimeout(()=>{if(actx&&actx.state!=='running')actx.resume();waLevel(1,.6);},Math.max(0,VO.calm-performance.now()));}
 /* an answer spoken by this device: a browser only plays what a tap has allowed, so the player is opened when the button is touched */
 function voOpen(){try{if(!VO.out)VO.out=new (window.AudioContext||window.webkitAudioContext)();if(VO.out.state!=='running')VO.out.resume().catch(()=>{});}catch(e){}}
 function voQuiet(){VO.run=null;VO.src=null;VO.all.splice(0).forEach(s=>{try{s.stop();}catch(e){}});}
-async function voPlay(b64,more){voOpen();voQuiet();let end=0;const run=VO.run={};try{while(b64&&VO.run===run){
-  const rest=more?fetch('/api/voicesay?k='+encodeURIComponent(more),{method:'POST'}).then(r=>r.json()).catch(()=>({})):null;  // the next part, while this one is heard
+/* here: the music plays in this browser too, so the answer is as loud as that is set to, and the music goes down for it */
+async function voPlay(b64,more,here){voOpen();voQuiet();let end=0;const run=VO.run={};try{await voWait(Math.max(0,VO.calm-performance.now()));if(VO.run!==run)return;
+ voOpen();let to=VO.out.destination;if(here){clearTimeout(VO.back);waLevel(VODIM,.2);const v=parseInt($('vol').textContent,10);to=VO.out.createGain();to.gain.value=isNaN(v)?1:(v/100)**3;to.connect(VO.out.destination);}
+ while(b64&&VO.run===run){
+  const rest=more?fetch('/api/voicesay?'+(here?'at=here&':'')+'k='+encodeURIComponent(more),{method:'POST'}).then(r=>r.json()).catch(()=>({})):null;  // the next part, while this one is heard
   const b=await VO.out.decodeAudioData(Uint8Array.from(atob(b64),c=>c.charCodeAt(0)).buffer);if(VO.run!==run)return;
-  const s=VO.src=VO.out.createBufferSource();s.buffer=b;s.connect(VO.out.destination);s.onended=()=>{if(VO.src===s)VO.src=null;};
-  const at=Math.max(VO.out.currentTime,end);s.start(at);end=at+b.duration;VO.all.push(s);const j=rest?await rest:{};b64=j.sound;more=j.more;}}catch(e){VO.src=null;}}
+  const s=VO.src=VO.out.createBufferSource();s.buffer=b;s.connect(to);s.onended=()=>{if(VO.src===s)VO.src=null;};
+  const at=Math.max(VO.out.currentTime,end);s.start(at);end=at+b.duration;VO.all.push(s);const j=rest?await rest:{};b64=j.sound;more=j.more;}}catch(e){VO.src=null;}
+ if(VO.run===run){await voWait(VO.out?Math.max(0,end-VO.out.currentTime)*1000:0);if(VO.run===run){if(here)voBack();voRest();}}}
 function voSay(t,said,keep){clearTimeout(VO.hide);$('vop').classList.remove('hid','rec');$('vos').textContent=said?'You said: '+said:'';$('vot').textContent=t;if(!keep)VO.hide=setTimeout(()=>$('vop').classList.add('hid'),said?7000:5000);}
-const voMusic=on=>fetch('/api/voice'+(on?'on':'off'),{method:'POST'}).catch(()=>{});
+const voMusic=on=>fetch('/api/voice'+(on?'on'+(VO.here?'?here=1':''):'off'),{method:'POST'}).catch(()=>{});
 function voEnd(){clearTimeout(VO.max);cancelAnimationFrame(VO.raf);if(VO.st)VO.st.getTracks().forEach(t=>t.stop());VO.st=null;if(VO.cx)VO.cx.close().catch(()=>{});VO.cx=null;VO.rec=null;voCl(false,'rec','wait');
- try{if(VO.ses!==null)navigator.audioSession.type=VO.ses;}catch(e){}VO.ses=null;}
+ if(VO.ses!==null)voSound('playback');VO.calm=performance.now()+(PHONE?700:0);voBack();}
 async function voDown(){if(VO.held||VO.busy)return;voOpen();voQuiet();
  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.MediaRecorder){voSay('');$('vot').textContent=location.protocol==='http:'?'The microphone needs the https address: ':'This browser does not offer a microphone';
   if(location.protocol==='http:'){const a=document.createElement('a');a.href='https://'+location.host+'/#now';a.textContent='open it';$('vot').append(a);}return;}
- VO.held=VO.busy=true;voSay('One moment\u2026','',true);voCl(true,'wait');let st,music;
- try{if(navigator.audioSession&&navigator.audioSession.type!=='auto'){VO.ses=navigator.audioSession.type;navigator.audioSession.type='play-and-record';}}catch(e){}
+ VO.held=VO.busy=true;voSay('One moment\u2026','',true);voCl(true,'wait');let st,music;clearTimeout(VO.back);VO.here=voHere();
+ if(VO.here&&PHONE){waLevel(0,.06);await voWait(120);}
+ voSound('play-and-record');
  try{st=VO.st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});}
- catch(e){VO.held=VO.busy=false;voEnd();voSay(e.name==='NotAllowedError'?'The microphone is not allowed for this page':'No microphone: '+e.name);return;}
- if(!VO.held){VO.busy=false;voEnd();voSay('Hold the button while you speak');return;}
+ catch(e){VO.held=VO.busy=false;voEnd();voRest();voSay(e.name==='NotAllowedError'?'The microphone is not allowed for this page':'No microphone: '+e.name);return;}
+ if(!VO.held){VO.busy=false;voEnd();voRest();voSay('Hold the button while you speak');return;}
  try{const parts=[],rec=VO.rec=new MediaRecorder(st),t0=performance.now();
   const cx=VO.cx=new (window.AudioContext||window.webkitAudioContext)(),an=cx.createAnalyser(),d=new Float32Array(an.fftSize),bars=[...$('vol5').children];cx.createMediaStreamSource(st).connect(an);
   const tick=()=>{an.getFloatTimeDomainData(d);let m=0;for(const x of d)m=Math.max(m,Math.abs(x));bars.forEach((b,i)=>{b.style.height=3+Math.min(23,m*55*(1-Math.abs(i-3)*.2)*(.8+.2*Math.sin(performance.now()/90+i*2)))+'px';});VO.raf=requestAnimationFrame(tick);};
   rec.ondataavailable=e=>{if(e.data.size)parts.push(e.data);};
   rec.onstop=async()=>{const long=performance.now()-t0,b=new Blob(parts,{type:rec.mimeType});parts.length=0;voEnd();music.then(()=>voMusic(false));  // only while it records: not while it looks for the music
-   if(long<400||!b.size){voSay('Hold the button while you speak');}else{voSay('\u2026','',true);await voSend(b);}
+   if(long<400||!b.size){voRest();voSay('Hold the button while you speak');}else{voSay('\u2026','',true);await voSend(b);}
    VO.busy=false;};
-  rec.start();music=voMusic(true);tick();voCl(false,'wait');voCl(true,'rec');voSay('Speak now','',true);$('vop').classList.add('rec');VO.max=setTimeout(voUp,20000);}
- catch(e){VO.held=VO.busy=false;voEnd();if(music)music.then(()=>voMusic(false));voSay('Recording failed: '+e.name);}}
+  rec.start();if(VO.here&&!PHONE)waLevel(VODIM,.15);music=voMusic(true);tick();voCl(false,'wait');voCl(true,'rec');voSay('Speak now','',true);$('vop').classList.add('rec');VO.max=setTimeout(voUp,20000);}
+ catch(e){VO.held=VO.busy=false;voEnd();voRest();if(music)music.then(()=>voMusic(false));voSay('Recording failed: '+e.name);}}
 function voUp(){voOpen();if(!VO.held)return;VO.held=false;if(VO.rec&&VO.rec.state==='recording')VO.rec.stop();}
 async function voSend(b){try{const j=await (await fetch('/api/voice',{method:'POST',body:b})).json();let t=j.say||j.status||'Failed',ok=1;
   for(const a of j.acts||[]){voSay(t+'\u2026',j.said,true);const q=await (await fetch('/api/'+a,{method:'POST'})).json(),m=q.status||'';if(q.ok===false||q.locked){t=m;ok=0;break;}}
-  voSay(t,j.said);if(j.k)fetch('/api/voicesay?ok='+ok+'&k='+encodeURIComponent(j.k),{method:'POST'}).then(r=>r.json()).then(a=>{if(a.sound&&!VO.held)voPlay(a.sound,a.more);}).catch(()=>{});}
- catch(e){voSay('Homewave did not answer');}refresh();}
+  voSay(t,j.said);if(!j.k)voRest();else{const here=voHere();fetch('/api/voicesay?ok='+ok+(here?'&at=here':'')+'&k='+encodeURIComponent(j.k),{method:'POST'}).then(r=>r.json()).catch(()=>({})).then(a=>{if(VO.held)return;if(a.sound)voPlay(a.sound,a.more,here);else voRest();});}}
+ catch(e){voRest();voSay('Homewave did not answer');}refresh();}
 /* the side menu: which items are the first and last of their group, in the order they are shown */
 function navEnds(){const it=[...document.querySelectorAll('.nav>:not(.brand)')].filter(x=>x.offsetParent||x.getClientRects().length).sort((a,b)=>a.offsetTop-b.offsetTop);
  it.forEach((x,i)=>{const h=y=>!y||y.classList.contains('nh');if(h(x))return;x.classList.toggle('jt',h(it[i-1]));x.classList.toggle('jb',h(it[i+1]));});}
@@ -7970,10 +7987,12 @@ class H(BaseHTTPRequestHandler):
             if a in ('pin', 'pinset', 'pinlock', 'pinopen'):
                 self.pin_act(a)
                 return
-            if a in ('voiceon', 'voiceoff'):
-                # the music goes down while someone speaks; the page says when it is over, and if it doesn't it comes back by itself
-                if a == 'voiceon' and voice.ready():
-                    voice.duck.down(voice.SECONDS + 2)
+            if a in ('voiceon', 'voiceon?here=1', 'voiceoff'):
+                # the music goes down while someone speaks; the page says when it is over, and if it doesn't it comes back by itself.
+                # here: it plays in that page, which does this itself, and at once
+                if a != 'voiceoff' and voice.ready():
+                    if a == 'voiceon':
+                        voice.duck.down(voice.SECONDS + 2)
                     voice.ear.prepare()
                     voice.answers.prepare()
                     threading.Thread(target=voice_warm, daemon=True).start()
@@ -7984,14 +8003,16 @@ class H(BaseHTTPRequestHandler):
             if a.startswith('voicesay?'):  # what was asked for is done (or not): say so on the speaker
                 qs = urllib.parse.parse_qs(a.split('?', 1)[1])
                 text = voice.answers.take(qs.get('k', [''])[0])
-                on = voice.where() if text and voice.wanted() else 'off'
-                if on == 'device' and qs.get('at', [''])[0] == 'speaker':
+                on, at = voice.where() if text and voice.wanted() else 'off', qs.get('at', [''])[0]
+                if on == 'device' and at == 'speaker':
                     on = 'speaker'  # asked on the speaker itself
+                if on == 'speaker' and at == 'here':
+                    on = 'device'  # the music plays in the page it was asked in
                 if on != 'off' and qs.get('ok', ['1'])[0] != '1':
                     text = voice.answers.begin("That didn't work")
                 d = {'spoken': False}
                 if on == 'device':
-                    d = voice_sound(text)
+                    d = voice_sound(text, at != 'here')
                 sink = R['sink_name']() if on == 'speaker' and radio_on(False) else None
                 if sink:
                     threading.Thread(target=voice.answers.say, args=(text, sink), daemon=True).start()
