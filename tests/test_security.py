@@ -1,5 +1,5 @@
 """Other websites cannot use the web player through a browser on the network; its own page and programs can."""
-import http.client, ssl, unittest
+import http.client, os, ssl, unittest
 from harness import Sandbox, WebPlayer
 
 
@@ -7,6 +7,12 @@ class OtherSites(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.box = Sandbox(config={'plex_plays': False})
+        # a network whose name server calls this server "Music.home.example", and notes each time it is asked
+        os.makedirs(cls.box.dir + '/network')
+        with open(cls.box.dir + '/network/sitecustomize.py', 'w') as f:
+            f.write("import socket\ndef ask(a):\n    open(%r, 'a').write(a + '\\n')\n    if a != '127.0.0.1':\n        raise socket.herror(1, 'Unknown host')\n"
+                    "    return 'Music.home.example.', ['radio.home.example'], [a]\nsocket.gethostbyaddr = ask\n" % (cls.box.dir + '/asked'))
+        cls.box.env['PYTHONPATH'] = cls.box.dir + '/network'
         cls.web = WebPlayer(cls.box)
         c = cls.box.read('config.json')
         c['web']['names'] = ['radio.example.com']
@@ -64,6 +70,16 @@ class OtherSites(unittest.TestCase):
     def test_names_on_a_home_network(self):
         for h in ('plex', 'plex:7682', 'plex.local', 'PLEX.lan:7682', 'plex.fritz.box', '[fd00::5]:7682', '192.168.1.9', 'localhost:7682'):
             self.assertEqual(self.ask('GET', h, tls=False), 200, h)
+
+    def test_what_the_network_calls_this_server(self):
+        asked = self.box.dir + '/asked'
+        open(asked, 'w').close()
+        for h in ('music.home.example:7682', 'Music.Home.Example', 'radio.home.example:7682', 'music.home.example.') * 3:
+            self.assertEqual(self.ask('GET', h, tls=False), 200, h)
+        self.assertEqual(self.ask('POST', 'music.home.example:7682', tls=False, Origin='http://music.home.example:7682'), 200)
+        for h in ('other.home.example', 'home.example', 'xmusic.home.example', 'music.home.example.evil.example'):
+            self.assertEqual(self.ask('GET', h, tls=False), 403, h)
+        self.assertIn(open(asked).read(), ('', '127.0.0.1\n'))  # asked once at most, not with every request
 
 
 if __name__ == '__main__':

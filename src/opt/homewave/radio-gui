@@ -7477,9 +7477,27 @@ def port_nets():
 LOCAL_NAMES = ('.local', '.lan', '.home', '.internal', '.localdomain', '.home.arpa', '.fritz.box', '.ts.net')
 
 
-def own_name(name):
+CALLED, CALLED_LOCK = {}, threading.Lock()  # an address of this server -> (when that was asked, its names)
+
+
+def called(at):
+    """What the network calls this server: the entry its name server has for the address a request came to. Another website can
+    point its own name here, but it has no say in that entry."""
+    with CALLED_LOCK:
+        when, names = CALLED.get(at, (0, ()))
+        if time.time() - when > (3600 if names else 60):
+            try:
+                name, more, _ = socket.gethostbyaddr(at)
+                names = tuple(x.lower().rstrip('.') for x in (name, *more))
+            except OSError:  # no entry, or no answer just now: what was known stays
+                pass
+            CALLED[at] = time.time(), names
+    return names
+
+
+def own_name(name, at):
     """Whether a page opened under this name can be Homewave's own: an address, a name that only exists on a
-    home network, or one set in config.json (web, names)."""
+    home network, one set in config.json (web, names), or what the network calls the address it came to."""
     try:
         ipaddress.ip_address(name.strip('[]').split('%')[0])
         return True
@@ -7494,15 +7512,15 @@ def own_name(name):
         search = []
     if any(len(d) > 1 and name.endswith('.' + d.strip('.')) for d in search):
         return True
-    return name in [str(x).lower() for x in radiocfg.fresh()['web'].get('names') or []]
+    return name in [str(x).lower() for x in radiocfg.fresh()['web'].get('names') or []] or name in called(at)
 
 
-def refused(method, headers, tls):
+def refused(method, headers, tls, at):
     """Why a request is not answered, or ''. The player has no login, so other websites open in a browser on this
     network must not reach it. Programs (Home Assistant, the homewave command) send no Origin and are let in."""
     host = (headers.get('Host') or '').strip().lower()
     # a website that points its own name at this server; over https its name does not fit the certificate
-    if not tls and host and not own_name(re.sub(r':\d+$', '', host)):
+    if not tls and host and not own_name(re.sub(r':\d+$', '', host), at):
         return 'Homewave does not know this address. Open it with https, or add the name to its settings (see Other names in the guide)'
     if method in ('GET', 'HEAD'):
         return ''
@@ -7606,7 +7624,7 @@ class H(BaseHTTPRequestHandler):
             return False
         self.connection.settimeout(None)
         self.unread = self.headers.get('Content-Length', '0') != '0' or 'Transfer-Encoding' in self.headers
-        why = refused(self.command, self.headers, isinstance(self.connection, ssl.SSLSocket))
+        why = refused(self.command, self.headers, isinstance(self.connection, ssl.SSLSocket), self.connection.getsockname()[0])
         if why:
             self.close_connection = True
             self.send_error(403, why)
