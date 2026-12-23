@@ -54,15 +54,25 @@ class FirstRun(unittest.TestCase):
         self.assertNotIn('went wrong', out)
         return out
 
+    def stations(self):
+        return {k for k in self.box.read('stations.json') if not k.startswith('_')}
+
+    def night(self):
+        """What runs every night, and with Rebuild caches."""
+        for a in ([sys.executable, self.box.app + '/radio-years'], [sys.executable, self.box.app + '/radio-stations'], [self.box.app + '/radio-refresh']):
+            r = subprocess.run(a, env=self.box.env, capture_output=True, text=True, timeout=60)
+            self.assertEqual((r.returncode, r.stderr), (0, ''), r.stdout)
+
     def test_enter_at_every_question(self):
         out = self.run_it()
         self.assertRegex(out, rf'Player: +https://[\d.a-z-]+:{self.port}\b')
         c = self.box.read('config.json')
         self.assertEqual([l['title'] for l in c['libraries']], ['Music'])
-        self.assertEqual({k for k in self.box.read('stations.json') if not k.startswith('_')}, {'jazz/blues', 'reggae/ska'})
-        self.assertEqual(c['groups'], ['', None, ''])  # Playlists and Stations; Decades is not made any more
-        self.assertIn('jazz-blues.json', os.listdir(self.box.cfg + '/cache'))
-        self.assertEqual(len(self.box.read('cache/jazz-blues.json')['files']), 199)
+        self.assertEqual(self.stations(), set())  # the listener makes them
+        self.assertIn('_artist', self.box.read('stations.json'))  # an artist, an album or a genre plays all the same
+        self.assertRegex(out, r'Stations: +none yet\. Make your own')
+        self.assertIn('systemctl --user start --no-block homewave-refresh\n', self.did)  # the genres and years to pick from
+        self.assertEqual(c['groups'], ['', None, ''])  # Playlists and Stations, without Decades
         self.assertTrue(os.path.getsize(self.box.cfg + '/tls/cert.pem'))
         self.assertIn('systemctl --user enable homewave-gui', self.did)
         self.assertLess(self.did.index('systemctl --user start dbus.socket'), self.did.index('systemctl --user restart pipewire'))
@@ -73,38 +83,28 @@ class FirstRun(unittest.TestCase):
     def test_only_what_the_web_page_can_do_without_is_skipped(self):
         self.box.stub('bluetoothctl', '#!/bin/sh\n[ "$1" = list ] && echo "Controller 00:11:22:33:44:55 test [default]"\nexit 0\n')
         out = self.run_it()
-        parts = ['Plex server', 'Libraries', 'Stations', 'Bluetooth speakers', 'Web page', 'Ports', 'Voice control']
+        parts = ['Plex server', 'Libraries', 'Bluetooth speakers', 'Web page', 'Ports', 'Voice control']
         at = {p: m.start() for p in parts if (m := re.search(rf'(?m)^\x1b\[1m{p}\x1b', out))}
         self.assertEqual(sorted(at, key=at.get), [p for p in parts if p in at])
         self.assertLessEqual(set(parts[:-1]), set(at))
         skip = [max((p for p in at if at[p] < m.start()), key=at.get) for m in re.finditer('Set up now or skip', out)]
-        self.assertEqual(skip, [p for p in ('Stations', 'Bluetooth speakers', 'Voice control') if p in at])
+        self.assertEqual(skip, [p for p in ('Bluetooth speakers', 'Voice control') if p in at])
         self.assertFalse([q for q in self.asked if re.search(r'none to skip|Allow that|Change the web page', q)])
 
-    def test_stations_can_be_made_later(self):
-        out = self.run_it(says={'Homewave can make a station': 'skip'})
-        self.assertNotIn('Making the stations', out)
-        st = lambda: {k for k in self.box.read('stations.json') if not k.startswith('_')}
-        self.assertEqual(st(), set())
-        self.assertIn('_artist', self.box.read('stations.json'))  # an artist, an album or a genre plays all the same
-        self.assertIn('systemctl --user start --no-block homewave-refresh\n', self.did)  # the genres and years to pick from
-        run = lambda *a: subprocess.run([sys.executable, self.box.app + '/radio-stations', *a], env=self.box.env, check=True, capture_output=True, timeout=60)
-        run()  # every night
-        self.assertEqual(st(), set())
-        r = subprocess.run([self.box.app + '/radio-refresh'], env=self.box.env, capture_output=True, text=True, timeout=60)
-        self.assertEqual((r.returncode, r.stderr), (0, ''), r.stdout)
+    def test_nobody_makes_stations_but_the_listener(self):
+        self.run_it()
+        self.night()
+        self.assertEqual(self.stations(), set())
+        self.assertEqual(self.box.read('tag-totals.json')['genre'], {'Jazz': 199, 'Reggae': 200})  # shown in the station editor
         self.box.write('stations.json', dict(self.box.read('stations.json'), mine=['Jazz']))
-        run()
-        self.assertEqual(st(), {'mine'})
-        self.run_it(says={'Adds a station': 'skip'})  # the setup once more
-        self.assertEqual(st(), {'mine'})
-        run('--make')  # the button on the page
-        self.assertEqual(st(), {'mine', 'jazz/blues', 'reggae/ska'})
-        run()
-        self.assertEqual(st(), {'mine', 'jazz/blues', 'reggae/ska'})
+        self.night()
+        self.assertEqual(self.stations(), {'mine'})
+        self.assertEqual(len(self.box.read('cache/mine.json')['files']), 199)
+        self.assertNotIn('none yet', self.run_it())  # the setup once more
+        self.assertEqual(self.stations(), {'mine'})
 
     def test_play_without_a_station_says_so(self):
-        self.run_it(says={'Homewave can make a station': 'skip'})
+        self.run_it()
         self.box.stub('systemctl', f'#!/bin/sh\necho "systemctl $*" >> {self.calls}\ncase "$*" in *is-active*) exit 3;; esac\n')  # the radio is off
         web = WebPlayer(self.box, again=True)
         self.addCleanup(web.close)
@@ -112,23 +112,38 @@ class FirstRun(unittest.TestCase):
         for a in ('radio', 'listenon?id=x'):
             self.assertEqual(web.post(a)['status'], 'No stations yet. Make one first', a)
         self.assertNotIn('start homewave\n', open(self.calls).read())  # it would try again and again
-        self.assertEqual(web.post('updatestations')['status'], 'Update stations started')
-        end = time.time() + 30
-        while json.loads(web.get('/api/job'))['running'] and time.time() < end:
-            time.sleep(.1)
-        self.assertEqual({s['k'] for s in json.loads(web.get('/api/state'))['stations']}, {'jazz/blues', 'reggae/ska'})
+        self.assertEqual(web.post('stsave', {'name': 'Mine', 'spec': ['Reggae'], 'opts': {}, 'grp': 2})['tracks'], 200)
+        self.assertEqual([s['k'] for s in json.loads(web.get('/api/state'))['stations']], ['mine'])
         self.assertEqual(web.post('radio')['status'], 'Radio started')
 
-    def test_decades_made_before_stay(self):
+    def test_stations_that_are_there_stay_as_they_are(self):
+        # those an earlier version made too, never changed or without a song in Plex
         b = self.box
         self.run_it()
-        had = dict(b.read('stations.json'), **{'1980s': ['years:1980-1989'], '1990s': ['years:1990-1999'], 'polka': ['Polka']})
-        b.write('stations.json', had)
-        b.write('stations-generated.json', had)  # made by an earlier version
-        subprocess.run([sys.executable, b.app + '/radio-stations'], env=b.env, check=True, capture_output=True, timeout=60)
-        st = b.read('stations.json')
-        self.assertEqual((st.get('1980s'), st.get('1990s')), (['years:1980-1989'], ['years:1990-1999']))
-        self.assertNotIn('polka', st)  # no longer enough songs, as before
+        for name, spec in (('jazz', ['Jazz', '-Reggae']), ('polka', ['Polka', 'style:Polka']), ('1980s', ['years:1980-1989']), ('all music', ['*'])):
+            b.write('stations.json', dict(b.read('stations.json'), **{name: spec}))
+        b.write('stations-generated.json', b.read('stations.json'))
+        had = open(b.cfg + '/stations.json', 'rb').read()
+        self.night()
+        self.run_it()
+        self.assertEqual(open(b.cfg + '/stations.json', 'rb').read(), had)
+
+    def test_a_damaged_list_of_stations_is_kept_aside(self):
+        self.run_it()
+        with open(self.box.cfg + '/stations.json', 'w') as f:
+            f.write('{"mine": ["Jazz"]')
+        self.night()
+        self.assertIn('_artist', self.box.read('stations.json'))  # the web page starts again
+        self.assertEqual(open(self.box.cfg + '/stations.json.damaged').read(), '{"mine": ["Jazz"]')
+
+    def test_other_libraries_are_read_at_once(self):
+        self.run_it()
+        self.box.write('years.json', {})
+        again = 'systemctl --user start --no-block homewave-refresh\n'
+        self.run_it('libraries')
+        self.assertNotIn(again, self.did)  # the same ones: the night does it
+        self.run_it('libraries', says={'Name in the player': 'Records'})
+        self.assertIn(again, self.did)
 
     def test_one_password_for_all_rights(self):
         out = self.run_it()
@@ -183,31 +198,24 @@ class FirstRun(unittest.TestCase):
             self.assertIn('MB to download', out)
         self.assertFalse(os.path.exists(self.box.cfg + '/voice'))
 
-    def test_the_lists_are_made_although_the_web_page_was_quicker(self):
-        # the services start before the lists are made, and the web page writes its own index at once
+    def test_the_web_page_finds_a_list_of_stations(self):
         self.box.stub('systemctl', f'''#!/bin/sh
-case "$*" in *"restart homewave-gui"*)
-  [ -s "$HOME/Homewave/stations.json" ] || echo "the page has no stations.json" >> {self.calls}
-  mkdir -p "$HOME/Homewave/cache"; echo {{}} > "$HOME/Homewave/cache/library.json";; esac
+case "$*" in *"restart homewave-gui"*) [ -s "$HOME/Homewave/stations.json" ] && echo "the page has its file" >> {self.calls};; esac
 ''')
         self.run_it()
-        self.assertNotIn('has no stations.json', self.did)
-        self.assertIn('jazz-blues.json', os.listdir(self.box.cfg + '/cache'))
-        os.remove(self.box.cfg + '/cache/jazz-blues.json')
-        self.run_it()  # some are there now: the night makes the rest
-        self.assertNotIn('jazz-blues.json', os.listdir(self.box.cfg + '/cache'))
+        self.assertIn('the page has its file', self.did)
 
     def test_the_first_start_has_a_station(self):
         # nobody picked one yet: the speaker that turns on, or Play, takes the one at the top of the list
         b = self.box
-        b.write('stations.json', {'_playlist': [], 'a stream': ['live:x'], 'reggae/ska': ['Reggae'], 'jazz/blues': ['Jazz'], '1980s': ['years:1980-1989']})
+        b.write('stations.json', {'_playlist': [], 'a stream': ['live:x'], 'reggae': ['Reggae'], 'jazz': ['Jazz'], '1980s': ['years:1980-1989']})
         text = open(b.app + '/radio.py').read()
         start = text[text.index('def picked():'):text.index('name = os.environ')]
         code = f"import json, os, sys\nsys.path.insert(0, {b.app!r})\nimport radiocfg\nCFG = radiocfg.CFG\nstations = json.load(open(CFG + '/stations.json'))\n{start}\nprint(picked())"
         self.assertEqual(b.python(code).strip(), '1980s')
         self.assertEqual(open(b.cfg + '/station').read(), '1980s')  # what the page shows as playing
-        open(b.cfg + '/station', 'w').write('reggae/ska\n')
-        self.assertEqual(b.python(code).strip(), 'reggae/ska')
+        open(b.cfg + '/station', 'w').write('reggae\n')
+        self.assertEqual(b.python(code).strip(), 'reggae')
         os.remove(b.cfg + '/station')
         b.write('stations.json', {'_playlist': []})
         r = subprocess.run([sys.executable, '-c', code], env=b.env, capture_output=True, text=True, timeout=30)
@@ -233,7 +241,8 @@ case "$*" in *"restart homewave-gui"*)
         self.run_it()
         out = self.run_it('network')
         self.assertNotIn('Voice control', out)
-        self.assertNotIn('Stations', out)
+        self.assertNotIn('Libraries', out)
+        self.assertIn('Unknown section: stations', self.run_it('stations', code=1))
 
 
 @unittest.skipUnless(shutil.which('node'), 'node is not here')
@@ -276,23 +285,6 @@ act(%s);const at=did.length;setTimeout(()=>{console.log(JSON.stringify([did,at,d
     def test_what_starts_nothing_stays_as_it_is(self):
         for a in ('next', 'volup', 'spk/Kitchen', 'dj/off', 'stpic?k=1', 'schedadd?t=1', 'shuffle'):
             self.assertEqual(self.tap(a)[0], ['/api/' + a], a)
-
-    def test_the_button_that_makes_the_stations(self):
-        with open(SRC + '/radio-gui', encoding='utf-8') as f:
-            page = f.read()
-        js = page[page.index('async function makeSt(b){'):]
-        js = js[:js.index('\nlet ')]
-        r = subprocess.run(['node', '-e', """
-const did=[],b={disabled:false,textContent:'Make them for me'},n=[0];
-const act=async a=>{did.push(a,b.disabled,b.textContent);return {status:STATUS};},refresh=()=>did.push('refresh');
-globalThis.setTimeout=f=>{queueMicrotask(f);};
-globalThis.fetch=async u=>({json:async()=>({running:++n[0]<3})});
-%s
-(async()=>{await makeSt(b);console.log(JSON.stringify([did,n[0],b]));})();""".replace('STATUS', json.dumps('Update stations started')) % js], capture_output=True, text=True, timeout=20)
-        self.assertEqual(r.stderr, '')
-        did, looked, b = json.loads(r.stdout)
-        self.assertEqual(did, ['updatestations', True, 'Making them\u2026', 'refresh'])
-        self.assertEqual((looked, b), (3, {'disabled': False, 'textContent': 'Make them for me'}))
 
 
 if __name__ == '__main__':

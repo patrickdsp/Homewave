@@ -853,11 +853,10 @@ TOOLS = [
     ('Connections', [('Home Assistant can find Homewave', 'ha'), ('Check ports', 'ports')]),
     ('Security', [('PIN lock', 'pin'), ('What the PIN locks', 'areas')]),
     ('Maintenance', [('Restart radio', 'restartradio'), ('Restart web page', 'restartweb'),
-                     ('Update stations', ['radio-stations --make']),
                      ('Rebuild caches (also runs daily at 05:00)', ['radio-years', 'radio-stations', 'radio-refresh']),
                      ('Clear cache', 'clearcache'),
                      ('Back up the settings', 'backupkeep'), ('Restore a backup', ['backup.py', 'restore']),
-                     ('Full setup (Plex sign-in, libraries, stations, speakers, web page)', ['radio-setup'])]),
+                     ('Full setup (Plex sign-in, libraries, speakers, web page)', ['radio-setup'])]),
 ]
 # the Guest DJs, in the web page's order
 DJNAMES = {'stretch': 'Stretch', 'freeze': 'Freeze', 'gemini': 'Gemini', 'contempo': 'Contempo',

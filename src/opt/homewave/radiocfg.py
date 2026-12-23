@@ -40,8 +40,6 @@ DEFAULTS = {
     # what stays open to everyone with a PIN set (see AREAS in pinlock.py)
     'pin_open': ['volume', 'night', 'radio'],
     'min_tracks': 30,
-    # the stations made from the genres in Plex were skipped in the setup: none are made until they are asked for
-    'own_stations': False,
     # songs overlap by this many seconds, also on one album; with crossfade off they are gapless
     'crossfade': 4,
     'crossfade_on': False,

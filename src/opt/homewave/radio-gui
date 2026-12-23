@@ -3433,10 +3433,6 @@ def do_restart_web():
     return 'Restarting the web page...'
 
 
-def do_update_stations():
-    return run_job('Update stations', ['python3', '-u', '/opt/homewave/radio-stations', '--make'])
-
-
 def refresh_state():
     r = systemctl('show', '-p', 'ActiveState', '-p', 'ExecMainStartTimestamp', '-p', 'Result', 'homewave-refresh.service')
     d = dict(l.split('=', 1) for l in (r.stdout if r else '').splitlines() if '=' in l)
@@ -3455,7 +3451,7 @@ def do_rebuild_caches():
     if st in ('activating', 'active', 'reloading'):
         return 'Already rebuilding'
     r = systemctl('start', '--no-block', 'homewave-refresh.service')
-    return 'Rebuilding stations and track lists. This takes a few minutes.' if r and r.returncode == 0 else 'Could not start the rebuild'
+    return 'Rebuilding the track lists. This takes a few minutes.' if r and r.returncode == 0 else 'Could not start the rebuild'
 
 
 def do_clear_cache():
@@ -3936,7 +3932,6 @@ ACTIONS = {
     'bt': do_bt,
     'restartradio': do_restart_radio,
     'restartweb': do_restart_web,
-    'updatestations': do_update_stations,
     'rebuildcaches': do_rebuild_caches,
     'clearcache': do_clear_cache,
     'btscan': do_bt_scan,
@@ -5925,7 +5920,7 @@ body #vlan{margin-left:auto;flex:none;width:auto;height:var(--h-in);padding:0 34
 <div id="pnal"></div>
 </div></details>
 <details data-k="tls"><summary><span class="an">Maintenance</span><span class="as" id="sum-tls"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab" id="tlp">
-<div class="tlg"><button type="button" data-a="restartradio" title="Stop and start the radio, keeping your place">Restart radio</button><button type="button" data-a="restartweb" title="Restart this web page's server">Restart web page</button><button type="button" data-a="updatestations" title="Read genres and styles from Plex and update the stations you have not edited">Update stations</button><button type="button" data-a="rebuildcaches" title="Update stations and rebuild every station's track list (also runs daily at 05:00)">Rebuild caches</button><button type="button" data-a="clearcache" title="Remove song lists, podcast pictures, spoken answers and temporary files. They are made again when they are needed. Your stations, pictures, places and settings stay">Clear cache</button></div>
+<div class="tlg"><button type="button" data-a="restartradio" title="Stop and start the radio, keeping your place">Restart radio</button><button type="button" data-a="restartweb" title="Restart this web page's server">Restart web page</button><button type="button" data-a="rebuildcaches" title="Read genres, styles and years again and rebuild every station's track list (also runs daily at 05:00)">Rebuild caches</button><button type="button" data-a="clearcache" title="Remove song lists, podcast pictures, spoken answers and temporary files. They are made again when they are needed. Your stations, pictures, places and settings stay">Clear cache</button></div>
 <div class="bkr"><span class="bkt">Settings backup</span><div class="btng"><button type="button" id="bkd">Back up</button><button type="button" id="bkf">Restore…</button><button type="button" id="bku" class="hid" title="Put the settings back as they were before the last restore">Undo</button></div><input type="file" id="bki" class="hid" aria-label="Backup file"></div>
 <div id="bko" class="hid"><p id="bkw"></p><div class="btng"><button type="button" id="bkn">Cancel</button><button type="button" id="bky">Restore</button></div></div>
 <div class="ngn" id="bkh">Stations, groups, schedule, playback, speakers, podcasts, internet radio and your colours. Passwords and the Plex sign-in are never in a backup.</div>
@@ -6393,16 +6388,20 @@ let lastSt='',lastDet='',lastInf='',lastRk=null;
 let WV=null,wvK=null,wvF=0;
 async function loadWave(k){wvK=k;WV=null;['seek','pbk'].forEach(x=>$(x).classList.remove('wv'));if(!k)return;
  try{const r=await fetch('/api/levels?k='+k);const j=await r.json();if(wvK!==k||!j.v||!j.v.length)return;WV=j.v;['seek','pbk'].forEach(x=>$(x).classList.add('wv'));drawWave(wvF);}catch(e){}}
-function drawWave(f){wvF=f;if(!WV)return;waveOn($('wave'),waveFit(WV,200),f);const c=$('pbwv');if(c.clientWidth)waveOn(c,waveFit(WV,Math.floor(c.clientWidth/3)),f);}
-/* as many lines as fit, each the loudest moment of its part of the song: they stay thin however wide the window is */
-function waveFit(v,n){n=Math.max(1,n);if(v.length<=n)return v;return Array.from({length:n},(_,i)=>Math.max(...v.slice(Math.floor(i*v.length/n),Math.max(Math.floor(i*v.length/n)+1,Math.floor((i+1)*v.length/n)))));}
+/* the bar shows the wave of the player, made to fit */
+function drawWave(f){wvF=f;if(!WV)return;const v=waveFit(WV,200);waveOn($('wave'),v,f);waveOn($('pbwv'),v,f);}
+/* so many lines, each the loudest moment of its part of the song */
+function waveFit(v,n){return v.length<=n?v:Array.from({length:n},(_,i)=>Math.max(...v.slice(Math.floor(i*v.length/n),Math.floor((i+1)*v.length/n))));}
+/* where there is little room the lines grow together, in a wide window they stay thin: the shape is the same */
 function waveOn(c,WV,f){const dpr=window.devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;if(!w||!h)return;
  if(c.width!==Math.round(w*dpr)||c.height!==Math.round(h*dpr)){c.width=Math.round(w*dpr);c.height=Math.round(h*dpr);}
  const x=c.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);x.clearRect(0,0,w,h);
  const cs=getComputedStyle(document.documentElement),on=cs.getPropertyValue('--teal').trim(),off=cs.getPropertyValue('--mut').trim();
- const mx=Math.max(...WV),lo=Math.max(Math.min(...WV),mx-30),n=WV.length,bw=w/n;
- for(let i=0;i<n;i++){const a=mx>lo?Math.max(0,(WV[i]-lo)/(mx-lo)):1;const bh=Math.max(2,(0.12+0.88*a)*h);const p=(i+0.5)/n<=f;
-  x.globalAlpha=p?1:0.45;x.fillStyle=p?on:off;x.fillRect(i*bw+bw*0.15,(h-bh)/2,Math.max(1,bw*0.7),bh);}x.globalAlpha=1;}
+ const mx=Math.max(...WV),lo=Math.max(Math.min(...WV),mx-30),n=Math.max(WV.length,Math.floor(w/4)),bw=w/n;
+ for(const p of [false,true]){x.beginPath();
+  for(let i=0;i<n;i++)if((i+0.5)/n<=f===p){const a=mx>lo?Math.max(0,(WV[Math.floor(i*WV.length/n)]-lo)/(mx-lo)):1,bh=Math.max(2,(0.12+0.88*a)*h);x.rect(i*bw+bw*0.15,(h-bh)/2,Math.max(1,bw*0.7),bh);}
+  x.globalAlpha=p?1:0.45;x.fillStyle=p?on:off;x.fill();}
+ x.globalAlpha=1;}
 window.addEventListener('resize',()=>drawWave(wvF));
 let listening=false,want=false,wantT=0;
 /* two streams, one for each deck of the player: every song comes at its own rate, and in a crossfade both are heard */
@@ -6514,13 +6513,8 @@ if(L.air){const a=L.air;x+='<div class="chip btc air" title="AirPlay speaker on 
    r.innerHTML='<button type="button" class="lrm" title="Play '+esc(x.s)+'"'+(x.cur?' aria-current="true"':'')+'><span class="ha">'+stArt(x.k)+'</span><span>'+(x.cur||x.s==='Favourites'?'<svg viewBox="0 0 24 24" aria-hidden="true"'+(x.cur?'':' class="fav"')+'><path d="'+(x.cur?ICV:ICH)+'"/></svg>':'')+esc(x.s).replace(/\//g,'/<wbr>')+'</span></button>'+(x.e||x.o?'<button type="button" class="lrd" aria-label="More for '+esc(x.s)+'" aria-haspopup="menu">'+DOTS+'</button>':'');
    r.firstChild.onclick=()=>act('station/'+x.n);if(r.children[1])r.children[1].onclick=()=>menu(r.children[1],[['Play',()=>act('station/'+x.n)],[x.e?'Edit station':'Station options',()=>openEd(x.k)]].concat(x.o?[['Duplicate',async()=>{const j=await edPost('stcopy',{name:x.k}).catch(()=>({status:'Failed'}));$('msg').textContent=j.status||'';clearTimeout(msgT);msgT=setTimeout(()=>{$('msg').textContent='';},4000);refresh();}]]:[]));box.appendChild(r);});
   GN.forEach(g=>{const b=document.createElement('button');b.type='button';b.className='lrw lrn';b.innerHTML='<span>+ New '+(['Playlists','Decades'][g.i]===g.n?one(g.n):'station')+'</span>';b.onclick=()=>openEd(null,g.i===1?'decade':null,g.i);bx[g.i].appendChild(b);});
-  if(!sts.length){$('stations').insertAdjacentHTML('afterbegin','<div class="ngn">No stations yet. Make your own here, or let Homewave make one for each kind of music you have.</div><div class="gadd"><button type="button" class="hs">Make them for me</button></div>');
-   $('stations').querySelector('.gadd .hs').onclick=e=>makeSt(e.currentTarget);}}
+  if(!sts.length)$('stations').insertAdjacentHTML('afterbegin','<div class="ngn">No stations yet. Make your first with + New station.</div>');}
 }
-/* the stations that were skipped in the setup: made now */
-async function makeSt(b){b.disabled=true;b.textContent='Making them\u2026';const d=await act('updatestations');
- for(let on=d&&/started/.test(d.status);on;){await new Promise(r=>setTimeout(r,1500));const j=await fetch('/api/job').then(r=>r.json()).catch(()=>null);on=!j||j.running;}
- b.disabled=false;b.textContent='Make them for me';refresh();}
 let RFN=0;document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
 async function refresh(tick){if(tick===1&&document.hidden&&!want&&RFN++%10)return;if(tick===1&&refresh.busy&&Date.now()-refresh.busy<6000)return;refresh.busy=Date.now();try{const r=await fetch('/api/state');show(await r.json());}catch(e){}refresh.busy=0;}
 let msgT=null,skTs=null;
@@ -6964,7 +6958,7 @@ async function pollJob(){clearTimeout(jobT);let d;try{d=await (await fetch('/api
  else if(!bt&&d.name){$('jobh').textContent=d.name+(d.running?'...':d.rc===0?': done':': finished with errors');$('jobl').textContent=d.lines.join('\n');}
  $('sum-tls').textContent=rb?'Rebuilding caches...':(!bt&&d.running?d.name+'...':VERS);
  const bx=$('jobl');bx.scrollTop=bx.scrollHeight;
- document.querySelectorAll('.tlg button').forEach(b=>{if(b.dataset.a==='updatestations')b.disabled=d.running;if(b.dataset.a==='rebuildcaches')b.disabled=rb;});
+ document.querySelectorAll('.tlg button').forEach(b=>{if(b.dataset.a==='rebuildcaches')b.disabled=rb;});
  $('btsc').disabled=d.running;
  if(d.running&&d.name==='Scan for speakers')loadBt(true);
  if(d.running||rb)jobT=setTimeout(pollJob,1500);else if((window.JOBWAS||window.BTJOB)&&!d.running){window.BTJOB=false;loadBt();}

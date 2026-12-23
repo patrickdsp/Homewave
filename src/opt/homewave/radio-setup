@@ -4,13 +4,14 @@
 Run it once after installing, and again whenever your libraries or speakers
 change. Every question shows the current answer in [brackets]; press Enter to
 keep it. What the web page needs to work is always done: the sign-in to Plex,
-the libraries, the network, the ports and the services. The rest (stations,
-speakers, voice control) can be skipped and set up later.
+the libraries, the network, the ports and the services. The rest (speakers,
+voice control) can be skipped and set up later. Stations are made by the
+listener, on the web page.
 docs/install.sh starts it by itself on a new server.
 
   radio-setup                 everything
-  radio-setup libraries       only one section (libraries, stations,
-  radio-setup speakers          speakers, network, schedule, night)
+  radio-setup libraries       only one section (libraries, speakers,
+  radio-setup speakers          network, schedule, night)
   radio-setup folders         stations from folders of music on this server
 """
 import errno, json, os, re, shutil, socket, ssl, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
@@ -494,12 +495,17 @@ def web_up():
 
 # ---------------------------------------------------------------- schedule and night mode
 
+def stations():
+    """The names of the stations there are."""
+    try:
+        return sorted(k for k in json.load(open(CFG + '/stations.json')) if not k.startswith('_'))
+    except (OSError, ValueError):
+        return []
+
+
 def setup_schedule():
     head('Schedule')
-    try:
-        names = sorted(k for k in json.load(open(CFG + '/stations.json')) if not k.startswith('_'))
-    except (OSError, ValueError):
-        names = []
+    names = stations()
     show = lambda sch: ', '.join(f"{radiocfg.hhmm(t)} {'radio off' if s == 'off' else radiocfg.st_label(s, names)}" for t, s in sorted(sch.items())) or 'none'
     print('  The radio can automatically switch stations on a set schedule.')
     print(f"  Current: {show(dict(radiocfg.schedule()))}")
@@ -527,7 +533,7 @@ def setup_schedule():
     if now and not yes('  Make a whole new schedule?', default=False):
         return
     if not names:
-        print('  No stations yet; build the stations first.')
+        print('  No stations yet: make one in the web player first.')
         return
     items = ['radio off'] + [radiocfg.st_label(n, names) for n in names]
     rows = (len(items) + 2) // 3
@@ -785,40 +791,6 @@ def prepare():
         print(f"{D}Created a certificate for the web page (your browser will ask you to accept it once).{X}")
 
 
-def stations():
-    """The names of the stations there are."""
-    try:
-        return [n for n in json.load(open(CFG + '/stations.json')) if not n.startswith('_')]
-    except (OSError, ValueError):
-        return []
-
-
-def setup_stations(named=True):
-    """True: they are to be made now."""
-    head('Stations')
-    have = stations()
-    if have:
-        print('  Adds a station for each kind of music that is new in your libraries. The ones you made or changed stay as they are.')
-    else:
-        print('  Homewave can make a station for each kind of music you have, such as Jazz/Blues or Pop. In the web player you can')
-        print('  change those and make your own.')
-    go = named or now()
-    if go:
-        C['own_stations'] = False
-    elif not have:
-        C['own_stations'] = True
-    return go
-
-
-def make_stations():
-    """The stations, and on a new server everything they play too. (The folder of the lists says nothing: the web page keeps
-    its own there from its first minute.)"""
-    if any(os.path.exists(f'{CFG}/cache/{radiocfg.st_slug(n)}.json') for n in stations()):
-        subprocess.run([sys.executable, '/opt/homewave/radio-stations'])
-    else:
-        subprocess.run([radiocfg.APP + '/recache'])
-
-
 def start_services():
     """Turn this user's services on (they come with the package) and restart them, so changes take effect."""
     print('\nStarting the radio services...')
@@ -922,9 +894,9 @@ def main():
             sysctl('restart', 'homewave-gui')
             print('  Saved, and the web page restarted with the new sign-in.')
         sys.exit(0 if ok else 1)
-    bad = [a for a in only if a not in ('libraries', 'stations', *SECTIONS)]
+    bad = [a for a in only if a not in SECTIONS]
     if bad:
-        sys.exit(f"Unknown section: {', '.join(bad)}. Sections: libraries, stations, {', '.join(SECTIONS)}")
+        sys.exit(f"Unknown section: {', '.join(bad)}. Sections: {', '.join(SECTIONS)}")
     full, quick = not only, bool(only) and all(a in QUICK for a in only)
     print(f"{B}Homewave setup{X}  {D}(Enter keeps the answer in brackets){X}")
     if not os.path.exists(radiocfg.PATH):
@@ -932,9 +904,9 @@ def main():
     prepare()
     if not quick and not setup_plex():
         sys.exit(1)
+    had = C['libraries']
     if full or 'libraries' in only:
         setup_libraries()
-    make = bool(C['libraries']) and (full or 'stations' in only or 'libraries' in only) and setup_stations('stations' in only)
     radiocfg.save(C)
     radiocfg.C.update(C)
     # schedule and night mode are set on the web page; their sections still run when asked for by name
@@ -961,15 +933,14 @@ def main():
                 setup_voice(False)
             except Exception as e:
                 print(f"  voice: something went wrong ({type(e).__name__}: {e}); skipped.")
-    if make:
-        print(f"\n{B}Making the stations{X}  {D}(a few minutes with a large library; the player works already: {player()}){X}", flush=True)
-        make_stations()
-    elif C['libraries'] and not os.path.exists(CFG + '/years.json'):
-        sysctl('start', '--no-block', 'homewave-refresh')  # the genres and years to pick from, for a station of your own
+    if C['libraries'] and (C['libraries'] != had or not os.path.exists(CFG + '/years.json')):
+        sysctl('start', '--no-block', 'homewave-refresh')  # the genres and years to pick from, and the songs of each station
     up = web_up()
     print(f"\n{B}Done.{X}" if up else f"\n{B}The web page does not answer.{X} To see why: journalctl --user -u homewave-gui -n 30")
     print(f"  Player:    {player()}")
     print(f"  Settings:  {radiocfg.PATH}")
+    if not stations():
+        print('  Stations:  none yet. Make your own in the player: Stations > + New station')
     print('  Schedule, night mode, Plex playlists, speakers and tools: Settings on the player page.')
     if full and not folders.roots():
         print(f"\n  {D}Music in folders, outside Plex? Run homewave-setup folders to make stations from it.{X}")

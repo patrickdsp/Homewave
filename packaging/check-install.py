@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Installs Homewave on a clean system as someone new does it: the one line from the README, then Enter at every question.
-Then it listens to the radio, restarts the system and listens again, updates Homewave, and removes it.
+Then it makes two stations, listens to the radio, restarts the system and listens again, updates Homewave, and removes it.
 
 Needs docker, and the packages in dist/. From the repository folder:
 
@@ -105,12 +105,13 @@ def world():
 
 # ---------------------------------------------------------------- on the clean system
 
-def listen(airplay2):
+def listen(airplay2, new):
     """Runs on the clean system as its user: do all parts run, and is the song on the page the one that is heard?"""
     ctx = ssl._create_unverified_context()
 
-    def ask(path, post=False, timeout=30):
-        return urllib.request.urlopen(urllib.request.Request('https://localhost:7682' + path, data=b'{}' if post else None), timeout=timeout, context=ctx)
+    def ask(path, post=None, timeout=30):
+        return urllib.request.urlopen(urllib.request.Request('https://localhost:7682' + path, data=None if post is None else json.dumps(post).encode()),
+                                      timeout=timeout, context=ctx)
     page, end = None, time.time() + 60
     while page is None:
         try:
@@ -120,13 +121,21 @@ def listen(airplay2):
             time.sleep(.5)
     check('</html>' in page, 'the web player is there')
     state = lambda: json.load(ask('/api/state'))
-    do = lambda what: json.load(ask('/api/' + what, True))['status']
+    do = lambda what: json.load(ask('/api/' + what, {}))['status']
 
     t = time.time()
     d = json.load(ask('/api/bt'))
     check(time.time() - t < 3 and d['adapter'] is False, f'the list of speakers comes at once without a Bluetooth adapter ({time.time() - t:.1f} s)')
+    if new:
+        check(not state()['stations'], 'there are no stations')
+        for a in ('radio', 'listenon?id=check'):
+            check('No stations yet' in do(a), 'Play says so')
+        for name, genre in (('Morning', 'Jazz'), ('Evening', 'Reggae')):  # on the Stations page
+            made = json.load(ask('/api/stsave', {'name': name, 'spec': [genre], 'opts': {}, 'grp': 2}))
+            check(made.get('tracks') == len(SONGS) // 2, 'a new station: ' + made['status'])
     stations = {s['k']: s['n'] for s in state()['stations']}
-    check(set(stations) == {'jazz/blues', 'reggae/ska'}, 'a station for each kind of music in Plex: ' + ', '.join(stations))
+    with open(os.path.expanduser('~/Homewave/stations.json')) as f:
+        even = next(k for k, plays in json.load(f).items() if k in stations and 'Reggae' in plays)
 
     heard, over = [None, None], threading.Event()
 
@@ -166,10 +175,10 @@ def listen(airplay2):
     do('next')
     time.sleep(1)
     check(plays('next song')['title'] != first, 'another song')
-    do(f"station/{stations['reggae/ska']}")
+    do(f'station/{stations[even]}')
     time.sleep(2)
     s = plays('another station')
-    check(s['cur'] == 'reggae/ska' and int(re.search(r'song(\d+)', s['title'])[1]) % 2 == 0, 'a song of that station')
+    check(s['cur'] == even and int(re.search(r'song(\d+)', s['title'])[1]) % 2 == 0, 'a song of that station')
     title, end = s['title'], time.time() + SECONDS + 15
     while state()['title'] == title and time.time() < end:
         time.sleep(.3)
@@ -274,6 +283,10 @@ def here(function, *args, root=False):
     inside('python3', '-B', '/src/packaging/check-install.py', function, *args, root=root)
 
 
+def stations():
+    return inside('cat', f'/home/{USER}/Homewave/stations.json', capture_output=True).stdout
+
+
 def started():
     for _ in range(120):
         r = subprocess.run(['docker', 'exec', CLEAN, 'systemctl', 'is-system-running'], capture_output=True, text=True)
@@ -334,7 +347,7 @@ def main(image, older=None):
         check('Player:' in text and 'Not running' not in text and 'went wrong' not in text and 'Traceback' not in text, 'the setup went through')
         if not older:
             check(passwords == 1, 'one password for everything')
-            here('listen', airplay2)
+            here('listen', airplay2, 'new')
             here('rights', '', root=True)
 
             say('The server restarts')
@@ -345,12 +358,15 @@ def main(image, older=None):
         else:
             inside('curl', '-ks', '-d', '{}', 'https://localhost:7682/api/listenon?id=check')
 
+        had = stations()
         second = offer(work, ROOT + '/dist', None if older else first + '.1')
         say(f'An update to {second}, with the same line')
         text, _ = person(line)
         check('Your settings are kept' in text, 'the settings are kept')
         have = inside('dpkg-query', '-W', '-f', '${Version}', 'homewave', capture_output=True).stdout
         check(have.startswith(second), 'installed now: ' + have)
+        inside('systemctl', '--user', 'start', 'homewave-refresh')  # as every night
+        check(stations() == had, 'the stations are as they were')
         here('listen', airplay2)
 
         say('It is removed again')
@@ -374,7 +390,7 @@ if __name__ == '__main__':
     if what == 'world':
         world()
     elif what == 'listen':
-        listen(int(args[0]))
+        listen(int(args[0]), len(args) > 1)
     elif what == 'rights':
         rights(bool(args and args[0]))
     elif what == 'removed':

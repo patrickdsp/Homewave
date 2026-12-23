@@ -1,10 +1,9 @@
 #!/bin/sh
-# Rebuild everything the radio reads from Plex: years, stations, station caches.
+# Read everything again that the radio takes from Plex: years, genres and styles, the songs of each station.
 echo "Reading years from file tags..."
 python3 "/opt/homewave/radio-years"
-echo "Updating stations from your genres and styles..."
 python3 "/opt/homewave/radio-stations"
-echo "Rebuilding station caches..."
+echo "Rebuilding the track lists..."
 "/opt/homewave/radio-refresh"
 # the web page keeps genre lists for an hour; restart it so it shows the new ones.
 # The radio itself keeps playing; a station picks up its new track list next time it starts.

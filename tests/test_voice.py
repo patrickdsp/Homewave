@@ -26,7 +26,7 @@ for t in sys.stdin:
 class Now:
     on, paused, shuffled, looped, night, fav, volume = True, False, False, False, False, False, 40
     title, artist, album, speakers = 'So What', 'Miles Davis', 'Kind of Blue', ['Bose', 'BH100', 'Studio', 'Line']
-    have = {'station': ['Chill/Ambient', 'Funk', 'Jazz/Blues', 'House'], 'artist': ['Miles Davis', 'The Beatles', 'Band of Horses', 'The Style Council', 'Quiet Please', 'Roxy Music', 'Wire', 'W I R E', 'P!nk', 'Pink Floyd'],
+    have = {'station': ['Rain/Fog', 'Dinner', 'Jazz/Swing', 'Party'], 'artist': ['Miles Davis', 'The Beatles', 'Band of Horses', 'The Style Council', 'Quiet Please', 'Roxy Music', 'Wire', 'W I R E', 'P!nk', 'Pink Floyd'],
             'album': ['Kind of Blue'], 'song': ['On the Road Again', 'Come Together'], 'tag': ['Jazz']}
 
     def find(self, kind, name, least):
@@ -50,14 +50,14 @@ class Sentences(unittest.TestCase):
             'Louder.': ['volset/50'], 'Turn the volume down a bit.': ['volset/35'], 'Turn it up a lot.': ['volset/60'],
             'Turn on night mode.': ['night'], 'Night mode off': [], 'Add this song to my favourites.': ['fav'], 'Shuffle on': ['shuffle'],
             'Turn off the radio.': ['radio'], 'Switch to Studio.': ['spk/Studio'], 'Play on the Bose': ['spk/Bose'],
-            'Play Chill Ambient.': ['station/Chill/Ambient'], 'Could you play House, please?': ['station/House'],
+            'Play Rain Fog.': ['station/Rain/Fog'], 'Could you play Party, please?': ['station/Party'],
             'Play something by Miles Davis.': ['artist/Miles Davis'], 'Please something by Miles Davis.': ['artist/Miles Davis'],
             'Play the album Kind of Blue.': ['album/Kind of Blue'], 'Play some jazz.': ['tag/Jazz'], 'Play Beatles': ['artist/The Beatles'],
             'Play On the Road Again': ['song/On the Road Again'], 'What song is this?': [],
             'Play Band of Horses.': ['artist/Band of Horses'], 'Play the Style Council.': ['artist/The Style Council'], 'Play Quiet, please.': ['artist/Quiet Please'],
             'Play something by Rocksing Music.': ['artist/Roxy Music'], 'Play Rocksing Music.': ['artist/Roxy Music'], 'Play Wire.': ['artist/Wire'],
             'Play Pink.': ['artist/P!nk'], 'Find something by mouse Davis.': ['artist/Miles Davis'],
-            'Play jazz and blues on the Bose.': ['spk/Bose', 'station/Jazz/Blues'], 'Play Jazz and Blues on the booths.': ['spk/Bose', 'station/Jazz/Blues'],
+            'Play jazz and swing on the Bose.': ['spk/Bose', 'station/Jazz/Swing'], 'Play Jazz and Swing on the booths.': ['spk/Bose', 'station/Jazz/Swing'],
         }.items():
             self.assertEqual(self.acts(text), acts, text)
 

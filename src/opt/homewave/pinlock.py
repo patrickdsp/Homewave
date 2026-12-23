@@ -37,7 +37,7 @@ AREAS = [(k, name, part, re.compile(f'({acts})', re.S), re.compile(f'/api/({read
     ('voice', 'Voice control', 'Settings', r'voiceinstall|voiceremove|(sayset|btnset|voicepick|voicetry|voicedel)\?.*', 'voices'),
     ('colours', 'Colours', 'Settings', r'colours\?.*', ''),
     ('connections', 'Connections', 'Settings', r'haset\?.*', 'ports|spots'),
-    ('maintenance', 'Maintenance', 'Settings', r'restartradio|restartweb|updatestations|rebuildcaches|clearcache|backupkeep|restore|restorelook|restoreundo',
+    ('maintenance', 'Maintenance', 'Settings', r'restartradio|restartweb|rebuildcaches|clearcache|backupkeep|restore|restorelook|restoreundo',
      'backup|job'))]
 FREE_AT_FIRST = ['volume', 'night', 'radio']
 _lock = threading.Lock()

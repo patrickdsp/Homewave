@@ -99,7 +99,7 @@ class Terminal(unittest.TestCase):
         self.assertEqual(1, s.count('Forget resume spots'))
         for x in ('Connections', 'Home Assistant can find Homewave: On', 'Check ports'):
             self.assertIn(x, s)
-        self.assertLess(s.index('Restart radio'), s.index('Update stations'))  # the web page's order
+        self.assertLess(s.index('Restart radio'), s.index('Rebuild caches'))  # the web page's order
 
 
 class Page(http.server.BaseHTTPRequestHandler):

@@ -109,7 +109,6 @@ def make(every=False):
         'config': {k: c[k] for k in KEEP if k in c and KEEP[k](c[k])},
         'stations': stations,
         'station-opts': _read(CFG + '/station-opts.json', {}),
-        'stations-generated': _read(CFG + '/stations-generated.json', {}),
         'lists': {k: v for k, v in lists.items() if v},
         'speakers': _read(CFG + '/speakers.json', {}),
         'podcasts': [s for s in shows if every or not private(s['url'])],
@@ -156,14 +155,13 @@ def load(raw):
     if d['homewave-settings'] != 1:
         raise ValueError('This backup is from a newer Homewave: update first')
     bad = ValueError('This backup is damaged')
-    conf, st, opts, gen, sp, pods, lists, libs = (d.get(k, e) for k, e in (
-        ('config', {}), ('stations', None), ('station-opts', {}), ('stations-generated', {}), ('speakers', {}), ('podcasts', []),
+    conf, st, opts, sp, pods, lists, libs = (d.get(k, e) for k, e in (
+        ('config', {}), ('stations', None), ('station-opts', {}), ('speakers', {}), ('podcasts', []),
         ('lists', {}), ('libraries', {})))
-    if not all(isinstance(x, dict) for x in (conf, st, opts, gen, sp, lists, libs)) or not isinstance(pods, list) or not st:
+    if not all(isinstance(x, dict) for x in (conf, st, opts, sp, lists, libs)) or not isinstance(pods, list) or not st:
         raise bad
-    for x in (st, gen):
-        if not all(_text(k) and _texts(v) for k, v in x.items()):
-            raise bad
+    if not all(_text(k) and _texts(v) for k, v in st.items()):
+        raise bad
     if not all(k not in KEEP or KEEP[k](v) for k, v in conf.items()):
         raise bad
     for o in opts.values():
@@ -194,7 +192,7 @@ def load(raw):
     if css is not None and (not isinstance(css, str) or len(css) > 500000):
         raise bad
     return {'made': d['made'] if _text(d.get('made'), 20) else '', 'config': {k: v for k, v in conf.items() if k in KEEP},
-            'stations': st, 'station-opts': opts, 'stations-generated': gen, 'speakers': sp, 'podcasts': shows, 'radio': radio,
+            'stations': st, 'station-opts': opts, 'speakers': sp, 'podcasts': shows, 'radio': radio,
             'lists': lists, 'libraries': libs, 'colours': css}
 
 
@@ -231,7 +229,7 @@ def restore(d, exact=False):
     for i, v in d['lists'].items():
         os.makedirs(sources.LISTS, exist_ok=True)
         _write(sources.list_path(i), json.dumps(v, ensure_ascii=False))
-    for name, v in (('stations', st), ('station-opts', opts), ('stations-generated', d['stations-generated'])):
+    for name, v in (('stations', st), ('station-opts', opts)):
         _write(f'{CFG}/{name}.json', json.dumps(v, indent=1, ensure_ascii=False))
     if d['colours']:
         _write(CFG + '/colours-user.css', d['colours'])

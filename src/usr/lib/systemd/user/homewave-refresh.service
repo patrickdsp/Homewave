@@ -1,5 +1,5 @@
 [Unit]
-Description=Homewave: rebuild stations and track lists
+Description=Homewave: rebuild the track lists
 
 [Service]
 Type=oneshot
