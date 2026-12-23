@@ -48,12 +48,22 @@ fi
 # real-time priority for this user's audio (PipeWire), so busy programs such as Plex cannot break up
 # the sound; it takes effect when the server next starts
 d="/etc/systemd/system/user@$uid.service.d"
+l="/etc/security/limits.d/homewave-$uid.conf"
+new=
+# before 1.7 (Ubuntu 24.04, Debian 12), PAM sets this back for every login, the one of the user's services too, unless its own
+# list says the same
+if [ ! -f "$l" ] && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libpam-modules 2>/dev/null)" lt 1.7; then
+  mkdir -p "${l%/*}"
+  printf '# Homewave: real-time priority for the audio (PipeWire) of %s\n%s - rtprio 95\n%s - nice -19\n' "$u" "$u" "$u" > "$l"
+  new=1
+fi
 if [ ! -f "$d/homewave-realtime.conf" ]; then
   mkdir -p "$d"
   printf '# Homewave: real-time priority for the audio (PipeWire) of %s\n[Service]\nLimitRTPRIO=95\nLimitNICE=-19\n' "$u" > "$d/homewave-realtime.conf"
   systemctl daemon-reload 2>/dev/null || true
-  echo "Homewave: real-time audio priority set up for $u; it takes effect after the next restart of the server."
+  new=1
 fi
+[ -z "$new" ] || echo "Homewave: real-time audio priority set up for $u; it takes effect after the next restart of the server."
 
 # the radio starts with the server and goes on when nobody is logged in
 if [ "$2" = --start-at-boot ]; then

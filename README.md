@@ -223,7 +223,8 @@ Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/p
   Stations you changed stay as they are
 
 *Fixed*
-- Music plays on Ubuntu 24.04 and Debian 12, which have an older version of mpv
+- On Ubuntu 24.04 and Debian 12, music plays: they have an older version of mpv. The sound also goes before other programs
+  there, after the next restart of the server
 - On a new server, the radio starts without a station picked first, setup builds all track lists, and AirPlay 2 and the
   nightly rebuild no longer wait for a restart of the server
 - On a new server, the buttons of a Bluetooth speaker and the AES67 clock work without extra steps

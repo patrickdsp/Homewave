@@ -6,6 +6,7 @@ if [ "$1" = remove ] || [ "$1" = purge ]; then
     rm -f "$f"
     rmdir "$(dirname "$f")" 2>/dev/null || true
   done
+  rm -f /etc/security/limits.d/homewave-*.conf
   systemctl daemon-reload 2>/dev/null || true
   rm -f /etc/wireplumber/bluetooth.lua.d/90-homewave-no-seat.lua
   rmdir /etc/wireplumber/bluetooth.lua.d 2>/dev/null || true
