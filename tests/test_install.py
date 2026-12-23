@@ -1,7 +1,7 @@
 """From nothing to a radio with one command: the installer picks the right package, and the package asks for all it needs."""
 import hashlib, os, re, shutil, subprocess, sys, tempfile, threading, unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from harness import SRC
+from harness import SRC, Sandbox
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(SRC)))
 SCRIPT = ROOT + '/docs/install.sh'
@@ -153,6 +153,36 @@ class Package(unittest.TestCase):
             r = subprocess.run(['sh', SRC + '/homewave-user', who], capture_output=True, text=True)
             self.assertEqual(r.returncode, 1, r.stdout)
             self.assertIn('homewave-user:', r.stderr)
+
+    def test_uninstalling_stops_everything(self):
+        here = {u.removesuffix('.service') for where in ('user', 'system') for u in os.listdir(f'{ROOT}/src/usr/lib/systemd/{where}')
+                if u.endswith(('.service', '.timer'))}
+        started = {'homewave-refresh', 'homewave-schedule'}  # by their timers, for a moment
+        box = Sandbox()
+        self.addCleanup(box.close)
+        box.write('units', sorted(here))
+        # as systemd 255 does it: a unit that is not there, and none of them is stopped
+        box.stub('systemctl', f'''#!/usr/bin/env python3
+import json, sys
+a = [x for x in sys.argv[1:] if x not in ('--user', '-M') and not x.endswith('@')]
+if a[:2] == ['disable', '--now']:
+    names = [x.removesuffix('.service') for x in a[2:]]
+    if not set(names) <= set(json.load(open({box.cfg + '/units'!r}))):
+        sys.exit('Failed to disable unit: Unit does not exist')
+    print(*names, sep='\\n', file=open({box.dir + '/stopped'!r}, 'a'))
+''')
+        box.stub('loginctl', '#!/bin/sh\necho 1000 someone\n')
+        stopped = lambda: set(open(box.dir + '/stopped').read().split())
+        r = subprocess.run([box.app + '/homewave-uninstall'], env=box.env, input='n\nn\n', capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(stopped(), {u for u in here if u not in started and u not in ('homewave-airptpd', 'homewave-ptp')})
+        self.assertTrue(os.path.exists(box.cfg + '/config.json'))
+        os.remove(box.dir + '/stopped')
+        with open(ROOT + '/src/DEBIAN/prerm') as f:
+            prerm = f.read().replace('/opt/homewave', box.app)
+        r = subprocess.run(['sh', '-c', prerm, 'prerm', 'remove'], env=box.env, capture_output=True, text=True, timeout=30)
+        self.assertEqual((r.returncode, r.stderr), (0, ''))
+        self.assertEqual(stopped(), here - started)
 
 
 if __name__ == '__main__':

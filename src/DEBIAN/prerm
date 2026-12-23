@@ -5,10 +5,14 @@ rm -rf /opt/homewave/__pycache__
 if [ "$1" = remove ]; then
   # turn the radio off for every user who has it running
   for u in $(loginctl list-users --no-legend 2>/dev/null | awk '{print $2}'); do
-    systemctl --user -M "$u@" disable --now homewave homewave-gui homewave-web homewave-bt-watch \
-      homewave-bt-reconnect homewave-refresh.timer homewave-schedule.timer homewave-airplay2 \
-      homewave-airplay2-engine homewave-aes67 >/dev/null 2>&1 || true
+    # one by one, and what starts the radio first: for systemd 255 (Ubuntu 24.04), one that is not there is a reason to stop none
+    for s in homewave-bt-watch homewave-bt-reconnect homewave-schedule.timer homewave-refresh.timer homewave homewave-gui \
+      homewave-airplay2 homewave-airplay2-engine homewave-aes67 homewave-web; do
+      systemctl --user -M "$u@" disable --now "$s" >/dev/null 2>&1 || true
+    done
   done
-  systemctl disable --now homewave-airptpd.service homewave-ptp.service >/dev/null 2>&1 || true
+  for s in homewave-airptpd homewave-ptp; do
+    systemctl disable --now "$s" >/dev/null 2>&1 || true
+  done
 fi
 exit 0

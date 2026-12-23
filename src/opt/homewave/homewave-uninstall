@@ -3,8 +3,11 @@
 B=$'\033[1m'; D=$'\033[2m'; X=$'\033[0m'
 ask() { local a; read -r -p "$1 " a; [[ "$a" =~ ^[Yy] ]]; }
 echo "${B}Homewave: uninstall${X}"
-systemctl --user disable --now homewave homewave-gui homewave-web homewave-bt-watch homewave-bt-reconnect \
-  homewave-refresh.timer homewave-schedule.timer homewave-airplay2 homewave-airplay2-engine >/dev/null 2>&1
+# one by one, and what starts the radio first: for systemd 255 (Ubuntu 24.04), one that is not there is a reason to stop none
+for s in homewave-bt-watch homewave-bt-reconnect homewave-schedule.timer homewave-refresh.timer homewave homewave-gui \
+  homewave-airplay2 homewave-airplay2-engine homewave-aes67 homewave-web; do
+  systemctl --user disable --now "$s" >/dev/null 2>&1
+done
 VB="$HOME/.config/wireplumber/wireplumber.conf.d/90-homewave-voice-button.conf"
 [ -f "$VB" ] && rm -f "$VB" && systemctl --user restart wireplumber
 SYSD="$HOME/.config/systemd/user"

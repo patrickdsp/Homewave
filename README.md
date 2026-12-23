@@ -230,6 +230,7 @@ Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/p
 - On a new server, the buttons of a Bluetooth speaker and the AES67 clock work without extra steps
 - Without a Bluetooth adapter, setup and the list of speakers no longer wait for Bluetooth
 - Rebuilding says again which genres and styles of a station are not in Plex
+- Uninstalling stops the radio on Ubuntu 24.04 too, where it went on until the next restart
 
 **2.5.6** (2026-12-22)
 
