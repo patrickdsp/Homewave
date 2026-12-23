@@ -6026,7 +6026,8 @@ function pinAsk(title,done){if(PINB)return PINB;const p=$('pinp'),i=$('pini'),wa
   p.onclick=e=>{if(e.target===p||e.target.id==='pinx')end(false);};p.onkeydown=e=>{e.stopPropagation();if(e.key==='Escape')end(false);};});}
 const netf=window.fetch.bind(window),pinPost=async(a,pin)=>{try{const j=await (await netf('/api/'+a,{method:'POST',body:JSON.stringify({pin})})).json();return j.ok?'':{err:j.status};}catch(e){return {err:'No answer from the server'};}};
 const pinIn=()=>pinAsk('Enter the PIN',v=>pinPost('pin',v)).then(ok=>{if(ok)refresh();return ok;});
-window.fetch=async(u,o)=>{const r=await netf(u,o);if(r.status===401&&r.headers.get('X-Homewave-Signin'))location.reload();  // the sign-in page
+let PWT=0;  // while this browser sets a password, what was asked just before is no reason to sign in
+window.fetch=async(u,o)=>{const r=await netf(u,o);if(r.status===401&&r.headers.get('X-Homewave-Signin')){if(Date.now()>PWT)location.reload();throw new Error('signed out');}
  if(r.status!==403||!r.headers.get('X-Homewave-Locked'))return r;
  if(!o||o.method!=='POST')throw new Error('locked');  // what a locked section would show
  return await pinIn()?netf(u,o):r;};
@@ -6775,7 +6776,7 @@ function pwAsk(m){const p=$('pwp'),f=p.firstChild,was=document.activeElement,F=[
  const end=()=>{p.classList.add('hid');F.forEach(i=>i.value='');p.onclick=p.onkeydown=f.onsubmit=null;if(was&&was.focus)was.focus();};
  p.onclick=e=>{if(e.target===p||e.target.id==='pwx')end();};p.onkeydown=e=>{e.stopPropagation();if(e.key==='Escape')end();};
  f.onsubmit=async e=>{e.preventDefault();if(busy)return;const [now,a,b]=F.map(i=>i.value);if(m!=='off'&&a!==b){$('pwe').textContent='Those were not the same';return;}
-  busy=1;let j;try{j=await (await fetch('/api/password',{method:'POST',body:JSON.stringify({password:m==='off'?'':a||' ',now})})).json();}catch(x){j={status:'No answer from the server'};}busy=0;
+  busy=1;PWT=Infinity;let j;try{j=await (await fetch('/api/password',{method:'POST',body:JSON.stringify({password:m==='off'?'':a||' ',now})})).json();}catch(x){j={status:'No answer from the server'};}busy=0;PWT=Date.now()+2000;
   if(!j.ok){$('pwe').textContent=j.status;return;}end();say(j.status+(m==='off'?'':'. This browser stays signed in, all others have to sign in'));refresh();};}
 $('pwon').onclick=e=>{const b=e.target.closest('button');if(b&&!b.classList.contains('on'))pwAsk(b.dataset.v==='1'?'new':'off');};
 $('pwch').onclick=()=>pwAsk('change');$('pwout').onclick=async()=>{try{await netf('/api/signout',{method:'POST'});}catch(e){}location.reload();};
@@ -7513,6 +7514,8 @@ def refused(method, headers, tls):
 
 # what the status asks the player for, each time
 LIVEQ = ['path', 'time-pos', 'duration', 'pause', 'metadata', 'loop-file', 'playlist-pos', 'playlist-count', 'pid', 'audio-codec-name', 'audio-params', 'volume-gain', 'user-data/homewave/tries']
+
+
 def between(text, start, end):
     """The part of the page from start up to and with end."""
     i = text.index(start)

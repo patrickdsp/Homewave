@@ -189,7 +189,7 @@ print(g['web_up']())
         asked = [l for l in self.did.splitlines() if l.startswith('sudo ')]
         self.assertEqual(len(asked), 1, asked)
         self.assertRegex(asked[0], r'^sudo \S+/homewave-user \S+ --start-at-boot$')
-        self.assertEqual(out.count('password'), 1)
+        self.assertEqual(out.count('asks for your password'), 1)  # the one of this server
         self.assertIn('Restart this server once', out)
 
     def test_without_the_rights_it_says_what_is_missing(self):
