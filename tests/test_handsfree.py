@@ -33,6 +33,13 @@ class Talk(unittest.TestCase):
             got += self.speaker.recv(500)
         return got.decode().split('\r\n')[1::2]
 
+    def done(self, *what):
+        """The answer is sent first, and what it stands for is done right after."""
+        end = time.time() + 3
+        while len(self.did) < len(what) and time.time() < end:
+            time.sleep(.01)
+        self.assertEqual(self.did, list(what))
+
     def test_a_speaker_connects_and_its_button_is_pressed(self):
         # what a real speaker sent
         self.assertEqual(int(self.ask('AT+BRSF=191')[0].split()[1]) & 4, 4)  # we can do voice: or it keeps the press to itself
@@ -44,7 +51,7 @@ class Talk(unittest.TestCase):
         self.ask('AT+BVRA=1')
         self.ask('AT+BVRA=0')
         self.ask('AT+CKPD=200')
-        self.assertEqual(self.did, ['press', 'stop', 'press'])
+        self.done('press', 'stop', 'press')
 
     def test_no_calls(self):
         for l in ('ATD0123;', 'AT+BLDN'):
@@ -53,7 +60,7 @@ class Talk(unittest.TestCase):
     def test_battery(self):
         self.ask('AT+IPHONEACCEV=2,1,7,2,0')
         self.ask('AT+BIEV=2,55')
-        self.assertEqual(self.did, [80, 55])
+        self.done(80, 55)
 
 
 class Hear(unittest.TestCase):

@@ -4,7 +4,7 @@ The program uses fixed places (/opt/homewave, /tmp/radio...). The copy points th
 and stand-ins replace systemctl, pactl, bluetoothctl and the like, so a test never touches a Homewave that is
 running on the same computer.
 """
-import ast, json, os, re, shutil, socket, ssl, subprocess, sys, tempfile, threading, time, urllib.parse, urllib.request
+import ast, glob, json, os, re, shutil, signal, socket, ssl, subprocess, sys, tempfile, threading, time, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from xml.sax.saxutils import quoteattr
 
@@ -155,7 +155,8 @@ class Sandbox:
             open(f'{self.dir}/bin/{s}', 'w').write('#!/bin/sh\nexit 1\n')
             os.chmod(f'{self.dir}/bin/{s}', 0o755)
         self.env = dict(os.environ, HOME=self.home, PATH=self.dir + '/bin:' + os.environ['PATH'], PYTHONDONTWRITEBYTECODE='1',
-                        RADIO_PLEXTV='http://127.0.0.1:9')  # never the real one
+                        RADIO_PLEXTV='http://127.0.0.1:9',  # never the real one
+                        XDG_RUNTIME_DIR=self.dir + '/run', DBUS_SESSION_BUS_ADDRESS=f'unix:path={self.dir}/run/bus')  # nor the real services
         self.write('config.json', dict({'plex_url': plex_url, 'libraries': [
             {'type': 'section', 'id': '1', 'title': 'Music', 'role': 'grouped', 'paths': ['/music/']}]}, **(config or {})))
         self.write('stations.json', stations or {})
@@ -204,6 +205,22 @@ with open(v.MODEL, 'wb') as f:
         return self.read('cache/' + re.sub(r'[^a-z0-9]+', '-', station.lower()).strip('-') + '.json')['files']
 
     def close(self):
+        # what still runs from here goes first: the page restarts itself after a second, and once the stand-ins are gone, that
+        # would be the real one
+        mine = ('HOME=' + self.home).encode()
+        for _ in range(5):
+            left = []
+            for p in glob.glob('/proc/[0-9]*/environ'):
+                try:
+                    with open(p, 'rb') as f:
+                        if mine in f.read().split(b'\0'):
+                            left.append(int(p.split('/')[2]))
+                            os.kill(left[-1], signal.SIGKILL)
+                except OSError:
+                    pass
+            if not left:
+                break
+            time.sleep(0.02)
         shutil.rmtree(self.dir, ignore_errors=True)
 
 
