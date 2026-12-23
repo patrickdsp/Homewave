@@ -215,6 +215,7 @@ Your settings are in `~/Homewave`: see [Files and Settings](https://github.com/p
 - Voice control on a phone, tablet or computer that plays the music itself: the music goes quiet while you speak, and the answer
   is no longer too loud
 - Over http, the web player opens under any name your network has for the server
+- In the browser, a pause right after a song starts is no longer lost
 - Music plays on Ubuntu 24.04 and Debian 12
 - On a new server, AirPlay 2, AES67, speaker buttons and the nightly rebuild work without a restart
 - No waiting for Bluetooth on servers without it
