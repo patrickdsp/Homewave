@@ -1,6 +1,6 @@
 """Listening in the browser: each deck has an output and a stream of its own, at the rate of its song."""
 import ast, json, os, shutil, socket, subprocess, sys, tempfile, threading, time, types, unittest
-from harness import SRC
+from harness import SRC, functions
 
 sys.path.insert(0, SRC)
 
@@ -83,6 +83,48 @@ deck.run({sock!r}, ['--no-config', '--ao=null', '--no-video', '--really-quiet'],
 
     def test_crossfade_off_follows_each_song(self):
         self.assertEqual([('a', 96000, True), ('a', 48000, True)], [x for x in self.play(0)[-1] if x[2]])
+
+
+class Pause(unittest.TestCase):
+    """The music stands still for a moment while its output gets another rate. Pause pressed just then counts all the same."""
+
+    def change(self, paused=False, presses=0, breaks=False):
+        """Whether the player is paused after another rate, and what each press of the button said."""
+        player, said = {'pause': paused}, []
+
+        def send(cmd):
+            if cmd[0] == 'set_property':
+                player[cmd[1]] = cmd[2]
+            elif cmd == ['cycle', 'pause']:
+                player['pause'] = not player['pause']
+
+        def make_sink(rate, k):
+            self.assertTrue(player['pause'])
+            said.extend(web['do_pause']() for _ in range(presses))
+            if breaks:
+                raise OSError
+        web = {'R': {'q': lambda p: player.get(p), 'send': send}, 'GOES_ON': [None], 'HLOCK': threading.Lock(), 'WEB': ['a', 'b'], 'deck_call': lambda *a: None,
+               'make_sink': make_sink, 'time': types.SimpleNamespace(sleep=lambda s: None), 'print': lambda *a, **k: None}
+        exec(functions('set_rate', 'do_pause', 'mpv'), web)
+        try:
+            web['set_rate'](48000, 0)
+        except OSError:
+            self.assertTrue(breaks)
+        self.assertEqual([None], web['GOES_ON'])
+        return player['pause'], said
+
+    def test_it_plays_on(self):
+        self.assertEqual((False, []), self.change())
+        self.assertEqual((False, []), self.change(breaks=True))  # also when the output could not be changed
+
+    def test_pressed_meanwhile(self):
+        self.assertEqual((True, ['Paused']), self.change(presses=1))
+        self.assertEqual((False, ['Paused', 'Playing']), self.change(presses=2))
+        self.assertEqual((True, ['Paused']), self.change(presses=1, breaks=True))
+
+    def test_paused_before(self):
+        self.assertEqual((True, []), self.change(paused=True))
+        self.assertEqual((False, ['Playing']), self.change(paused=True, presses=1))
 
 
 class Outputs(unittest.TestCase):

@@ -68,7 +68,7 @@ class Installer(unittest.TestCase):
             rc, out = self.run_it(codename, arch)
             self.assertEqual(rc, 0, out)
             self.assertIn('package homewave_9.8%s.deb' % want, self.done, (codename, arch))
-            self.assertEqual('without' in out, want == '_all', out)
+            self.assertEqual('No AirPlay 2' in out, want == '_all', out)
             self.assertNotIn('READ', self.done)
 
     def test_someone_new_is_told_what_comes_next(self):

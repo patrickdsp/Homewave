@@ -1377,6 +1377,8 @@ WEB = radiocfg.WEB       # the browser's outputs, one for each deck
 WEBRATE = [None, None]   # their rates
 CAPS = (set(), set())    # what reads them
 RLOCK = threading.Lock()
+GOES_ON = [None]         # while the music stands still for another rate: whether it plays after that. Pause may be pressed just then
+HLOCK = threading.Lock()
 
 def sink_rate(k):
     for l in subprocess.run(['pactl', 'list', 'short', 'sinks'], capture_output=True, text=True, timeout=5).stdout.splitlines():
@@ -1437,18 +1439,23 @@ def kill_caps(k):
 
 def set_rate(rate, k, plays=True):
     """Another rate for the output of a deck. The deck that waits is silent, so there it is not heard."""
-    paused = not plays or bool(R['q']('pause'))
-    if not paused:
-        R['send'](['set_property', 'pause', True])
-    make_sink(rate, k)
-    deck_call(k, ['set_property', 'audio-device', 'pulse/' + WEB[k]])
-    if plays:
-        time.sleep(0.3)
-        pos = R['q']('time-pos')
-        if pos is not None and pos < 3:
-            R['send'](['seek', 0, 'absolute'])
-        if not paused:
-            R['send'](['set_property', 'pause', False])
+    with HLOCK:
+        if plays and not R['q']('pause'):
+            GOES_ON[0] = True
+            R['send'](['set_property', 'pause', True])
+    try:
+        make_sink(rate, k)
+        deck_call(k, ['set_property', 'audio-device', 'pulse/' + WEB[k]])
+        if plays:
+            time.sleep(0.3)
+            pos = R['q']('time-pos')
+            if pos is not None and pos < 3:
+                R['send'](['seek', 0, 'absolute'])
+    finally:
+        with HLOCK:
+            on, GOES_ON[0] = GOES_ON[0], None
+            if on:
+                R['send'](['set_property', 'pause', False])
     print('browser stream', 'ab'[k], 'now at', rate, 'Hz' + ('' if plays else ', for the next song'), flush=True)
 
 def rate_wrong(k):
@@ -1915,7 +1922,8 @@ def state():
         try:
             d['pos'] = R['q']('time-pos')
             d['dur'] = R['q']('duration')
-            d['paused'] = bool(R['q']('pause'))
+            on = GOES_ON[0]
+            d['paused'] = bool(R['q']('pause')) if on is None else not on
             d['loop'] = R['q']('loop-file') not in (None, False, 'no')
             d['shuf'] = shuffled_now()
             path = R['q']('path')
@@ -3362,8 +3370,12 @@ def do_reshuffle():
     return 'Playlist reshuffled'
 
 def do_pause():
-    was = R['q']('pause')
-    mpv(['cycle', 'pause'])
+    with HLOCK:
+        if GOES_ON[0] is not None:
+            GOES_ON[0] = not GOES_ON[0]
+            return 'Playing' if GOES_ON[0] else 'Paused'
+        was = R['q']('pause')
+        mpv(['cycle', 'pause'])
     return '' if was is None else 'Playing' if was else 'Paused'
 
 

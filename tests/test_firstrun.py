@@ -97,7 +97,7 @@ class FirstRun(unittest.TestCase):
             return self.box.python(f"import pinlock; print(bool(pinlock.stored('password')) and pinlock.check({word!r}, 'x', 'password') == '')").strip() == 'True'
         out = self.run_it()
         self.assertEqual(self.box.read('config.json')['password'], '')
-        self.assertIn('every device your network lets in can open it', out)
+        self.assertIn('everyone on your network can open it', out)
         out = self.run_it(says={'can open it.\n  Set up now or skip?': 'now', 'New password': 'blue nose 42', 'Once more': 'blue nose 42'})
         self.assertTrue(fits('blue nose 42'))
         self.assertNotIn('blue nose', out)
@@ -189,7 +189,7 @@ print(g['web_up']())
         asked = [l for l in self.did.splitlines() if l.startswith('sudo ')]
         self.assertEqual(len(asked), 1, asked)
         self.assertRegex(asked[0], r'^sudo \S+/homewave-user \S+ --start-at-boot$')
-        self.assertEqual(out.count('asks for your password'), 1)  # the one of this server
+        self.assertEqual(out.count('Your password is needed once'), 1)  # the one of this server
         self.assertIn('Restart this server once', out)
 
     def test_without_the_rights_it_says_what_is_missing(self):
@@ -234,7 +234,7 @@ print(g['web_up']())
         out = self.run_it()
         if 'Voice control' in out:  # there are no parts for every system
             self.assertLess(out.index('All services running'), out.index('Voice control'))
-            self.assertIn('MB to download', out)
+            self.assertIn('A free download of about', out)
         self.assertFalse(os.path.exists(self.box.cfg + '/voice'))
 
     def test_the_web_page_finds_a_list_of_stations(self):
