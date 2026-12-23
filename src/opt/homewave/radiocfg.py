@@ -4,7 +4,7 @@ Everything that depends on the server it runs on lives in
 ~/Homewave/config.json, written by homewave-setup. This module reads it
 and fills in safe defaults, so the other scripts never hardcode a setup.
 """
-import json, os, re, subprocess, time, urllib.parse
+import json, os, re, subprocess, threading, time, urllib.parse
 
 HOME = os.path.expanduser('~')
 APP = os.path.dirname(os.path.realpath(__file__))   # the program (/opt/homewave)
@@ -402,7 +402,7 @@ def schedule():
     return sorted(d.items())
 
 
-_mt = [None]
+_mt, _reading = [None], threading.Lock()
 
 
 def crossfade():
@@ -418,16 +418,17 @@ def crossfade():
 
 def fresh():
     """C, re-read when config.json has changed (the web page and setup both edit it)."""
-    try:
-        m = os.path.getmtime(PATH)
-    except OSError:
-        m = None
-    if m != _mt[0]:
-        _mt[0] = m
-        new = load()
-        C.update(new)  # in place, without a moment where keys are missing (other threads read C)
-        for k in [k for k in C if k not in new]:
-            del C[k]
+    with _reading:  # the page asks for several things at once: all wait for the new settings, none gets the old ones
+        try:
+            m = os.path.getmtime(PATH)
+        except OSError:
+            m = None
+        if m != _mt[0]:
+            new = load()
+            C.update(new)  # in place, without a moment where keys are missing (other threads read C)
+            for k in [k for k in C if k not in new]:
+                del C[k]
+            _mt[0] = m
     return C
 
 

@@ -59,6 +59,26 @@ for p in range(3):  # three programs, four threads each
 assert all(os.waitpid(p, 0)[1] == 0 for p in pids)''')
         self.assertEqual(sum(k.startswith('t') and '_' in k for k in self.box.read('config.json')), 120)
 
+    def test_asked_twice_at_once(self):
+        """After a change the page asks for several things at the same moment: none of them gets the settings from before."""
+        out = self.box.python('''
+import radiocfg, threading, time
+radiocfg.fresh()
+c = radiocfg.load()
+c['schedule'] = [['06:30', 'off']]
+time.sleep(.02)
+radiocfg.save(c)
+load = radiocfg.load
+radiocfg.load = lambda: (time.sleep(.3), load())[1]  # reading takes its time
+got = []
+ts = [threading.Thread(target=lambda: got.append(radiocfg.live_schedule())) for _ in range(3)]
+for t in ts:
+    t.start()
+    time.sleep(.05)
+[t.join() for t in ts]
+print(got)''')
+        self.assertEqual([[(390, 'off')]] * 3, eval(out))
+
 
 if __name__ == '__main__':
     unittest.main()
