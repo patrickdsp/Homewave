@@ -229,6 +229,7 @@ Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/p
 - Homewave makes no stations by itself any more, and changes none: a new server starts without any, and you make your own.
   The ones you have stay as they are
 - As long as no speaker is set up, what you start plays in the browser you are using
+- In Settings, "Schedule and night" is called "Schedules" now
 - Home Assistant shows at once what each button did, and can sign in with the password. For this, update the integration to 1.5.0
 
 *Fixed*

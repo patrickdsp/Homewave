@@ -5584,9 +5584,10 @@ body:is([data-view=stations],[data-view=library]) .rfw .lrd{position:static;widt
 :is(#pinp,#pwp).hid,#pwp .hid{display:none}
 :is(#pnb,#pwb):not(#_h#_h#_h){margin:8px 0 2px;width:fit-content!important;align-self:flex-start;justify-self:start}
 :is(#pnb,#pwb).hid:not(#_h#_h#_h){display:none!important}
+:is(#pnb,#pwb)>button:not(#_h#_h#_h){height:auto!important;min-height:var(--h)!important;padding:4px 14px!important}
 #secp #pnrow{margin-top:16px}
-#secp .tlr:not(#_h#_h){flex-wrap:nowrap!important}
-#secp .tlr .tlk{min-width:0}
+#secp .tlr:not(#_h#_h){flex-wrap:wrap!important}
+#secp .tlr .tlk{flex:1 1 0;min-width:min-content}
 /* Pointing at something you can press: the one rule for all of it. --ctlh goes over the colour it already has, so it
    gets lighter or darker by the same amount everywhere. Only what you point at: not the row a button sits in */
 @media (hover:hover){
@@ -5889,7 +5890,7 @@ body #vlan{margin-left:auto;flex:none;width:auto;height:var(--h-in);padding:0 34
 <div class="tlr"><div class="stseg" id="rson"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></div><span class="tlk">Forget resume spots after</span><input type="text" id="rsd" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="Days"><span>days</span></div>
 <div class="tlr"><div class="stseg" id="plon"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></div><span class="tlk">Count as played in Plex after</span><input type="text" id="plpc" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="Percent of a song"><span>%</span></div>
 </div></details>
-<details data-k="sch"><summary><span class="an">Schedule and night</span><span class="as" id="sum-sch"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab" id="sch">
+<details data-k="sch"><summary><span class="an">Schedules</span><span class="as" id="sum-sch"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab" id="sch">
 <div id="schl"></div><div class="scha"><input type="text" id="scht" placeholder="06:30" inputmode="numeric" maxlength="5" autocomplete="off" aria-label="Start time, 24-hour"><select id="schs"></select><button type="button" id="schb" class="plus" title="Add this time" aria-label="Add this time">+</button></div>
 <div class="ngh">Night mode</div>
 <div id="ngp">

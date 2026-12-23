@@ -848,7 +848,7 @@ TOOLS = [
     ('Audio Sources', [('Music libraries from Plex', ['radio-setup', 'libraries']), ('Local folders', ['radio-setup', 'folders']), ('Connect, change or disconnect another Plex server', ['radio-setup', 'servers'])]),
     ('Speakers', [('Add, change or remove speakers', ['radio-setup', 'speakers'])]),
     ('Playback', [('Crossfade between songs', 'xf'), ('Forget resume spots', 'spots'), ('Count as played', 'plays')]),
-    ('Schedule and night', [('Start and stop times', ['radio-setup', 'schedule']), ('Night mode', ['radio-setup', 'night'])]),
+    ('Schedules', [('Start and stop times', ['radio-setup', 'schedule']), ('Night mode', ['radio-setup', 'night'])]),
     ('Voice control', [('Spoken answers', 'say'), ('Voice', 'voices'), ('Button on the Bluetooth speaker', 'btn')]),
     ('Connections', [('Home Assistant can find Homewave', 'ha'), ('Check ports', 'ports')]),
     ('Security', [('Password', 'pw'), ('PIN lock', 'pin'), ('What the PIN locks', 'areas')]),
