@@ -5890,14 +5890,15 @@ body #vlan{margin-left:auto;flex:none;width:auto;height:var(--h-in);padding:0 34
 <div class="tlr"><div class="stseg" id="rson"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></div><span class="tlk">Forget resume spots after</span><input type="text" id="rsd" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="Days"><span>days</span></div>
 <div class="tlr"><div class="stseg" id="plon"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></div><span class="tlk">Count as played in Plex after</span><input type="text" id="plpc" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="Percent of a song"><span>%</span></div>
 </div></details>
-<details data-k="sch"><summary><span class="an">Schedules</span><span class="as" id="sum-sch"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab" id="sch">
-<div id="schl"></div><div class="scha"><input type="text" id="scht" placeholder="06:30" inputmode="numeric" maxlength="5" autocomplete="off" aria-label="Start time, 24-hour"><select id="schs"></select><button type="button" id="schb" class="plus" title="Add this time" aria-label="Add this time">+</button></div>
-<div class="ngh">Night mode</div>
+<details data-k="snd"><summary><span class="an">Sound</span><span class="as" id="sum-snd"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab">
 <div id="ngp">
 <div class="tlr"><span class="tlk">Night mode bass cut</span><input type="text" id="ngg" inputmode="decimal" maxlength="5" autocomplete="off" aria-label="Bass cut in dB"><span>dB below</span><input type="text" id="ngf" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="Frequency in Hz"><span>Hz</span></div>
 <div id="ngl"></div>
 <div class="tlr"><span class="tlk">Night mode from</span><input type="text" id="ng1" placeholder="22:00" inputmode="numeric" maxlength="5" autocomplete="off" aria-label="From, 24-hour"><span>to</span><input type="text" id="ng2" placeholder="08:00" inputmode="numeric" maxlength="5" autocomplete="off" aria-label="To, 24-hour"><button type="button" id="ngb" class="plus" title="Add this night time" aria-label="Add this night time">+</button></div>
 <div class="ngn">Night mode lowers the bass at these times, or when you tap Night.</div></div>
+</div></details>
+<details data-k="sch"><summary><span class="an">Schedules</span><span class="as" id="sum-sch"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab" id="sch">
+<div id="schl"></div><div class="scha"><input type="text" id="scht" placeholder="06:30" inputmode="numeric" maxlength="5" autocomplete="off" aria-label="Start time, 24-hour"><select id="schs"></select><button type="button" id="schb" class="plus" title="Add this time" aria-label="Add this time">+</button></div>
 </div></details>
 <details data-k="voc"><summary><span class="an">Voice control</span><span class="as" id="sum-voc"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab">
 <div class="ngn">Hold the microphone, say what you want in English, and let go: "Play something by Miles Davis", "Next song", "Turn it down a bit", "What song is this?" Everything is worked out on this server.</div>
@@ -6034,7 +6035,7 @@ window.fetch=async(u,o)=>{const r=await netf(u,o);if(r.status===401&&r.headers.g
  return await pinIn()?netf(u,o):r;};
 const PNA=@@PNA@@;
 let PINS=null;
-const LKI='M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zM9 8V6c0-1.66 1.34-3 3-3s3 1.34 3 3v2H9z',CVI='M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z',SECS={app:null,src:'sources',sch:'schedule',ngt:'playback',voc:'voice',spk:'speakers',pls:'connections',sec:'security',tls:'maintenance'};
+const LKI='M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zM9 8V6c0-1.66 1.34-3 3-3s3 1.34 3 3v2H9z',CVI='M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z',SECS={app:null,src:'sources',sch:'schedule',snd:'sound',ngt:'playback',voc:'voice',spk:'speakers',pls:'connections',sec:'security',tls:'maintenance'};
 const pinned=a=>{const s=window.S||{};return !!a&&s.pin===1&&!(s.pinopen||[]).includes(a);};
 function pinShow(){if(!window.S)return;const s=window.S,st=VIEW==='settings',k=JSON.stringify([s.pin,s.pinopen,s.pw]);
  if(PINS===k)return;PINS=k;segVal('pnon',s.pin?1:0);$('pnb').classList.toggle('hid',!s.pin);segVal('pwon',s.pw?1:0);$('pwb').classList.toggle('hid',!s.pw);
@@ -7100,7 +7101,7 @@ $('btl').addEventListener('keydown',e=>{const nm=e.target.closest('.nm[data-r]')
 window.SCH_RELOAD=()=>{if(!$('setl').classList.contains('hid'))loadSched();};
 $('jobt').addEventListener('click',()=>{$('jobt').classList.toggle('open',!$('jobl').classList.toggle('hid'));});
 /* sections: one open at a time; refresh a section when it opens */
-const LOAD={sch:()=>{loadSched();loadNight();},ngt:()=>loadSpots(),voc:()=>loadVoc(),src:()=>loadPl(),app:()=>loadCol(),pls:()=>loadSpots(),spk:()=>{loadBt();loadOut();},tls:()=>pollJob()};
+const LOAD={sch:()=>loadSched(),snd:()=>loadNight(),ngt:()=>loadSpots(),voc:()=>loadVoc(),src:()=>loadPl(),app:()=>loadCol(),pls:()=>loadSpots(),spk:()=>{loadBt();loadOut();},tls:()=>pollJob()};
 async function loadCol(){let d;try{d=await (await fetch('/api/colours')).json();}catch(e){return;}$('colsw').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===d.v));lookSum(d);}
 $('colsw').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;await act('colours?v='+b.dataset.v);$('colcss').href='/colours.css?t='+Date.now();loadCol();});
 document.querySelectorAll('#setl details').forEach(dt=>dt.addEventListener('toggle',()=>{if(!dt.open)return;
@@ -7121,7 +7122,7 @@ $('omd').addEventListener('click',async e=>{const b=e.target.closest('button');i
 $('aesr').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||b.classList.contains('on'))return;segVal('aesr',b.dataset.v);await act('outmode?m=aes67&rate='+b.dataset.v);loadOut();loadBt(false,true);});
 /* section summaries that take from more than one source */
 const SUM={night:'',xf:'',pl:'',plays:''};
-function sumUpd(){for(const [k,v] of Object.entries({ngt:[SUM.xf,SUM.plays],sch:[SUM.sch,SUM.night],src:[SUM.src,SUM.pl],pls:[SUM.ha]}))$('sum-'+k).textContent=v.filter(Boolean).join(' \u00b7 ');}
+function sumUpd(){for(const [k,v] of Object.entries({ngt:[SUM.xf,SUM.plays],sch:[SUM.sch],snd:[SUM.night],src:[SUM.src,SUM.pl],pls:[SUM.ha]}))$('sum-'+k).textContent=v.filter(Boolean).join(' \u00b7 ');}
 async function loadSpots(){let d;try{d=await (await fetch('/api/spots')).json();}catch(e){return;}
  SUM.xf=d.xf_on?'Crossfade '+d.xf+' s':'Crossfade off';SUM.plays=d.plays?'plays counted after '+d.pct+'%':'plays not counted';SUM.ha='Home Assistant '+(d.ha?'on':'off');sumUpd();
  if(document.activeElement!==$('rsd'))$('rsd').value=d.days;
@@ -7318,7 +7319,7 @@ const TIPS=[
 
 ['#qsn','Name for the new station'],['#qsb','Keep this playlist as a station (a Plex playlist marked (Hw))'],
 ['#ql .qr','Jump to this song'],['#ql .qr.now','Playing now'],
-['.acc details[data-k=sch]>summary','Show or hide the schedule and night mode'],['.acc details[data-k=ngt]>summary','Show or hide crossfade, resume spots and counting as played'],
+['.acc details[data-k=sch]>summary','Show or hide the times at which stations change'],['.acc details[data-k=snd]>summary','Show or hide night mode'],['.acc details[data-k=ngt]>summary','Show or hide crossfade, resume spots and counting as played'],
 ['.acc details[data-k=spk]>summary','Show or hide the speakers'],['.acc details[data-k=sec]>summary','Show or hide the PIN lock and what it locks'],['.acc details[data-k=pls]>summary','Show or hide Home Assistant and the port check'],
 ['.acc details[data-k=tls]>summary','Show or hide restarts, updates, ports and colours'],
 ['.schr .schx','Remove this change from the schedule'],['#scht','Time of the change, 24-hour (for example 06:30)'],['#schs','Station to change to, or Radio off'],['#schb','Add this change to the schedule'],

@@ -84,6 +84,11 @@ class Pin(unittest.TestCase):
         for a, code in (('fav', 200), ('schedadd?t=06:30&s=jazz', 200), ('volup', 403), ('night', 403), ('radio', 403), ('btscan', 403), ('pinset', 403), ('pause', 200)):
             self.assertEqual(code, self.ask(a, {})[0], a)
         self.assertEqual([200, 403, 403], [self.ask(a, post=False)[0] for a in ('schedule', 'backupinfo', 'job')])
+        # night mode's times are in Sound, not in Schedules, and the button in the player is a third thing
+        self.assertEqual([403, 403], [self.ask('night', post=False)[0], self.ask('nightset?gain=-6&freq=150')[0]])
+        self.ask('pinopen', {'open': ['sound']}, Cookie=c)
+        self.assertEqual([200, 200, 403, 403], [self.ask('night', post=False)[0], self.ask('nightset?gain=-6&freq=150')[0], self.ask('night')[0], self.ask('schedule', post=False)[0]])
+        self.ask('pinopen', {'open': ['fav', 'schedule']}, Cookie=c)
         self.ask('pinopen', {'open': ['speakers']}, Cookie=c)
         self.assertEqual([200, 200, 403], [self.ask(a, post=False)[0] for a in ('bt', 'job', 'ports')])
         self.ask('pinopen', {'open': []}, Cookie=c)
