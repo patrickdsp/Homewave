@@ -217,6 +217,7 @@ Your settings are in `~/Homewave`: see [Files and Settings](https://github.com/p
 - Over http, the web player opens under any name your network has for the server
 - In the browser, a pause right after a song starts is no longer lost
 - A change in Settings always shows right away
+- A speaker that only drops out for a moment no longer turns the radio on
 - Music plays on Ubuntu 24.04 and Debian 12
 - On a new server, AirPlay 2, AES67, speaker buttons and the nightly rebuild work without a restart
 - No waiting for Bluetooth on servers without it

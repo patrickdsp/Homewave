@@ -5,8 +5,17 @@ n=0
 while true; do
   # Bluetooth: connected; AirPlay: found on the network; browser: always
   if "/opt/homewave/radio-speaker" --up; then now=up; else now=down; fi
+  { pick=$(<"$HOME/Homewave/speaker"); } 2>/dev/null
   if [ "$now" = down ]; then
-    [ -z "$since" ] && since=$(date +%s)
+    # a speaker that only drops out does not turn the radio on: off when it went, off when it is back
+    [ -z "$since" ] && since=$(date +%s) && [ "$prev" = up ] && quiet=1
+    away=$(( $(date +%s) - since ))
+    if [ -n "$quiet" ]; then
+      # but not if the radio was on or is turned on meanwhile, another speaker is picked, it was disconnected
+      # on purpose, or it stays away longer than Bluetooth tries to reach it again: then somebody switches it on
+      case $(systemctl --user is-active homewave) in active|activating) quiet="";; esac
+      if [ "$pick" != "$last" ] || [ -e "$FLAG" ] || [ $away -ge 180 ]; then quiet=""; fi
+    fi
     # safety net: the Bluetooth speaker the radio is set to must never stay blocked (Homewave no longer
     # blocks speakers, but an older version did); not while a speaker switch is running
     if [ $((n % 4)) = 0 ]; then
@@ -22,14 +31,18 @@ while true; do
         ) 9>"$HOME/Homewave/.speaker-switch"
       fi
     fi
-    if [ $(( $(date +%s) - since )) -ge 10 ]; then
+    if [ $away -ge 10 ]; then
       "/opt/homewave/radio-save"; systemctl --user stop homewave
     fi
   else
-    since=""
     if [ "$prev" = down ] && [ ! -e "$FLAG" ]; then
-      systemctl --user start homewave
+      if [ -n "$quiet" ] && [ "$pick" = "$last" ]; then
+        echo "the speaker was away for a moment: the radio was off and stays off"
+      else
+        systemctl --user start homewave
+      fi
     fi
+    since="" quiet="" last=$pick
     [ $((n % 5)) = 0 ] && systemctl --user is-active --quiet homewave && "/opt/homewave/radio-save"
   fi
   prev=$now
