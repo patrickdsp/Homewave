@@ -5580,10 +5580,11 @@ body:is([data-view=stations],[data-view=library]) .rfw .lrd{position:static;widt
 .gf{cursor:default}
 .gf:has(em:empty) .ghc{display:none}
 .gf.shut:not(:has(em:empty))~*:not(#pshow){display:none!important}
-#pinp{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-start;justify-content:center;padding:14vh 16px 16px;background:rgba(var(--shade),.6)}
-#pinp.hid{display:none}
-#pnb:not(#_h#_h#_h){margin:8px 0 2px;width:fit-content!important;align-self:flex-start;justify-self:start}
-#pnb.hid:not(#_h#_h#_h){display:none!important}
+:is(#pinp,#pwp){position:fixed;inset:0;z-index:60;display:flex;align-items:flex-start;justify-content:center;padding:14vh 16px 16px;background:rgba(var(--shade),.6)}
+:is(#pinp,#pwp).hid,#pwp .hid{display:none}
+:is(#pnb,#pwb):not(#_h#_h#_h){margin:8px 0 2px;width:fit-content!important;align-self:flex-start;justify-self:start}
+:is(#pnb,#pwb).hid:not(#_h#_h#_h){display:none!important}
+#secp #pnrow{margin-top:16px}
 #secp .tlr:not(#_h#_h){flex-wrap:nowrap!important}
 #secp .tlr .tlk{min-width:0}
 /* Pointing at something you can press: the one rule for all of it. --ctlh goes over the colour it already has, so it
@@ -5599,11 +5600,15 @@ body:is([data-view=stations],[data-view=library]) .rfw .lrd{position:static;widt
 #setl .lkd>summary .cv{transform:none}
 #setl .lkd>summary .as{visibility:hidden}
 #secp .tlr:not(#_h#_h) .stseg{flex:none!important;width:auto!important}
-#pinp form{width:100%;max-width:300px;padding:20px;background:var(--card);border:1px solid var(--line);border-radius:16px;text-align:center}
-#pinp b{display:block;margin-bottom:14px;color:var(--hi)}
+:is(#pinp,#pwp) form{width:100%;max-width:300px;padding:20px;background:var(--card);border:1px solid var(--line);border-radius:16px;text-align:center}
+:is(#pinp,#pwp) b{display:block;margin-bottom:14px;color:var(--hi)}
 #pinp input{width:170px;height:52px;border:0;border-radius:12px;background:rgba(var(--ink),.06);color:var(--hi);font:600 calc(28px*var(--ts))/1 -apple-system,system-ui,sans-serif;letter-spacing:.4em;text-indent:.4em;text-align:center}
-#pinp p{min-height:calc(20px*var(--th));margin:10px 0;font-size:calc(13px*var(--ts));color:var(--red)}
-#pinp button{min-height:calc(40px*var(--th));padding:0 18px;border-radius:10px;background:rgba(var(--ink),.06);color:var(--hi)}
+:is(#pinp,#pwp) p{min-height:calc(20px*var(--th));margin:10px 0;font-size:calc(13px*var(--ts));color:var(--red)}
+:is(#pinp,#pwp) button{min-height:calc(40px*var(--th));padding:0 18px;border-radius:10px;background:rgba(var(--ink),.06);color:var(--hi)}
+#pwp input{width:100%;height:calc(46px*var(--th));margin-bottom:8px;padding:0 14px;border:0;border-radius:12px;background:rgba(var(--ink),.06);color:var(--hi);font:max(16px,calc(16px*var(--ts))) -apple-system,system-ui,sans-serif}
+#pwp .u{position:absolute;left:-9999px;width:1px}
+#pwp p{margin:2px 0 10px}
+#pwp button+button{margin-left:8px;background:var(--accbg);color:var(--acc)}
 
 #nowc .ntabs>button.busy{opacity:.4;pointer-events:none}
 .spr em{margin-left:auto;font-style:normal;color:var(--lab);font-size:var(--f-s);text-align:right}
@@ -5863,6 +5868,7 @@ body #vlan{margin-left:auto;flex:none;width:auto;height:var(--h-in);padding:0 34
 <div id="spl"></div></div></div>
 <div id="mnu" class="hid" role="menu"></div>
 <div id="vop" class="hid" role="status"><span id="vos"></span><b id="vot"></b><div id="vol5" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+<div id="pwp" class="hid" role="dialog" aria-modal="true" aria-labelledby="pwt"><form><b id="pwt"></b><input class="u" type="text" name="username" value="Homewave" autocomplete="username" readonly tabindex="-1" aria-hidden="true"><input type="password" id="pwo" maxlength="200" autocomplete="current-password" placeholder="Password now" aria-label="Password now"><input type="password" id="pwn" maxlength="200" autocomplete="new-password" placeholder="New password" aria-label="New password"><input type="password" id="pwn2" maxlength="200" autocomplete="new-password" placeholder="Once more" aria-label="New password, once more"><p id="pwe" role="alert"></p><button type="button" id="pwx">Cancel</button><button id="pws">Save</button></form></div>
 <div id="pinp" class="hid" role="dialog" aria-modal="true" aria-labelledby="pint"><form autocomplete="off"><b id="pint">Enter the PIN</b><input id="pini" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" aria-labelledby="pint"><p id="pine" role="alert"></p><button type="button" id="pinx">Cancel</button></form></div>
 <div class="card outc" data-page="settings"><div class="chips hid" id="chips"></div>
 <div class="acc hid" id="setl">
@@ -5914,6 +5920,9 @@ body #vlan{margin-left:auto;flex:none;width:auto;height:var(--h-in);padding:0 34
 <div id="porto" class="hid"><div class="jr"><span id="porth"></span><button type="button" id="portt" class="dtl"><span>Details</span><svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5z"/></svg></button></div><div id="portl" class="hid"></div></div>
 </div></details>
 <details data-k="sec"><summary><span class="an">Security</span><span class="as" id="sum-sec"></span><svg class="cv" viewBox="0 0 24 24"><path d="M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z"/></svg></summary><div class="ab" id="secp">
+<div class="tlr" id="pwrow"><div class="stseg" id="pwon"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></div><span class="tlk">Password</span></div>
+<div class="btng" id="pwb"><button type="button" id="pwch">Change password</button><button type="button" id="pwout">Sign out</button></div>
+<div class="ngn">With a password, nobody can open this page without it. A browser that signed in stays signed in for a year, or until the password changes.</div>
 <div class="tlr" id="pnrow"><div class="stseg" id="pnon"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></div><span class="tlk">PIN lock</span></div>
 <div class="btng" id="pnb"><button type="button" id="pnch">Change PIN</button><button type="button" id="pnlk">Lock now</button></div>
 <div class="ngn">With the PIN lock on, what is Locked here asks for a four-digit PIN. Playing, skipping and search are always open, and this section is always locked.</div>
@@ -6017,15 +6026,17 @@ function pinAsk(title,done){if(PINB)return PINB;const p=$('pinp'),i=$('pini'),wa
   p.onclick=e=>{if(e.target===p||e.target.id==='pinx')end(false);};p.onkeydown=e=>{e.stopPropagation();if(e.key==='Escape')end(false);};});}
 const netf=window.fetch.bind(window),pinPost=async(a,pin)=>{try{const j=await (await netf('/api/'+a,{method:'POST',body:JSON.stringify({pin})})).json();return j.ok?'':{err:j.status};}catch(e){return {err:'No answer from the server'};}};
 const pinIn=()=>pinAsk('Enter the PIN',v=>pinPost('pin',v)).then(ok=>{if(ok)refresh();return ok;});
-window.fetch=async(u,o)=>{const r=await netf(u,o);if(r.status!==403||!r.headers.get('X-Homewave-Locked'))return r;
+window.fetch=async(u,o)=>{const r=await netf(u,o);if(r.status===401&&r.headers.get('X-Homewave-Signin'))location.reload();  // the sign-in page
+ if(r.status!==403||!r.headers.get('X-Homewave-Locked'))return r;
  if(!o||o.method!=='POST')throw new Error('locked');  // what a locked section would show
  return await pinIn()?netf(u,o):r;};
 const PNA=@@PNA@@;
 let PINS=null;
 const LKI='M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zM9 8V6c0-1.66 1.34-3 3-3s3 1.34 3 3v2H9z',CVI='M10 6 8.6 7.4 13.2 12l-4.6 4.6L10 18l6-6z',SECS={app:null,src:'sources',sch:'schedule',ngt:'playback',voc:'voice',spk:'speakers',pls:'connections',sec:'security',tls:'maintenance'};
 const pinned=a=>{const s=window.S||{};return !!a&&s.pin===1&&!(s.pinopen||[]).includes(a);};
-function pinShow(){if(!window.S)return;const s=window.S,st=VIEW==='settings',k=JSON.stringify([s.pin,s.pinopen]);
- if(PINS===k)return;PINS=k;segVal('pnon',s.pin?1:0);$('pnb').classList.toggle('hid',!s.pin);$('sum-sec').textContent=s.pin?'PIN lock on':'PIN lock off';
+function pinShow(){if(!window.S)return;const s=window.S,st=VIEW==='settings',k=JSON.stringify([s.pin,s.pinopen,s.pw]);
+ if(PINS===k)return;PINS=k;segVal('pnon',s.pin?1:0);$('pnb').classList.toggle('hid',!s.pin);segVal('pwon',s.pw?1:0);$('pwb').classList.toggle('hid',!s.pw);
+ $('sum-sec').textContent=s.pw&&s.pin?'Password and PIN lock on':s.pw?'Password on':s.pin?'PIN lock on':'Password and PIN lock off';
  document.querySelectorAll('#setl details').forEach(d=>{const lk=pinned(SECS[d.dataset.k]);d.classList.toggle('lkd',lk);if(lk)d.open=false;d.querySelector('summary .cv path').setAttribute('d',lk?LKI:CVI);});
  drawAreas();if(st)setLoad();}
 function drawAreas(){let part='';$('pnal').innerHTML=PNA.map(([k,n,p])=>{const h=p===part?'':'<div class="ngh">'+esc(part=p)+'</div>',o=(S.pinopen||[]).includes(k);
@@ -6757,6 +6768,17 @@ $('picf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
  im.onload=()=>{const c=document.createElement('canvas'),n=c.width=c.height=600,x=c.getContext('2d'),w=im.naturalWidth,h=im.naturalHeight,q=Math.min(w,h);x.fillStyle='#fff';x.fillRect(0,0,n,n);x.drawImage(im,(w-q)/2,(h-q)/2,q,q,0,0,n,n);URL.revokeObjectURL(u);
   c.toBlob(b=>b?sendPic(b):edErr('This picture could not be read'),'image/jpeg',.9);};im.src=u;};
 function pinNew(){let a='';pinAsk('Choose a four-digit PIN',async v=>{if(!a){a=v;return {next:'Once more, to be sure'};}if(a!==v){a='';return {next:'Choose a four-digit PIN',err:'Those were not the same'};}return pinPost('pinset',v);}).then(ok=>{if(ok)say('PIN saved. This browser stays unlocked until you close it');refresh();});}
+/* the password of the whole page: m is new, change or off */
+function pwAsk(m){const p=$('pwp'),f=p.firstChild,was=document.activeElement,F=[$('pwo'),$('pwn'),$('pwn2')],see=[m!=='new',m!=='off',m!=='off'];let busy=0;
+ $('pwt').textContent={new:'Choose a password',change:'Change the password',off:'Turn the password off'}[m];$('pws').textContent=m==='off'?'Turn off':'Save';$('pwe').textContent='';
+ F.forEach((i,n)=>{i.value='';i.classList.toggle('hid',!see[n]);});p.classList.remove('hid');F[see.indexOf(true)].focus();
+ const end=()=>{p.classList.add('hid');F.forEach(i=>i.value='');p.onclick=p.onkeydown=f.onsubmit=null;if(was&&was.focus)was.focus();};
+ p.onclick=e=>{if(e.target===p||e.target.id==='pwx')end();};p.onkeydown=e=>{e.stopPropagation();if(e.key==='Escape')end();};
+ f.onsubmit=async e=>{e.preventDefault();if(busy)return;const [now,a,b]=F.map(i=>i.value);if(m!=='off'&&a!==b){$('pwe').textContent='Those were not the same';return;}
+  busy=1;let j;try{j=await (await fetch('/api/password',{method:'POST',body:JSON.stringify({password:m==='off'?'':a||' ',now})})).json();}catch(x){j={status:'No answer from the server'};}busy=0;
+  if(!j.ok){$('pwe').textContent=j.status;return;}end();say(j.status+(m==='off'?'':'. This browser stays signed in, all others have to sign in'));refresh();};}
+$('pwon').onclick=e=>{const b=e.target.closest('button');if(b&&!b.classList.contains('on'))pwAsk(b.dataset.v==='1'?'new':'off');};
+$('pwch').onclick=()=>pwAsk('change');$('pwout').onclick=async()=>{try{await netf('/api/signout',{method:'POST'});}catch(e){}location.reload();};
 $('pnon').onclick=async e=>{const b=e.target.closest('button');if(!b||b.classList.contains('on'))return;if(b.dataset.v==='1')return pinNew();const x=await pinPost('pinset','');say(x?x.err:'PIN lock off');refresh();};
 $('pnal').onclick=async e=>{const b=e.target.closest('button'),g=b&&b.parentNode;if(!b||b.classList.contains('on'))return;const o=new Set(S.pinopen);o[b.dataset.v==='1'?'add':'delete'](g.dataset.k);
  S.pinopen=[...o];drawAreas();let j;try{j=await (await fetch('/api/pinopen',{method:'POST',body:JSON.stringify({open:[...o]})})).json();}catch(x){}if(!j||!j.ok)say((j||{}).status||'Failed');PINS=null;refresh();};
@@ -7491,6 +7513,52 @@ def refused(method, headers, tls):
 
 # what the status asks the player for, each time
 LIVEQ = ['path', 'time-pos', 'duration', 'pause', 'metadata', 'loop-file', 'playlist-pos', 'playlist-count', 'pid', 'audio-codec-name', 'audio-params', 'volume-gain', 'user-data/homewave/tries']
+def between(text, start, end):
+    """The part of the page from start up to and with end."""
+    i = text.index(start)
+    return text[i:text.index(end, i) + len(end)]
+
+
+# what a browser gets instead of the page until it has signed in: with the page's own icon, text size, look and logo
+SIGNIN = PAGE[:PAGE.index('<style>')] + r'''<style>@@COLOURS@@</style><style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;padding:max(14vh,24px) 20px 24px;background:var(--bg);color:var(--fg);font:calc(15px*var(--ts,1))/1.45 -apple-system,system-ui,sans-serif}
+form{max-width:320px;margin:0 auto;text-align:center}
+svg{display:block;width:72px;height:72px;margin:0 auto 10px;fill:none;stroke-linecap:round}
+.lr{stroke:var(--acc);stroke-width:2.2}
+.lw{stroke:var(--hi);stroke-width:2.4}
+h1{margin:0 0 26px;font-size:calc(24px*var(--ts,1));font-weight:700;letter-spacing:-.03em;color:var(--hi)}
+h1 i{font-style:normal;font-weight:400;color:var(--acc)}
+input,button{display:block;width:100%;min-height:calc(48px*max(1,var(--ts,1)));margin:0 0 10px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--hi);font:inherit;font-size:max(16px,calc(16px*var(--ts,1)))}
+button{border-color:transparent;background:color-mix(in srgb,var(--acc) 18%,transparent);color:var(--acc);font-weight:600;cursor:pointer}
+:is(input,button):focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.u{position:absolute;left:-9999px;width:1px}
+#no{min-height:1.5em;margin:4px 0 18px;color:var(--red)}
+.n{margin:0;color:var(--mut);font-size:calc(13px*var(--ts,1))}
+</style></head><body>
+@@LOOK@@
+<form>@@LOGO@@<h1>Home<i>wave</i></h1>
+<input class="u" type="text" name="username" value="Homewave" autocomplete="username" readonly tabindex="-1" aria-hidden="true">
+<input type="password" name="password" autocomplete="current-password" placeholder="Password" aria-label="Password" maxlength="200" required autofocus>
+<button>Sign in</button><p id="no" role="alert"></p>
+<p class="n">Forgotten? Run homewave-setup password on the server.</p></form>
+<script>
+(()=>{const f=document.forms[0],i=f.password,no=document.getElementById('no');let busy=0;
+f.onsubmit=async e=>{e.preventDefault();if(busy)return;busy=1;no.textContent='';
+ try{const j=await (await fetch('/api/signin',{method:'POST',body:JSON.stringify({password:i.value})})).json();if(j.ok)return location.reload();no.textContent=j.status;}
+ catch(x){no.textContent='Homewave did not answer';}
+ busy=0;i.select();};})();
+</script></body></html>'''.replace('@@LOOK@@', between(PAGE, '<script>/* the look', '</script>')).replace('@@LOGO@@', between(PAGE[PAGE.index('class="brand"'):], '<svg', '</svg>'))
+
+
+def signin_page():
+    try:
+        with open(colours_file(), encoding='utf-8') as f:
+            return SIGNIN.replace('@@COLOURS@@', f.read().replace('<', ''))
+    except (OSError, ValueError):
+        return SIGNIN.replace('@@COLOURS@@', '')
+
+
 PAGEZ = []  # the page, compressed once, and its mark
 
 
@@ -7538,29 +7606,68 @@ class H(BaseHTTPRequestHandler):
             self.close_connection = True
             self.send_error(403, why)
             return False
-        why = pinlock.refused(self.command, self.path, self.headers, self.client_address[0], self.pin_cookie())
+        why = pinlock.shut(self.path, self.headers, self.client_address[0], self.cookie('hwin'))
         if why:
             self.close_connection = True  # what was sent with it is not read
+            if self.command == 'GET' and self.path in ('/', '/index.html'):
+                self.out(signin_page(), 'text/html; charset=utf-8')
+            else:
+                self.out(json.dumps({'status': why, 'signin': True}), 'application/json', 401, [('X-Homewave-Signin', '1')])
+            return False
+        why = pinlock.refused(self.command, self.path, self.headers, self.client_address[0], self.cookie('hwpin'))
+        if why:
+            self.close_connection = True
             self.out(json.dumps({'status': why, 'locked': True}), 'application/json', 403, [('X-Homewave-Locked', '1')])
         return not why
 
     def log_message(self, *a):
         pass
 
-    def pin_cookie(self):  # https and http each have their own: a page over http may not touch a cookie set over https
-        return 'hwpins' if isinstance(self.connection, ssl.SSLSocket) else 'hwpin'
+    def cookie(self, name):  # https and http each have their own: a page over http may not touch a cookie set over https
+        return name + 's' if isinstance(self.connection, ssl.SSLSocket) else name
 
-    def pin_act(self, a):
-        """Unlock this browser, lock it again, or set, change or take away the PIN."""
+    def new_cookie(self, name, value, more):
+        """The header for a cookie no script can read; without a value it is taken away."""
+        return 'Set-Cookie', f'{self.cookie(name)}={value}; Path=/; HttpOnly; {more if value else "Max-Age=0"}' + ('; Secure' if self.cookie('') else '')
+
+    def told_us(self):
+        """The few words sent with a request, as {}; None when it is too much, and that is answered."""
         n = int(self.headers.get('Content-Length') or 0)
-        if not 0 <= n <= 1000:
+        if not 0 <= n <= 2000:
             self.close_connection = True
             return self.out(json.dumps({'status': 'Unknown'}), 'application/json', 400)
         try:
             b = json.loads(self.rfile.read(n) or b'{}')
-            pin, areas = b.get('pin'), b.get('open')
-        except (ValueError, AttributeError):
-            pin = areas = None
+        except ValueError:
+            b = {}
+        return b if isinstance(b, dict) else {}
+
+    def site_act(self, a):
+        """Sign this browser in with the password, sign it out, or set, change or take away the password."""
+        b = self.told_us()
+        if b is None:
+            return
+        word, had, who = b.get('password'), bool(pinlock.stored('password')), self.client_address[0]
+        if a == 'signin':
+            why = pinlock.check(word, who, 'password') if had else ''
+        elif a == 'password':
+            why = pinlock.check(b.get('now'), who, 'password') if had and not pinlock.local(self.headers) else ''
+            if not why and word != '' and not pinlock.valid(word, 'password'):
+                why = 'A password has at least 8 characters'
+            if not why:
+                pinlock.put(word, 'password')
+        else:
+            why = ''
+        t = pinlock.sign_in() if a != 'signout' and pinlock.stored('password') else ''
+        msg = why or {'signin': 'Signed in', 'signout': 'Signed out'}.get(a) or ('Password off' if not word else 'Password changed' if had else 'Password on')
+        self.out(json.dumps({'status': msg, 'ok': not why}), 'application/json', head=[] if why else [self.new_cookie('hwin', t, f'SameSite=Lax; Max-Age={pinlock.YEAR}')])
+
+    def pin_act(self, a):
+        """Unlock this browser, lock it again, or set, change or take away the PIN."""
+        b = self.told_us()
+        if b is None:
+            return
+        pin, areas = b.get('pin'), b.get('open')
         if a == 'pinopen':
             ok = isinstance(areas, list)
             if ok:
@@ -7568,7 +7675,7 @@ class H(BaseHTTPRequestHandler):
             return self.out(json.dumps({'status': 'Saved' if ok else 'Unknown', 'ok': ok}), 'application/json')
         why, t = '', None
         if a == 'pinlock':
-            pinlock.leave(self.headers, self.pin_cookie())
+            pinlock.leave(self.headers, self.cookie('hwpin'))
             t = ''
         elif a == 'pin':
             why = pinlock.check(pin, self.client_address[0]) if pinlock.stored() else ''
@@ -7578,8 +7685,7 @@ class H(BaseHTTPRequestHandler):
             why = 'A PIN is four digits'
         if not why and a != 'pinlock' and pinlock.stored():
             t = pinlock.enter()
-        head = [] if t is None else [('Set-Cookie', f'{self.pin_cookie()}={t}; Path=/; HttpOnly; SameSite=Strict'
-                                      + ('; Secure' if self.pin_cookie() == 'hwpins' else '') + ('' if t else '; Max-Age=0'))]
+        head = [] if t is None else [self.new_cookie('hwpin', t, 'SameSite=Strict')]
         msg = why or {'pin': 'Unlocked', 'pinlock': 'Locked'}.get(a) or ('PIN lock on' if pin else 'PIN lock off')
         self.out(json.dumps({'status': msg, 'ok': not why}), 'application/json', head=head)
 
@@ -7604,7 +7710,8 @@ class H(BaseHTTPRequestHandler):
         if self.path == '/api/state':
             d = state_now()
             # 0: no PIN, 1: locked, 2: this browser is unlocked
-            d['pin'] = 0 if not pinlock.stored() else 2 if pinlock.browser_in(self.headers, self.pin_cookie()) else 1
+            d['pin'] = 0 if not pinlock.stored() else 2 if pinlock.browser_in(self.headers, self.cookie('hwpin')) else 1
+            d['pw'] = int(bool(pinlock.stored('password')))
             d['pinopen'] = pinlock.left_open()
             self.out(json.dumps(d), 'application/json')
         elif self.path.startswith('/api/art?'):
@@ -7984,6 +8091,9 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         a = self.path[len('/api/'):] if self.path.startswith('/api/') else ''
         try:
+            if a in ('signin', 'signout', 'password'):
+                self.site_act(a)
+                return
             if a in ('pin', 'pinset', 'pinlock', 'pinopen'):
                 self.pin_act(a)
                 return

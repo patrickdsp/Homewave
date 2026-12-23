@@ -5,19 +5,19 @@ Run it once after installing, and again whenever your libraries or speakers
 change. Every question shows the current answer in [brackets]; press Enter to
 keep it. What the web page needs to work is always done: the sign-in to Plex,
 the libraries, the network, the ports and the services. The rest (speakers,
-voice control) can be skipped and set up later. Stations are made by the
+a password, voice control) can be skipped and set up later. Stations are made by the
 listener, on the web page.
 docs/install.sh starts it by itself on a new server.
 
   radio-setup                 everything
   radio-setup libraries       only one section (libraries, speakers,
-  radio-setup speakers          network, schedule, night)
+  radio-setup speakers          network, password, schedule, night)
   radio-setup folders         stations from folders of music on this server
 """
-import errno, json, os, re, shutil, socket, ssl, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
+import errno, getpass, json, os, re, shutil, socket, ssl, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 sys.path.insert(0, '/opt/homewave')
-import folders, netports, radiocfg
+import folders, netports, pinlock, radiocfg
 
 HOME = radiocfg.HOME
 CFG = radiocfg.CFG
@@ -469,6 +469,44 @@ def setup_network(named=True):
     print(f"  The player:  {player()}")
 
 
+def hidden(q):
+    """Like ask(), but what is typed does not show."""
+    try:
+        return (getpass.getpass(q + ': ') if sys.stdin.isatty() else ask(q)).strip()
+    except EOFError:
+        return ''
+
+
+def setup_password(named=True):
+    """An optional password for the web page. Without the old one: whoever is here can also take it out of config.json."""
+    head('Password')
+    print('  With a password, nobody can open the web page without it. Each browser asks for it once.')
+    if pinlock.stored('password'):
+        a = ask('  There is one. Change it, remove it or leave it?', 'leave').lower()
+        if a.startswith('r'):
+            pinlock.put('', 'password')
+            print('  Removed: the web page opens without a password.')
+        if not a.startswith('c'):
+            return
+    else:
+        print("  Without one, every device your network lets in can open it.")
+        if not now(named):
+            return
+    for _ in range(5):
+        p = hidden('  New password, at least 8 characters')
+        if not p:
+            break
+        if not pinlock.valid(p, 'password'):
+            print('    At least 8 characters.')
+        elif hidden('  Once more') != p:
+            print('    Those were not the same.')
+        else:
+            pinlock.put(p, 'password')
+            print('  Saved.')
+            return
+    print('  Nothing changed. Later:  homewave-setup password')
+
+
 def player():
     """The address of the web player, for the other devices at home."""
     h = C['web']['host']
@@ -859,11 +897,11 @@ def restart_all():
     sysctl('start', '--no-block', 'homewave-refresh.timer', 'homewave-bt-reconnect', *['homewave-airplay2'] * (radiocfg.output_mode() != 'aes67'))
 
 
-SECTIONS = {'libraries': setup_libraries, 'speakers': setup_speakers, 'network': setup_network,
+SECTIONS = {'libraries': setup_libraries, 'speakers': setup_speakers, 'network': setup_network, 'password': setup_password,
             'schedule': setup_schedule, 'night': setup_night, 'ports': ports_note, 'folders': setup_folders, 'voice': setup_voice, 'servers': setup_servers}
 
 
-QUICK = ('speakers', 'schedule', 'night', 'ports', 'folders', 'voice', 'servers')  # sections that need no Plex and no restart
+QUICK = ('speakers', 'password', 'schedule', 'night', 'ports', 'folders', 'voice', 'servers')  # sections that need no Plex and no restart
 
 
 def migrate():
@@ -910,10 +948,10 @@ def main():
     radiocfg.save(C)
     radiocfg.C.update(C)
     # schedule and night mode are set on the web page; their sections still run when asked for by name
-    for name in ('speakers', 'network', 'ports', 'schedule', 'night', 'folders', 'voice', 'servers'):
-        if (full and name in ('speakers', 'network', 'ports')) or name in only:
+    for name in ('speakers', 'network', 'password', 'ports', 'schedule', 'night', 'folders', 'voice', 'servers'):
+        if (full and name in ('speakers', 'network', 'password', 'ports')) or name in only:
             try:
-                SECTIONS[name](*[False] * (full and name in ('speakers', 'network')))
+                SECTIONS[name](*[False] * (full and name in ('speakers', 'network', 'password')))
             except (KeyboardInterrupt, EOFError):
                 raise
             except Exception as e:  # one broken section should not stop the rest of setup

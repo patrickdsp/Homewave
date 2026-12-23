@@ -851,7 +851,7 @@ TOOLS = [
     ('Schedule and night', [('Start and stop times', ['radio-setup', 'schedule']), ('Night mode', ['radio-setup', 'night'])]),
     ('Voice control', [('Spoken answers', 'say'), ('Voice', 'voices'), ('Button on the Bluetooth speaker', 'btn')]),
     ('Connections', [('Home Assistant can find Homewave', 'ha'), ('Check ports', 'ports')]),
-    ('Security', [('PIN lock', 'pin'), ('What the PIN locks', 'areas')]),
+    ('Security', [('Password', 'pw'), ('PIN lock', 'pin'), ('What the PIN locks', 'areas')]),
     ('Maintenance', [('Restart radio', 'restartradio'), ('Restart web page', 'restartweb'),
                      ('Rebuild caches (also runs daily at 05:00)', ['radio-years', 'radio-stations', 'radio-refresh']),
                      ('Clear cache', 'clearcache'),
@@ -866,6 +866,8 @@ DJNAMES = {'stretch': 'Stretch', 'freeze': 'Freeze', 'gemini': 'Gemini', 'contem
 def _switch(what):
     """The on/off tools: (label with the current setting, web action that turns it the other way)."""
     c = radiocfg.fresh()
+    if what == 'pw':
+        return f"Password for the web page: {'On' if c.get('password') else 'Off'}", ''
     if what == 'pin':
         return f"PIN lock for the web page: {'On' if c.get('pin') else 'Off'}", ''
     if what == 'ha':
@@ -959,7 +961,7 @@ def tools_menu():
             out.append('      ' + ' \u00b7 '.join(x['name'] + ', ' + (x.get('count') or states.get(x['state'], x['state'])) + (', signed in as ' + x['account'] if x.get('account') else '') for x in src))
         for label, what in tools:
             at[len(out) + 1] = len(items)
-            out.append(f"   {SGR['key']}{TKEYS[len(items)]}\033[0m  {_switch(what)[0] if what in ('xf', 'plays', 'spots', 'pin', 'ha', 'say', 'voices', 'btn') else label}")
+            out.append(f"   {SGR['key']}{TKEYS[len(items)]}\033[0m  {_switch(what)[0] if what in ('xf', 'plays', 'spots', 'pw', 'pin', 'ha', 'say', 'voices', 'btn') else label}")
             items.append((label, what))
     sys.stdout.write("\033[H\033[2J" + '\n'.join(out) + '\n')
     try:
@@ -985,6 +987,14 @@ def tools_menu():
     label, what = items[n]
     if what == 'areas':
         return pin_areas()
+    if what == 'pw':
+        on = bool(radiocfg.fresh().get('password'))
+        p = ask('New password, at least 8 characters' + (' (off: no password any more)' if on else '') + ', empty to leave it: ', hide=True)
+        if not p:
+            return 'Password not changed'
+        if on and p.lower() == 'off':
+            return web('password', {'password': ''})
+        return web('password', {'password': p}) if ask('Once more: ', hide=True) == p else 'Those were not the same'
     if what == 'pin':
         on = bool(radiocfg.fresh().get('pin'))
         p = ask('New four-digit PIN' + (' (off: no PIN any more)' if on else '') + ', empty to leave it: ').lower()
@@ -1731,11 +1741,14 @@ def live_follow(uuid, on):
     return msg
 
 
-def ask(prompt):
-    """One typed line, at the foot of the screen. Empty when it was cancelled."""
+def ask(prompt, hide=False):
+    """One typed line, at the foot of the screen. Empty when it was cancelled. hide: what is typed does not show."""
     sys.stdout.write("\033[?2004l\033[?1006l\033[?1000l\033[?25h\033[%d;1H\033[J  %s" % (os.get_terminal_size(TTY.fileno()).lines, prompt))
     sys.stdout.flush()
-    termios.tcsetattr(TTY, termios.TCSADRAIN, OLD)
+    mode = OLD[:]
+    if hide:
+        mode[3] &= ~termios.ECHO
+    termios.tcsetattr(TTY, termios.TCSADRAIN, mode)
     try:
         return TTY.readline().strip()
     except (KeyboardInterrupt, UnicodeDecodeError):

@@ -177,8 +177,10 @@ program. `sudo apt remove homewave` removes only the program.
 - Homewave talks to your Plex server and your speakers. It contacts plex.tv to sign in, to show your account's name and for
   another Plex server you connect, and
   [outside services](https://github.com/patrickdsp/Homewave/wiki#good-to-know) only for podcasts and internet radio.
-- The web player has no login: anyone on your network can use it, so do not open it to the internet. An optional
+- Everyone on your network can open the web player, unless you give it a
+  [password](https://github.com/patrickdsp/Homewave/wiki/Web-Player#password). An optional
   [PIN](https://github.com/patrickdsp/Homewave/wiki/Web-Player#pin-lock) keeps others from changing settings and stations.
+  It is made for your own network: do not open it to the internet, with or without a password.
 
 ## Plex Pass
 Homewave works with a free Plex account. Plex Pass adds Plex's sonic analysis, which a few features use.
@@ -199,7 +201,7 @@ Lyrics from Plex's online service need Plex Pass; lyric files (`.lrc`) next to y
 | command | what it does |
 |---|---|
 | `homewave` | show the radio in the terminal |
-| `homewave-setup` | run setup again, or one part of it: `libraries`, `speakers`, `network`, `ports`, `schedule`, `night`, `folders`, `servers`, `voice` or `signin` |
+| `homewave-setup` | run setup again, or one part of it: `libraries`, `speakers`, `network`, `password`, `ports`, `schedule`, `night`, `folders`, `servers`, `voice` or `signin` |
 | `homewave-recache` | read Plex again and rebuild every station's track list |
 | `homewave-report` | a report to paste when asking for help, with passwords left out |
 | `homewave-uninstall` | turn off the radio and uninstall |
@@ -215,18 +217,24 @@ Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/p
 - Google Cast speakers: the ones on your network are listed in Settings > Speakers. Lossless, with the volume the same in
   Homewave and on the speaker. Not tested on a real speaker yet
 - One line installs Homewave with everything it needs and starts the setup. The same line updates it
+- A password for the web player, if you want one. Set it in the setup or in Settings > Security: then nobody can open the page
+  without it. The PIN lock is still there to lock parts of it, and each works without the other
 
 *Changed*
 - Play, pause, next and the other buttons act a tenth of a second sooner
 - Rebuilding the track lists takes less than half the time, and less memory
 - Artists, albums, genres, styles and moods open at once, also right after an update
-- Setup is shorter: Bluetooth speakers and voice control are "set up now or skip". What the web player needs is always
-  done, with your password once, and setup checks at the end that the web player answers
+- Setup is shorter: Bluetooth speakers, a password for the web player and voice control are "set up now or skip". What the
+  web player needs is always done, with your password once, and setup checks at the end that the web player answers
 - Homewave makes no stations by itself any more, and changes none: a new server starts without any, and you make your own.
   The ones you have stay as they are
 - As long as no speaker is set up, what you start plays in the browser you are using
+- Home Assistant shows at once what each button did, and can sign in with the password. For this, update the integration to 1.5.0
 
 *Fixed*
+- Talking to Homewave on an iPhone, iPad or Android device that also plays the music: while the microphone is open, these play
+  everything as in a phone call, louder and thin. The music there is now silent for that moment, and the answer waits for the
+  normal sound. On a computer, the music in the browser goes down at once, and the answer is as loud as the music
 - On Ubuntu 24.04 and Debian 12, music plays: they have an older version of mpv. The sound also goes before other programs
   there, after the next restart of the server
 - On a new server, the radio starts without a station picked first, and AirPlay 2 and the nightly rebuild no longer wait

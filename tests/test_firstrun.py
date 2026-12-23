@@ -83,13 +83,52 @@ class FirstRun(unittest.TestCase):
     def test_only_what_the_web_page_can_do_without_is_skipped(self):
         self.box.stub('bluetoothctl', '#!/bin/sh\n[ "$1" = list ] && echo "Controller 00:11:22:33:44:55 test [default]"\nexit 0\n')
         out = self.run_it()
-        parts = ['Plex server', 'Libraries', 'Bluetooth speakers', 'Web page', 'Ports', 'Voice control']
+        parts = ['Plex server', 'Libraries', 'Bluetooth speakers', 'Web page', 'Password', 'Ports', 'Voice control']
         at = {p: m.start() for p in parts if (m := re.search(rf'(?m)^\x1b\[1m{p}\x1b', out))}
         self.assertEqual(sorted(at, key=at.get), [p for p in parts if p in at])
         self.assertLessEqual(set(parts[:-1]), set(at))
         skip = [max((p for p in at if at[p] < m.start()), key=at.get) for m in re.finditer('Set up now or skip', out)]
-        self.assertEqual(skip, [p for p in ('Bluetooth speakers', 'Voice control') if p in at])
+        self.assertEqual(skip, [p for p in ('Bluetooth speakers', 'Password', 'Voice control') if p in at])
         self.assertFalse([q for q in self.asked if re.search(r'none to skip|Allow that|Change the web page', q)])
+
+    def test_password(self):
+        """Its own question, that Enter skips; set, changed and removed later without the old one."""
+        def fits(word):
+            return self.box.python(f"import pinlock; print(bool(pinlock.stored('password')) and pinlock.check({word!r}, 'x', 'password') == '')").strip() == 'True'
+        out = self.run_it()
+        self.assertEqual(self.box.read('config.json')['password'], '')
+        self.assertIn('every device your network lets in can open it', out)
+        out = self.run_it(says={'can open it.\n  Set up now or skip?': 'now', 'New password': 'blue nose 42', 'Once more': 'blue nose 42'})
+        self.assertTrue(fits('blue nose 42'))
+        self.assertNotIn('blue nose', out)
+        out = self.run_it()  # Enter leaves it
+        self.assertIn('Change it, remove it or leave it? [leave]', out)
+        self.assertTrue(fits('blue nose 42'))
+        self.assertEqual(len(re.findall('At least 8', self.run_it('password', says={'leave it?': 'change', 'New password': 'short'}))), 5)
+        self.assertIn('not the same', self.run_it('password', says={'leave it?': 'change', 'New password': 'green nose 42', 'Once more': 'red nose 42'}))
+        self.assertTrue(fits('blue nose 42'))
+        self.run_it('password', says={'leave it?': 'change', 'New password': 'green nose 42', 'Once more': 'green nose 42'})
+        self.assertTrue(fits('green nose 42') and not fits('blue nose 42'))
+        self.assertNotIn('restart', self.did)  # the web page reads it live
+        self.run_it('password', says={'leave it?': 'remove'})
+        self.assertFalse(fits('green nose 42'))
+        self.assertEqual(self.box.read('config.json')['password'], '')
+
+    def test_a_password_does_not_look_like_a_web_page_that_is_down(self):
+        self.run_it()
+        self.box.python("import pinlock; pinlock.put('blue nose 42', 'password')")
+        web = WebPlayer(self.box, again=True)
+        self.addCleanup(web.close)
+        port = web.url.rsplit(':', 1)[1]
+        out = self.box.python(f"""
+import re, runpy
+s = open({self.box.app!r} + '/radio-setup').read()
+g = {{'__name__': 'x', '__file__': 'radio-setup'}}
+exec(compile(s, 'radio-setup', 'exec'), g)
+g['C']['web'] = {{'host': '127.0.0.1', 'port': {port}}}
+print(g['web_up']())
+""")
+        self.assertEqual(out.strip(), 'True')
 
     def test_nobody_makes_stations_but_the_listener(self):
         self.run_it()

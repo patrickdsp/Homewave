@@ -35,6 +35,8 @@ DEFAULTS = {
     'st_groups': {},
     # the web page's colours: 'default' (colours-default.css) or 'user' (colours-user.css in ~/Homewave)
     'colours': 'default',
+    # a salted hash of the password of the web page; empty: it opens without one (see pinlock.py)
+    'password': '',
     # a salted hash of the web page's PIN; empty: no PIN (that is also how to get back in when it is forgotten)
     'pin': '',
     # what stays open to everyone with a PIN set (see AREAS in pinlock.py)
@@ -129,7 +131,7 @@ def save(c):
             out = load()
             _merge(out, c.base, new)
         with open(PATH + '.tmp', 'w') as f:
-            os.fchmod(f.fileno(), 0o600)  # it can hold the hash of the PIN
+            os.fchmod(f.fileno(), 0o600)  # it can hold the hashes of the password and the PIN
             json.dump(out, f, indent=2)
         os.replace(PATH + '.tmp', PATH)
     if isinstance(c, Config):

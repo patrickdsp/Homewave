@@ -4,7 +4,7 @@ The program uses fixed places (/opt/homewave, /tmp/radio...). The copy points th
 and stand-ins replace systemctl, pactl, bluetoothctl and the like, so a test never touches a Homewave that is
 running on the same computer.
 """
-import ast, glob, json, os, re, shutil, signal, socket, ssl, subprocess, sys, tempfile, threading, time, urllib.parse, urllib.request
+import ast, glob, json, os, re, shutil, signal, socket, ssl, subprocess, sys, tempfile, threading, time, urllib.error, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from xml.sax.saxutils import quoteattr
 
@@ -243,6 +243,8 @@ class WebPlayer:
         for _ in range(100):
             try:
                 self.get('/api/colours')
+                return
+            except urllib.error.HTTPError:  # it has a password
                 return
             except OSError:
                 time.sleep(0.1)

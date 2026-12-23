@@ -8,8 +8,9 @@ class Terminal(unittest.TestCase):
     web = 'http://127.0.0.1:9/api/'  # no web page: never the one that is in use
 
     def setUp(self):
-        self.box = harness.Sandbox(stations={'funk': ['Funk'], "ann's mix": ['Soul']})
-        self.addCleanup(self.box.close)
+        if not hasattr(self, 'box'):
+            self.box = harness.Sandbox(stations={'funk': ['Funk'], "ann's mix": ['Soul']})
+            self.addCleanup(self.box.close)
         src = open(self.box.app + '/radio').read()
         with open(self.box.app + '/radio', 'w') as f:  # no radio to talk to: the station is not started after 10 s
             f.write(src.replace("/tmp/radio-mpv.sock", self.box.dir + '/none.sock').replace('opened, auto = time.time(), True', 'opened, auto = time.time(), False')
@@ -26,15 +27,18 @@ class Terminal(unittest.TestCase):
         self.p.wait()
         os.close(self.m)
 
-    def keys(self, text=''):
-        """Press keys; the last full screen afterwards, without its colours."""
+    def keys(self, text='', until=None):
+        """Press keys; the last full screen afterwards, without its colours. until: what to wait for, instead of a while."""
         os.write(self.m, text.encode())
-        end, buf = time.time() + 2.5, b''
+        end, buf = time.time() + (20 if until else 2.5), b''
         while time.time() < end:
             if select.select([self.m], [], [], 0.2)[0]:
                 buf += os.read(self.m, 65536)
-        last = buf.decode(errors='replace').rsplit('\x1b[H', 2)[-1]
-        return re.sub(r'\x1b\[[?0-9;]*[A-Za-z]', '', last)
+            self.raw = buf.decode(errors='replace')
+            last = re.sub(r'\x1b\[[?0-9;]*[A-Za-z]', '', self.raw.rsplit('\x1b[H', 2)[-1])
+            if until and until in last:
+                break
+        return last
 
     def test_pages(self):
         s = self.keys()
@@ -150,6 +154,50 @@ class Followed(unittest.TestCase):
         for x in ('Blocked: 319/udp', 'open     7682/tcp  Web page', 'blocked  319/udp  AES67 clock'):
             self.assertIn(x, s)
         self.assertIn('[Home]', self.keys('z'))
+
+
+class WithPassword(unittest.TestCase):
+    """The web page's password is set here too, and never asked for here."""
+    stop, keys = Terminal.stop, Terminal.keys
+
+    def setUp(self):
+        self.box = harness.Sandbox(stations={'funk': ['Funk']})
+        self.addCleanup(self.box.close)
+        web = harness.WebPlayer(self.box)
+        self.addCleanup(web.close)
+        self.web = web.url + '/api/'
+        Terminal.setUp(self)
+
+    def item(self):
+        """Settings, opened: what it says about the password, with its key pressed."""
+        s = self.keys('i', 'by Patrick DSP')
+        key, says = re.search(r'(\w)  Password for the web page: (\w+)', s).groups()
+        self.assertIn('Audio Sources', s)
+        self.keys(key, 'empty to leave it: ')
+        return says
+
+    def test_set_change_and_take_away(self):
+        self.keys('', '[Settings]')
+        self.assertEqual(self.item(), 'Off')
+        self.keys('blue nose 42\n', 'Once more: ')
+        self.assertNotIn('blue nose', self.raw)
+        self.keys('blue nose 42\n', 'Password on')
+        self.assertNotIn('blue nose', self.raw)
+        saved = self.box.read('config.json')['password']
+        self.assertTrue(saved.startswith('scrypt$'))
+        self.assertNotIn('web page server', self.keys('h').lower())  # Home, which the web server fills, goes on working
+        self.assertEqual(self.item(), 'On')
+        self.keys('green nose 42\n', 'Once more: ')
+        self.assertIn('Those were not the same', self.keys('red nose 42\n', 'Those were'))
+        self.item()
+        self.keys('short\n', 'Once more: ')
+        self.assertIn('at least 8 characters', self.keys('short\n', 'at least 8'))
+        self.item()
+        self.assertIn('Password not changed', self.keys('\n', 'Password not'))
+        self.assertEqual(self.box.read('config.json')['password'], saved)
+        self.item()
+        self.assertIn('Password off', self.keys('off\n', 'Password off'))
+        self.assertEqual(self.box.read('config.json')['password'], '')
 
 
 if __name__ == '__main__':

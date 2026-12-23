@@ -1,26 +1,31 @@
-"""The optional PIN lock of the web player.
+"""Who may use the web player: an optional password for all of it, and an optional PIN for parts of it.
+
+With a password set, the server answers nothing but its sign-in page to a browser that did not sign in. One that did stays
+signed in for a year, or until the password changes. Programs send it with each request (Authorization: Basic, with any
+user name; Home Assistant does).
 
 With a PIN set, the server answers only what is needed to listen (OPEN), and the areas left open in Settings >
 Security (AREAS), until the browser has unlocked. Everything else is locked, so something new is locked until it is
-listed here. config.json holds a salted hash of the PIN, never
-the PIN; taking "pin" out of it turns the lock off.
+listed here. It lets in a browser that unlocked, until it is closed (a cookie), and programs that send the PIN with each
+request (X-Homewave-PIN, Home Assistant).
 
-Who gets in: a browser that unlocked, until it is closed (a cookie); programs that send the PIN with each request
-(X-Homewave-PIN, Home Assistant); and the terminal version, with a key only this user can read.
+The terminal version needs neither: it has a key only this user can read. config.json holds salted hashes, never the
+password or the PIN; taking "password" or "pin" out of it turns that one off.
 """
-import base64, hashlib, hmac, ipaddress, os, re, secrets, threading, time
+import base64, hashlib, hmac, ipaddress, os, re, secrets, threading, time, unicodedata
 import radiocfg
 
 KEY = radiocfg.CFG + '/local-key'
 IDLE = 12 * 3600        # a browser that was not used for this long has to unlock again
-FREE, FREE_ALL = 5, 50  # wrong tries before there is a wait: from one address, and from all together
-OPEN = re.compile(r'''(pin | pinlock | voice | voiceon(\?here=1)? | voiceoff | voicesay\?.*
+YEAR = 365 * 86400      # and one that signed in stays signed in for this long
+FREE, FREE_ALL = 5, {'pin': 50, 'password': 1000}  # wrong tries before there is a wait: from one address, and from all together
+OPEN = re.compile(r'''(signin | signout | pin | pinlock | voice | voiceon(\?here=1)? | voiceoff | voicesay\?.*
     | prev | next | pause | shuffle | reshuffle | repeat | back10 | fwd10 | back2 | fwd2 | albumradio | trackradio | author
     | (station|seekto|qplay|play|album|artist|listen|listenstart|dj|mslog)/.*
     | (song|foldersong|folderplay|authorplay|tag|artistname|adventure|mix|podplay|podqueue|podmark|liveplay|homehide|radiosort)\?.*
     | listenoff\?id=[^&]+)''', re.X | re.S)
 # what can be locked or left open: key, name, where it is listed, what it answers to, and what only it reads.
-# Setting the PIN and these choices is in none of them: that always needs the PIN
+# Setting the password, the PIN and these choices is in none of them: that always needs the PIN
 AREAS = [(k, name, part, re.compile(f'({acts})', re.S), re.compile(f'/api/({reads})') if reads else None) for k, name, part, acts, reads in (
     ('volume', 'Volume', 'Player', r'volup|voldown|volset/\d+', ''),
     ('night', 'Night mode', 'Player', 'night', ''),
@@ -42,41 +47,56 @@ AREAS = [(k, name, part, re.compile(f'({acts})', re.S), re.compile(f'/api/({read
 FREE_AT_FIRST = ['volume', 'night', 'radio']
 _lock = threading.Lock()
 _open = {}   # browsers that unlocked: a hash of their cookie -> when last used
-_wrong = {}  # address ('' for all together) -> [wrong tries, no more until]
+_wrong = {'pin': {}, 'password': {}}  # address ('' for all together) -> [wrong tries, no more until]
+_right = {}  # the last one that was right, as (what is stored, a mark of it only this run can make): some programs send it every few seconds
+_run = secrets.token_bytes(32)
 
 
-def _hash(pin, salt):
-    return hashlib.scrypt(pin.encode(), salt=salt, n=2 ** 14, r=8, p=1, dklen=32)
+def _bytes(word):  # an é is an é, however a keyboard makes it
+    return unicodedata.normalize('NFKC', word).strip().encode('utf-8', 'surrogatepass')
 
 
-def stored():
-    return radiocfg.fresh().get('pin') or ''
+def _hash(word, salt):
+    return hashlib.scrypt(_bytes(word), salt=salt, n=2 ** 14, r=8, p=1, dklen=32)
 
 
-def valid(pin):
-    return isinstance(pin, str) and re.fullmatch(r'[0-9]{4}', pin) is not None
+def stored(what='pin'):
+    return radiocfg.fresh().get(what) or ''
 
 
-def put(pin):
-    """Set the PIN, or take it away with ''. Every browser has to unlock again."""
+def valid(word, what='pin'):
+    if not isinstance(word, str):
+        return False
+    return re.fullmatch(r'[0-9]{4}', word) is not None if what == 'pin' else 8 <= len(word.strip()) <= 200
+
+
+def put(word, what='pin'):
+    """Set the PIN or the password, or take it away with ''. Every browser has to unlock, or sign in, again."""
     c = radiocfg.load()
-    if pin:
+    if word:
         salt = secrets.token_bytes(16)
-        c['pin'] = '$'.join(['scrypt', base64.b64encode(salt).decode(), base64.b64encode(_hash(pin, salt)).decode()])
+        c[what] = '$'.join(['scrypt', base64.b64encode(salt).decode(), base64.b64encode(_hash(word, salt)).decode()])
     else:
-        c['pin'] = ''
+        c[what] = ''
     radiocfg.save(c)
     with _lock:
-        _open.clear()
-        _wrong.clear()
+        if what == 'pin':
+            _open.clear()
+        _wrong[what].clear()
 
 
-def _fits(pin):
+def _fits(word, what):
+    saved, mark = stored(what), hmac.digest(_run, _bytes(word), 'sha256')
+    if saved and _right.get(what, ('',))[0] == saved and hmac.compare_digest(_right[what][1], mark):
+        return True
     try:
-        kind, salt, want = stored().split('$')
-        return kind == 'scrypt' and hmac.compare_digest(_hash(pin, base64.b64decode(salt)), base64.b64decode(want))
+        kind, salt, want = saved.split('$')
+        ok = kind == 'scrypt' and hmac.compare_digest(_hash(word, base64.b64decode(salt)), base64.b64decode(want))
     except (ValueError, AttributeError):
         return False
+    if ok:
+        _right[what] = saved, mark
+    return ok
 
 
 def _who(addr):
@@ -88,23 +108,23 @@ def _who(addr):
         return addr
 
 
-def check(pin, addr):
-    """'' when the PIN is right, else why not. After a few wrong ones each further try has to wait, longer each time."""
-    who, now = _who(addr), time.time()
+def check(word, addr, what='pin'):
+    """'' when the PIN or the password is right, else why not. After a few wrong ones each further try has to wait, longer each time."""
+    who, now, wrong = _who(addr), time.time(), _wrong[what]
     with _lock:  # one at a time, so many tries at once do not get around the wait
-        wait = max(_wrong.get(k, (0, 0))[1] for k in (who, '')) - now
+        wait = max(wrong.get(k, (0, 0))[1] for k in (who, '')) - now
         if wait > 0:
             return f"Too many wrong tries. Try again in {f'{wait / 60:.0f} minutes' if wait > 90 else f'{wait + 1:.0f} seconds'}"
-        if valid(pin) and _fits(pin):
-            _wrong.pop(who, None)
+        if valid(word, what) and _fits(word, what):
+            wrong.pop(who, None)
             return ''
-        if len(_wrong) > 1000:
-            for k in [k for k, v in _wrong.items() if k and v[1] < now]:
-                del _wrong[k]
-        for k, free in ((who, FREE), ('', FREE_ALL)):
-            n = _wrong.get(k, (0, 0))[0] + 1
-            _wrong[k] = [n, now + min(3600, 30 * 2 ** min(n - free, 10)) if n >= free else 0]
-        return 'Wrong PIN'
+        if len(wrong) > 1000:
+            for k in [k for k, v in wrong.items() if k and v[1] < now]:
+                del wrong[k]
+        for k, free in ((who, FREE), ('', FREE_ALL[what])):
+            n = wrong.get(k, (0, 0))[0] + 1
+            wrong[k] = [n, now + min(3600, 30 * 2 ** min(n - free, 10)) if n >= free else 0]
+        return 'Wrong ' + ('PIN' if what == 'pin' else what)
 
 
 def enter():
@@ -134,6 +154,41 @@ def browser_in(headers, name):
             return False
         _open[k] = now
         return True
+
+
+def _seal(t):  # what is stored makes it, so a new password ends every sign-in
+    return hmac.new(stored('password').encode(), t.encode(), 'sha256').hexdigest()
+
+
+def sign_in():
+    """A cookie for a browser that gave the right password. It is also good after a restart."""
+    t = f'{int(time.time()):x}'
+    return f'{t}-{_seal(t)}'
+
+
+def signed_in(headers, name):
+    m = re.search(r'(?:^|;)\s*' + name + r'=([0-9a-f]{1,12})-([0-9a-f]{64})(?:;|$)', headers.get('Cookie') or '')
+    return m is not None and time.time() - int(m[1], 16) < YEAR and hmac.compare_digest(m[2], _seal(m[1]))
+
+
+def shut(path, headers, addr, cookie):
+    """Why a request is not answered because of the password, or ''."""
+    if not stored('password') or path == '/api/signin' or signed_in(headers, cookie) or local(headers):
+        return ''
+    kind, _, sent = (headers.get('Authorization') or '').partition(' ')
+    if kind.lower() != 'basic':
+        return 'Sign in with the password'
+    try:
+        word = base64.b64decode(sent).decode().partition(':')[2]
+    except ValueError:
+        word = ''
+    return check(word, addr, 'password')
+
+
+def local(headers):
+    """Sent by the terminal version, or another part of Homewave on this server?"""
+    k = headers.get('X-Homewave-Key')
+    return bool(k and local_key() and hmac.compare_digest(k.encode('utf-8', 'replace'), local_key().encode()))
 
 
 def local_key(make=False):
@@ -171,10 +226,7 @@ def needs(method, path):
 def refused(method, path, headers, addr, cookie):
     """Why a request is not answered because of the PIN, or ''."""
     need = needs(method, path)
-    if need is None or not stored() or set(need) & set(left_open()) or browser_in(headers, cookie):
-        return ''
-    k = headers.get('X-Homewave-Key')
-    if k and local_key() and hmac.compare_digest(k.encode('utf-8', 'replace'), local_key().encode()):
+    if need is None or not stored() or set(need) & set(left_open()) or browser_in(headers, cookie) or local(headers):
         return ''
     if headers.get('X-Homewave-PIN'):
         return check(headers['X-Homewave-PIN'].strip(), addr)

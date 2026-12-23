@@ -103,7 +103,7 @@ class Pin(unittest.TestCase):
 import json, pinlock
 print(json.dumps({{a: pinlock.needs('POST', '/api/' + a) for a in {sorted(known)!r}}}))
 '''))
-        self.assertEqual({'pinset', 'pinopen'}, {a for a, n in out.items() if n == []})
+        self.assertEqual({'pinset', 'pinopen', 'password'}, {a for a, n in out.items() if n == []})
         self.assertEqual([], [a for a, n in out.items() if n and len(n) > 1])
 
     def test_programs(self):
@@ -150,12 +150,12 @@ waits = []
 for i in range(14):
     while pinlock.check('0000', '10.0.0.9').startswith('Too'):
         now[0] += 10
-    waits.append(int(pinlock._wrong['10.0.0.9'][1] - now[0]) if pinlock._wrong['10.0.0.9'][1] else 0)
+    waits.append(int(pinlock._wrong['pin']['10.0.0.9'][1] - now[0]) if pinlock._wrong['pin']['10.0.0.9'][1] else 0)
 print(waits)
 print(repr(pinlock.check('4071', '10.0.0.8')), repr(pinlock.check('4071', '::ffff:10.0.0.9'))[:9])
 for i in range(200):
     pinlock.check('0000', f'10.1.0.{i}')
-print(pinlock._wrong[''][0], repr(pinlock.check('4071', '10.0.0.8'))[:9])
+print(pinlock._wrong['pin'][''][0], repr(pinlock.check('4071', '10.0.0.8'))[:9])
 ''').split('\n')
         self.assertEqual([0, 0, 0, 0, 30, 60, 120, 240, 480, 960, 1920, 3600, 3600, 3600], json.loads(out[0]))
         self.assertEqual("'' 'Too many", out[1])

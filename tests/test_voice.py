@@ -494,6 +494,51 @@ class Page(unittest.TestCase):
             shutil.rmtree(d + '/voices')
             self.web.post('sayset?to=speaker')
 
+    def test_music_that_plays_in_the_page_that_is_talked_to(self):
+        """The page lowers it itself, at once. From here that would be heard a second later, on top of it."""
+        self.model()
+        d = self.box.cfg + '/voice'
+        os.makedirs(d + '/voices', exist_ok=True)
+        open(d + '/voices/en_GB-alba-medium.onnx', 'w').close()
+        open(d + '/voices/en_GB-alba-medium.onnx.json', 'w').write('{"audio": {"sample_rate": 22050}}')
+        sock, listen = self.box.dir + '/radio-mpv.sock', self.box.cfg + '/listen'
+        p = [Player(sock + x) for x in ('.a', '.b')]
+
+        def until(what):
+            end = time.time() + 5
+            while not what() and time.time() < end:
+                time.sleep(.02)
+            self.assertTrue(what(), [x.volume for x in p])
+        try:
+            self.web.post('sayset?to=speaker')
+            open(listen, 'w').close()
+            self.assertEqual(self.ask('voiceon?here=1')[0], 200)
+            r = self.say('Do something odd')
+            self.ask('voiceoff')
+            a = self.ask('voicesay?ok=1&at=here&k=' + r['k'])[1]
+            with wave.open(io.BytesIO(base64.b64decode(a['sound']))) as w:  # it comes to the page, though answers go to the speaker
+                self.assertEqual(w.getnframes(), 1000 * len(r['say']))
+            time.sleep(.5)
+            self.assertEqual([x.seen for x in p], [[], []])  # nothing was lowered here
+            self.web.post('sayset?to=off')
+            self.assertNotIn('sound', self.ask('voicesay?ok=1&at=here&k=' + self.say('Something else')['k'])[1])
+            # music that plays anywhere else goes down here, as before
+            self.web.post('sayset?to=device')
+            self.ask('voiceon')
+            until(lambda: p[0].volume < 51)
+            self.ask('voiceoff')
+            until(lambda: p[0].volume == 100)
+            self.assertIn('sound', self.ask('voicesay?ok=1&k=' + self.say('Do something odd')['k'])[1])
+            until(lambda: p[0].volume < 51)
+            until(lambda: p[0].volume == 100)
+        finally:
+            for x in p:
+                x.srv.close()
+            for f in (sock + '.a', sock + '.b', listen):
+                os.remove(f)
+            shutil.rmtree(d + '/voices')
+            self.web.post('sayset?to=speaker')
+
     def test_the_pin_lock_holds(self):
         self.model()
         self.assertTrue(self.web.post('pinset', {'pin': '4071'})['ok'])
