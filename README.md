@@ -4,58 +4,53 @@
 
 *Music should be part of the home, not another task on someone's phone.*
 
-Homewave turns your Plex server into a radio for the whole house. Turn on a Bluetooth or AirPlay speaker and
-the music starts: stations you make from your own genres and styles, with no app to open and no Play
-button. Anyone at home can change the station from a phone or computer.
+Homewave turns your Plex server into a radio for the whole house. Turn on a speaker and the music starts: stations from your
+own genres and styles, with no app to open. Anyone at home can change the station from a phone or computer.
 
 <img src="docs/images/player.png" alt="The web player" width="600">
 
 ## Features
-The [wiki](https://github.com/patrickdsp/Homewave/wiki) is the manual, with every button and setting explained.
+The [wiki](https://github.com/patrickdsp/Homewave/wiki) is the manual.
 
 ### Plays by itself
-- Starts when a Bluetooth or AirPlay speaker turns on, pauses when it turns off, and carries on with the same song when it
-  is back.
-- A schedule changes stations or switches off at set times, and night mode cuts the bass.
-- Crossfades between songs, or gapless playback with crossfade off.
+- Starts when a Bluetooth or AirPlay speaker turns on, pauses when it turns off, and picks up the same song next time.
+- Changes stations or switches off at set times. Night mode cuts the bass.
+- Crossfades between songs, or plays gapless.
 
 ### Stations
-- Made from your own genres, styles, moods, artists, albums, years and ratings, with rules like Plex's smart playlists.
-- Mix music from Plex, [folders on the server](https://github.com/patrickdsp/Homewave/wiki/Folder-Stations), [podcasts](https://github.com/patrickdsp/Homewave/wiki/Podcasts) and
-  [internet radio](https://github.com/patrickdsp/Homewave/wiki/Internet-Radio) in one station.
-- Play from [another Plex server](https://github.com/patrickdsp/Homewave/wiki/Another-Plex-Server) too, your own or one shared with you.
+- Made from your genres, styles, moods, artists, albums, years and ratings, with rules like Plex's smart playlists.
+- Plex, [folders](https://github.com/patrickdsp/Homewave/wiki/Folder-Stations), [podcasts](https://github.com/patrickdsp/Homewave/wiki/Podcasts) and [internet radio](https://github.com/patrickdsp/Homewave/wiki/Internet-Radio) in one station.
+- [Another Plex server](https://github.com/patrickdsp/Homewave/wiki/Another-Plex-Server) too, your own or one shared with you.
 - Plex playlists as stations, and stations as Plex smart playlists.
-- Each station picks its libraries, plays shuffled or in order, and can resume: good for audiobooks and DJ sets.
-- Groups of your own, one for each person at home if you like.
+- Shuffled or in order, and picked up where you left off: good for audiobooks and DJ sets.
+- Groups, such as one for each person at home.
 - Save anything that plays as a station.
 
 ### Find music
-- One search for artists, albums, songs, podcasts and internet radio. Podcasts and radio need no account.
-- **Guest DJ:** six DJs, as in Plexamp, that slip songs between the station's songs.
-- **Mix builder:** play the artists and albums you pick, alone or with similar artists.
+- One search for artists, albums, songs, podcasts and internet radio.
+- **Guest DJ:** six DJs, as in Plexamp, that slip songs between the station's own.
+- **Mix builder:** the artists and albums you pick, alone or with similar artists.
 - **Sonic Adventure:** a path of songs from one to another.
 - **Similar albums** and **Similar songs** from what is playing.
-- Lyrics, star ratings saved in Plex, and plays that count in Plex.
+- Lyrics, and star ratings and plays that count in Plex.
 
 ### Voice control
 - Hold the microphone and say it: "Play something by Miles Davis", "Turn it down a bit", "What song is this?"
-- Works with the microphone button of a Bluetooth speaker or headset too, so you need no phone.
-- Understood on your own server, with nothing sent to anyone. [Voice control](https://github.com/patrickdsp/Homewave/wiki/Voice-Control) is an
-  extra you install with one button.
+- Works with the button of a Bluetooth speaker or headset too.
+- Understood on your own server. [Voice control](https://github.com/patrickdsp/Homewave/wiki/Voice-Control) is an extra you install with one button.
 
 ### Speakers
-- One tap to switch between speakers, or to the browser you are using. Only the speakers you add are ever played to.
-- **Bluetooth**, with the best codec and a lighter one on a weak signal.
-- **AirPlay 2**, with pairing, and groups that play in sync.
+- One tap to switch between speakers, or to your browser. Only speakers you add are ever played to.
+- **Bluetooth**, with the best codec, and a lighter one on a weak signal.
+- **AirPlay 2**, with pairing, and groups in sync.
 - **[AES67](https://github.com/patrickdsp/Homewave/wiki/AES67)** and RAVENNA gear, at 44.1 to 192 kHz.
-- **Line out:** the server's own outputs, at each song's rate or one you pick.
-- **Google Cast** (new, not tested on a real speaker yet): Chromecast, Nest and other speakers with Cast built in, lossless.
+- **Line out**, at each song's rate or one you pick.
+- **Google Cast**, lossless. New, and not tested on a real speaker yet.
 
 ### Use it anywhere
-- The web player works in any browser at home, phones included, in a light, dark or automatic look with colours you can
-  edit. It has controls on the iPhone lock screen.
-- The `homewave` command shows the same pages in a terminal, for example over SSH.
-- [Home Assistant](https://github.com/patrickdsp/homewave-ha) finds Homewave by itself, and can pass it on to Apple Home.
+- In any browser at home, phones included, light or dark, with colours you can edit and lock screen controls.
+- In a terminal, with the `homewave` command.
+- In [Home Assistant](https://github.com/patrickdsp/homewave-ha), which finds it by itself and can pass it on to Apple Home.
 
 <table>
   <tr>
@@ -109,8 +104,8 @@ On your Plex server, as the user who should run the radio:
 curl -fsSL https://patrickdsp.github.io/Homewave/install.sh | bash
 ```
 
-It picks the package for your system, installs it with everything the radio needs, including mpv, PipeWire and BlueZ, and
-starts the setup. The [script](docs/install.sh) is short, if you want to read it first. By hand works as well:
+It installs the package for your system with all it needs, and starts the setup. You can read [the script](docs/install.sh)
+first.
 
 <details>
 <summary>Install by hand</summary>
@@ -141,46 +136,36 @@ starts the setup. The [script](docs/install.sh) is short, if you want to read it
 </details>
 
 ### 2. Setup
-It signs in to Plex, asks which libraries to use, sets up the web player and shows its address. Bluetooth speakers and
-voice control are **now or skip**: what you skip can be done later in the web player. Press Enter at any question to
-accept the suggested answer. `homewave-setup` runs it again.
+It signs in to Plex, asks which libraries to use and sets up the web player. The rest is **now or skip**, and can be done later
+in the web player. Enter accepts the suggested answer. `homewave-setup` runs it again.
 
 ### 3. Open the ports
-If UFW is enabled, setup opens the ports for your network. For another firewall, see the
+If UFW is on, setup opens them for your network. For another firewall, see the
 [list of ports](https://github.com/patrickdsp/Homewave/wiki/Installation#3-open-the-ports).
 
 ### 4. Add your speakers
-Open the web player and go to **Settings > Speakers**. See [Speakers](https://github.com/patrickdsp/Homewave/wiki/Speakers) for Bluetooth, AirPlay 2, a Mac as a
-speaker and line outs.
+In the web player: **Settings > Speakers**. More about Bluetooth, AirPlay 2, a Mac and line outs in [Speakers](https://github.com/patrickdsp/Homewave/wiki/Speakers).
 
 ### 5. Make your stations
-Homewave starts without stations. Open **Stations** in the web player, tap **+ New station** and pick what it plays:
-genres, styles, moods, artists, albums, years or ratings. See
-[Stations](https://github.com/patrickdsp/Homewave/wiki/Stations-and-Playlists).
+Homewave starts without any. In the web player: **Stations > + New station**. More in [Stations](https://github.com/patrickdsp/Homewave/wiki/Stations-and-Playlists).
 
 ### Updating
-Run the same line again, or install the newer package by hand. Your settings are kept, and the radio carries on where it
-was.
+Run the same line again, or install the newer package by hand. Your settings are kept, and the radio carries on.
 
 ### Uninstalling
-`homewave-uninstall` turns off the radio, asks whether to delete your settings in `~/Homewave`, and offers to remove the
-program. `sudo apt remove homewave` removes only the program.
+`homewave-uninstall` turns off the radio, asks whether to delete your settings, and offers to remove the program.
+`sudo apt remove homewave` removes only the program.
 
 ## Good to know
-- Homewave plays to one speaker, or one group of AirPlay 2 speakers in sync, at a time.
-- AirPlay 2 comes with the packages for Ubuntu 26.04 and Debian 13. It is tested with a Mac's AirPlay Receiver; other
-  AirPlay 2 speakers are expected to work. AES67 is tested on a RAVENNA network.
-- Google Cast is new and was only tested with a simulated speaker so far. Songs are sent as 24-bit FLAC at 44.1 kHz; pausing
-  is immediate, and other changes are heard after the few seconds a Cast speaker keeps ready. The speaker fetches the music
-  from port 7683, which `homewave-setup ports` opens once a Cast speaker is added.
-- AirPlay 2 and AES67 both use the PTP ports, so one of them runs at a time.
-- Homewave talks to your Plex server and your speakers. It contacts plex.tv to sign in, to show your account's name and for
-  another Plex server you connect, and
-  [outside services](https://github.com/patrickdsp/Homewave/wiki#good-to-know) only for podcasts and internet radio.
-- Everyone on your network can open the web player, unless you give it a
-  [password](https://github.com/patrickdsp/Homewave/wiki/Web-Player#password). An optional
-  [PIN](https://github.com/patrickdsp/Homewave/wiki/Web-Player#pin-lock) keeps others from changing settings and stations.
-  It is made for your own network: do not open it to the internet, with or without a password.
+- It plays to one speaker at a time, or to one group of AirPlay 2 speakers in sync.
+- AirPlay 2 comes with the packages for Ubuntu 26.04 and Debian 13. It is tested with a Mac, and AES67 on a RAVENNA network.
+- AirPlay 2 and AES67 share the PTP ports, so one of them runs at a time.
+- Google Cast is only tested with a simulated speaker. Songs go out as 24-bit FLAC at 44.1 kHz. Pausing is immediate, other
+  changes are heard a few seconds later. It needs port 7683, which `homewave-setup ports` opens.
+- Homewave talks to your Plex server and your speakers. It contacts plex.tv to sign in, for your account's name and for another
+  Plex server, and [outside services](https://github.com/patrickdsp/Homewave/wiki#good-to-know) only for podcasts and internet radio.
+- Everyone on your network can open the web player, unless you set a [password](https://github.com/patrickdsp/Homewave/wiki/Web-Player#password). A
+  [PIN](https://github.com/patrickdsp/Homewave/wiki/Web-Player#pin-lock) locks settings and stations. Do not open it to the internet, with or without a password.
 
 ## Plex Pass
 Homewave works with a free Plex account. Plex Pass adds Plex's sonic analysis, which a few features use.
@@ -193,113 +178,104 @@ Homewave works with a free Plex account. Plex Pass adds Plex's sonic analysis, w
 | search, browse, star ratings and the mix builder | sound-based picks for **With similar artists** |
 | Guest DJs Contempo, Groupie and Twofer | |
 
-Without Plex Pass, **With similar artists** in the mix builder uses Plex's list of similar artists instead.
-Lyrics from Plex's online service need Plex Pass; lyric files (`.lrc`) next to your songs show without it.
+Without Plex Pass, **With similar artists** uses Plex's list of similar artists, and lyrics come only from files (`.lrc`) next to
+your songs.
 
 ## Commands
 
 | command | what it does |
 |---|---|
 | `homewave` | show the radio in the terminal |
-| `homewave-setup` | run setup again, or one part of it: `libraries`, `speakers`, `network`, `password`, `ports`, `schedule`, `night`, `folders`, `servers`, `voice` or `signin` |
-| `homewave-recache` | read Plex again and rebuild every station's track list |
-| `homewave-report` | a report to paste when asking for help, with passwords left out |
+| `homewave-setup` | run setup again, or one part: `libraries`, `speakers`, `network`, `password`, `ports`, `schedule`, `night`, `folders`, `servers`, `voice` or `signin` |
+| `homewave-recache` | read Plex again and rebuild every station |
+| `homewave-report` | a report for asking for help, without passwords |
 | `homewave-uninstall` | turn off the radio and uninstall |
 
-Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/patrickdsp/Homewave/wiki/Files-and-Settings) for every file, and
-[Troubleshooting](https://github.com/patrickdsp/Homewave/wiki/Troubleshooting) when something does not work.
+Your settings are in `~/Homewave`: see [Files and Settings](https://github.com/patrickdsp/Homewave/wiki/Files-and-Settings). When something does not work, see
+[Troubleshooting](https://github.com/patrickdsp/Homewave/wiki/Troubleshooting).
 
 ## Changelog
 
 **2.6** (2026-12-23)
 
 *Added*
-- Google Cast speakers: the ones on your network are listed in Settings > Speakers. Lossless, with the volume the same in
-  Homewave and on the speaker. Not tested on a real speaker yet
-- One line installs Homewave with everything it needs and starts the setup. The same line updates it
-- A password for the web player, if you want one. Set it in the setup or in Settings > Security: then nobody can open the page
-  without it. The PIN lock is still there to lock parts of it, and each works without the other
+- Google Cast speakers, lossless (Settings > Speakers). Not tested on a real one yet
+- One line installs, sets up and updates Homewave
+- An optional password for the web player, in the setup or in Settings > Security. The PIN still locks parts of it
 
 *Changed*
-- Play, pause, next and the other buttons act a tenth of a second sooner
-- Rebuilding the track lists takes less than half the time, and less memory
-- Artists, albums, genres, styles and moods open at once, also right after an update
-- Setup is shorter: Bluetooth speakers, a password for the web player and voice control are "set up now or skip". What the
-  web player needs is always done, with your password once, and setup checks at the end that the web player answers
-- Homewave makes no stations by itself any more, and changes none: a new server starts without any, and you make your own.
-  The ones you have stay as they are
-- As long as no speaker is set up, what you start plays in the browser you are using
-- In Settings, "Schedule and night" is called "Schedules" now
-- Home Assistant shows at once what each button did, and can sign in with the password. For this, update the integration to 1.5.0
+- Buttons act faster, lists open at once, and rebuilding takes less than half the time
+- Shorter setup: Bluetooth speakers, the password and voice control are "now or skip"
+- Homewave makes no stations by itself any more. The ones you have stay as they are
+- Without a speaker, music plays in your browser
+- In Settings, night mode is under Sound, and the schedule under Schedules
+- Home Assistant shows changes at once, and can sign in with the password (update the integration to 1.5.0)
 
 *Fixed*
-- Talking to Homewave on an iPhone, iPad or Android device that also plays the music: while the microphone is open, these play
-  everything as in a phone call, louder and thin. The music there is now silent for that moment, and the answer waits for the
-  normal sound. On a computer, the music in the browser goes down at once, and the answer is as loud as the music
-- On Ubuntu 24.04 and Debian 12, music plays: they have an older version of mpv. The sound also goes before other programs
-  there, after the next restart of the server
-- On a new server, the radio starts without a station picked first, and AirPlay 2 and the nightly rebuild no longer wait
-  for a restart of the server
-- On a new server, the buttons of a Bluetooth speaker and the AES67 clock work without extra steps
-- Without a Bluetooth adapter, setup and the list of speakers no longer wait for Bluetooth
-- Rebuilding says again which genres and styles of a station are not in Plex
-- The waveform in the bar is the one of the player, made to fit. They could look like two different songs
-- Uninstalling stops the radio on Ubuntu 24.04 too, where it went on until the next restart
+- Voice control on a phone, tablet or computer that plays the music itself: the music goes quiet while you speak, and the answer
+  is no longer too loud
+- Over http, the web player opens under any name your network has for the server
+- Music plays on Ubuntu 24.04 and Debian 12
+- On a new server, AirPlay 2, AES67, speaker buttons and the nightly rebuild work without a restart
+- No waiting for Bluetooth on servers without it
+- Rebuilding says again which genres and styles are not in Plex
+- The small waveform matches the one in the player
+- Uninstalling stops the radio on Ubuntu 24.04 too
 
 **2.5.6** (2026-12-22)
 
 *Added*
-- Crossfade on / off in the speaker pop-up; the seconds stay as set in Settings > Playback
-- On an iPhone or iPad, text, rows and buttons follow the text size chosen in Settings > Accessibility, also while the page is open
+- Crossfade on / off in the speaker pop-up
+- On an iPhone or iPad, the page follows the text size set in Settings > Accessibility
 
 *Changed*
-- With crossfade on, every song crossfades, also songs of the same album; only audiobooks and spoken shows stay out. With crossfade off, songs play gapless
+- With crossfade on, every song crossfades, also within an album. Audiobooks and spoken shows do not
 - A button that is on is blue, without a dot under it
-- The button for the speaker and volume in the bar has a speaker as its icon on every screen
+- The speaker and volume button in the bar has a speaker as its icon
 
 *Fixed*
-- A Mac that asks whether to accept AirPlay is now told the name Homewave, instead of an empty name
-- A button that is on stays blue while the pointer is on it
+- A Mac that asks whether to accept AirPlay shows the name Homewave
+- A button that is on stays blue under the pointer
 
 **2.5.5** (2026-12-22)
 
 *Changed*
-- Listening in the browser: each of the two players has a stream of its own, so every song arrives at its own sample rate and the browser blends them in a crossfade
-- Chrome gets the sound uncompressed, as Safari does; it is still lossless, but can use more network data
+- In the browser, every song arrives at its own sample rate, also in a crossfade
+- Chrome gets the sound uncompressed, as Safari does, which can use more network data
 
 *Fixed*
-- Listening in the browser with crossfade on: no pause any more after a crossfade between songs of different sample rates
+- In the browser, no pause after a crossfade between songs of different sample rates
 - The first song in the browser after the server starts is no longer silent
 
 **2.5.4** (2026-12-22)
 
 *Fixed*
-- The station editor shows the right number of songs: a song with several of the station's genres or styles was counted more than once
+- The station editor shows the right number of songs
 
 **2.5.3** (2026-12-22)
 
 *Added*
-- Stations can include or leave out artists and albums, next to genres, styles and moods
+- Stations can include or leave out artists and albums
 
 **2.5.2** (2026-12-22)
 
 *Added*
-- Pick the music libraries that Homewave uses, of your Plex server and of others, and change them later (Settings > Audio Sources)
+- Pick the music libraries Homewave uses, and change them later (Settings > Audio Sources)
 
 *Changed*
-- Local folders are in the list of audio sources, with a window of their own to add and remove them
+- Local folders are in the list of audio sources, with a window of their own
 - Playlist stations are now called Plex playlists as stations
 
 **2.5.1** (2026-12-22)
 
 *Added*
-- Sort by, for internet radio: popularity, name or sound quality in Search, and name, recently played, popularity or country for the stations you follow, either way round
+- Sort internet radio by popularity, name, sound quality, country or recently played
 - Your radio stations are in the player while internet radio plays: tap one to switch
 
 *Changed*
-- Previous and Next are back for internet radio, and go through the stations you follow
-- The player shows the country, sound quality, genre and website of a radio station
-- Radio stations you search for show how often they are listened to
+- Previous and Next go through the radio stations you follow
+- The player shows a radio station's country, sound quality, genre and website
+- Radio stations in Search show how often they are listened to
 
 *Fixed*
 - Small station logos are sharp, and nothing shows behind see-through ones
@@ -307,57 +283,51 @@ Your settings are in `~/Homewave`. See [Files and Settings](https://github.com/p
 **2.5.0** (2026-12-22)
 
 *Added*
-- Voice control: hold the microphone and say what you want, understood on your own server (Settings > Voice control)
-- The microphone button on Bluetooth speakers and headsets works too, without a phone
-- Spoken answers, on the speaker or on your device, with natural and fast voices
-- Play from another Plex server: your own somewhere else, or one shared with you
-- Local folders in the menu at the side, to look through, search and play
+- Voice control, understood on your own server, with spoken answers (Settings > Voice control)
+- The microphone button on Bluetooth speakers and headsets works too, and so do stop, forward and rewind
+- Play from another Plex server: your own, or one shared with you
+- Local folders in the menu, to look through, search and play
 - Clear cache, in Settings > Maintenance
 - The previous song in the player, next to Next up
 - Details shows which library, folder and file a song comes from
-- More buttons on Bluetooth speakers and headsets: stop, forward and rewind
 
 *Changed*
 - Artists, genres, styles and moods with many songs start within seconds
 - The web player loads faster and uses less of the server
 - Podcasts play as loud as your music
+- Settings are in a better order, and show how each section is set and which Plex account is signed in
 - Buttons and rows that belong together are joined into one block
-- Settings are in a better order, and each section shows how it is set
 - The player bar stays while the player is open, on computers and tablets
-- Settings shows which Plex account is signed in
-- Every cover fades into the next, also from and to the Homewave logo
+- Every cover fades into the next
 - Messages say what a button did, instead of Done
 - Internet radio shows only the buttons that do something there
 
 *Fixed*
 - Changing stations quickly no longer leaves a Bluetooth speaker silent
 - A player that hangs is started again by itself
-- The queue keeps the playing song in view and follows every change, such as shuffle
-- The dots for shuffle and repeat are inside their buttons, and in the player bar too
+- The queue keeps the playing song in view and follows every change
+- The dots for shuffle and repeat are inside their buttons
 - On a phone, the label for internet radio and podcasts no longer covers a long title
 
 ## Building from source
 
-The program is Python, shell and systemd files under `src/`. To build the package on Debian or Ubuntu (needs
-`dpkg-deb`):
+The program is Python, shell and systemd files under `src/`. This builds the `_all` package, without AirPlay 2, in `dist/`:
 
 ```bash
 ./build.sh
 ```
 
-The package is written to `dist/` and the script prints its SHA-256 checksum. The version comes from
-`src/DEBIAN/control`, and the guide inside the package is this README. This builds the `_all` package, without
-AirPlay 2.
+It needs `dpkg-deb`. The version comes from `src/DEBIAN/control`, and the guide inside the package is this README.
 
-A package with AirPlay 2 is built for one system at a time, in a clean container of that system (with Docker):
+A package with AirPlay 2 is built for one system at a time, in a clean container of it:
 
 ```bash
 docker run --rm -v "$PWD:/src" -w /src ubuntu:26.04 bash packaging/build-airplay2.sh
 ```
 
-On GitHub, publishing a release builds all packages and attaches them to the release by itself.
+On GitHub, publishing a release builds all packages and attaches them.
 
-The tests run against a made-up Plex server and a throwaway copy of the program, never the radio you are using:
+The tests use a made-up Plex server and a copy of the program, never the radio you are using:
 
 ```bash
 python3 -W ignore::ResourceWarning -m unittest discover -s tests
@@ -375,9 +345,8 @@ python3 -W ignore::ResourceWarning -m unittest discover -s tests
 - `tests/` - the tests
 - `packaging/build-airplay2.sh` - builds a package with AirPlay 2 for one system
 - `packaging/check-install.py` - installs a package on a clean system, sets it up and plays a song
-- `vendor/` - the source of pw-airplay, OwnTone and linuxptp that the AirPlay 2 and AES67 programs are built
-  from, so builds do not depend on those projects being online
-- `.github/workflows/release.yml` - builds all packages and attaches them when a release is published
+- `vendor/` - the source of pw-airplay, OwnTone and linuxptp, so builds do not depend on those projects being online
+- `.github/workflows/release.yml` - builds all packages when a release is published
 - `src/DEBIAN/` - package information and the install and remove scripts
 - `docs/images/` - the screenshots in this guide
 

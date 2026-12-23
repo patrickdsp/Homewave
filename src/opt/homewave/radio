@@ -970,7 +970,7 @@ def tools_menu():
     except (OSError, subprocess.TimeoutExpired):
         ver = ''
     sys.stdout.write("\n  \033[2mPlex playlists, new stations and the numbers above are set on the web page.\033[0m"
-                     "\n  Press its number or letter, or click an item. Any other key or click goes back.\n"
+                     "\n  Press a number or letter, or click. Anything else goes back.\n"
                      "\n")
     tag = f"Homewave{' v' + ver if ver else ''} by Patrick DSP"
     try:

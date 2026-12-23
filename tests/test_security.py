@@ -1,6 +1,6 @@
 """Other websites cannot use the web player through a browser on the network; its own page and programs can."""
-import http.client, os, ssl, unittest
-from harness import Sandbox, WebPlayer
+import http.client, os, ssl, threading, types, unittest
+from harness import Sandbox, WebPlayer, functions
 
 
 class OtherSites(unittest.TestCase):
@@ -24,18 +24,18 @@ class OtherSites(unittest.TestCase):
         cls.web.close()
         cls.box.close()
 
-    def ask(self, method, host, tls=True, **headers):
+    def ask(self, method, host, tls=True, path='/api/colours', to=None, **headers):
         c = http.client.HTTPSConnection('127.0.0.1', self.port, timeout=20, context=ssl._create_unverified_context()) if tls \
             else http.client.HTTPConnection('127.0.0.1', self.port, timeout=20)
-        c.putrequest(method, '/api/mslog/test' if method == 'POST' else '/api/colours', skip_host=True)
+        c.putrequest(method, '/api/mslog/test' if method == 'POST' else path, skip_host=True)
         if host:
             c.putheader('Host', host)
         for k, v in headers.items():
             c.putheader(k.replace('_', '-'), v)
         c.endheaders()
-        r = c.getresponse().status
+        r = c.getresponse()
         c.close()
-        return r
+        return r.status if to is None else (r.status, r.getheader('Location'))
 
     def test_own_page(self):
         h = 'plex.local:7682'
@@ -80,6 +80,43 @@ class OtherSites(unittest.TestCase):
         for h in ('other.home.example', 'home.example', 'xmusic.home.example', 'music.home.example.evil.example'):
             self.assertEqual(self.ask('GET', h, tls=False), 403, h)
         self.assertIn(open(asked).read(), ('', '127.0.0.1\n'))  # asked once at most, not with every request
+
+    def test_a_name_nobody_told_us_about(self):
+        page = lambda host, **h: self.ask('GET', host, path='/', to=True, **h)
+        h = 'music.anywhere.example:' + self.port
+        self.assertEqual(page(h, tls=False), (302, 'https://' + h + '/'))
+        self.assertEqual(page(h), (200, None))
+        for other in (h[:-1], 'music.anywhere.example', 'a b.example:' + self.port):  # a proxy, or no name at all
+            self.assertEqual(page(other, tls=False), (403, None), other)
+        self.assertEqual(page(h, tls=False, Sec_Fetch_Site='none'), (403, None))  # a proxy with https: the page would lead to itself
+        self.assertEqual(self.ask('GET', h, tls=False, to=True), (403, None))     # what the page shows is not for other websites
+
+
+class Called(unittest.TestCase):
+    def test_a_new_name_is_noticed(self):
+        now, names, asked = [1000.0], ['Plex.home.example'], []
+
+        def look_up(address):
+            asked.append(address)
+            if not names:
+                raise OSError
+            return names[0], names[1:], [address]
+        g = {'CALLED': {}, 'CALLED_LOCK': threading.Lock(), 'time': types.SimpleNamespace(time=lambda: now[0]),
+             'socket': types.SimpleNamespace(gethostbyaddr=look_up)}
+        exec(functions('called'), g)
+        called = lambda name: g['called'](name, '10.0.0.5')
+        self.assertEqual([called('plex.home.example') for _ in range(5)], [True] * 5)
+        names[:] = ['music.other.example.', 'radio.other.example']
+        self.assertFalse(called('music.other.example'))
+        now[0] += 61
+        self.assertTrue(called('music.other.example') and called('radio.other.example'))
+        self.assertFalse(called('plex.home.example'))
+        self.assertEqual(len(asked), 2)
+        names[:] = []  # the name server is away: what it said still counts
+        now[0] += 9999
+        self.assertFalse(called('evil.example'))
+        self.assertTrue(called('music.other.example'))
+        self.assertEqual(len(asked), 3)
 
 
 if __name__ == '__main__':

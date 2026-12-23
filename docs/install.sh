@@ -57,14 +57,14 @@ main() {
   [ -n "$version" ] || stop "the latest version could not be found. Is this server on the internet?"
   deb=$(package "$version")
   say "Homewave $version: $deb"
-  case "$deb" in *_all.deb) say "There is no package with AirPlay 2 for this system, so this one is without. Everything else is the same." ;; esac
+  case "$deb" in *_all.deb) say "No AirPlay 2 for this system. Everything else is the same." ;; esac
   get "$REPO/releases/download/v$version/$deb" "$dir/$deb" || stop "$deb could not be downloaded from $REPO/releases"
   get "$REPO/releases/download/v$version/SHA256SUMS" "$dir/SHA256SUMS" || stop "the list of checksums could not be downloaded."
   (cd "$dir" && grep -F "  $deb" SHA256SUMS | sha256sum -c --quiet) || stop "the package is not what it should be, so it was not installed. Try again."
   chmod 644 "$dir/$deb"
 
   say "Installing it with everything it needs (apt)..."
-  "${as_root[@]}" apt-get update -q >/dev/null || say "The lists of packages could not be refreshed; going on with what is there."
+  "${as_root[@]}" apt-get update -q >/dev/null || say "The package lists could not be refreshed; going on without."
   # stdin is this script when it comes from curl, so apt must not read it
   "${as_root[@]}" env HOMEWAVE_INSTALLER=1 DEBIAN_FRONTEND=noninteractive apt-get install -y -q "$dir/$deb" </dev/null
 

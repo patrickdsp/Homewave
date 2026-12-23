@@ -172,7 +172,7 @@ def track_progress(key):
 
 def setup_libraries():
     head('Libraries')
-    print('Pick the Plex music libraries to use. Only libraries marked as music in Plex are listed. Each station can then play from all of them or only some.')
+    print('  Pick the Plex music libraries to use. Each station can play from all of them or only some.')
     secs = [d for d in plex_get('/library/sections').iter('Directory') if d.get('type') == 'artist']
     if not secs:
         print('  No music libraries found in Plex. Add one there, and then run: homewave-setup libraries')
@@ -223,15 +223,13 @@ def devices(kind='Paired'):
 def setup_speakers(named=True):
     head('Bluetooth speakers')
     if not shutil.which('bluetoothctl') or 'Controller' not in bt('list'):
-        print('  This server has no Bluetooth adapter. Other speakers, such as AirPlay, are added in the web player:')
-        print('  Settings > Speakers. You can also listen in a browser.')
+        print('  This server has no Bluetooth adapter. Other speakers are added in the web player: Settings > Speakers.')
         return
     try:
         cur = json.load(open(CFG + '/speakers.json'))
     except (OSError, ValueError):
         cur = {}
-    print('  Speakers that are paired with this server, or in pairing mode right now. The others, such as AirPlay, are added in')
-    print('  the web player: Settings > Speakers.')
+    print('  Other speakers, such as AirPlay, are added in the web player: Settings > Speakers.')
     if cur:
         print('  Current speakers: ' + ', '.join(cur))
     if not named and not now(not cur):
@@ -329,7 +327,7 @@ def ask_nets():
     dflt = C.get('lan_nets') or list(dict.fromkeys(n['net'] for n in found if n['main']))
     if not dflt:
         print('  Homewave could not tell which one is your local network, so type it.')
-    print(f"  {D}Only the networks you give here are let in. Add others, such as a VLAN with speakers or a VPN, with a comma.{X}")
+    print(f"  {D}Only these are let in. Add others, such as a VPN, with a comma.{X}")
     left = 3
     while left:
         a = ask('  Networks to let in', ', '.join(dflt))
@@ -350,11 +348,11 @@ def ports_note():
     print(f"\n{B}Ports{X}  {D}(incoming, on this server){X}")
     for port, proto, what in rows:
         print(f"  {port + '/' + proto:<16}{what}")
-    print(f"  {D}Bluetooth needs no ports. Outgoing traffic to the speakers must be allowed (it is by default).{X}")
+    print(f"  {D}Bluetooth needs none. Outgoing traffic must be allowed, as it is by default.{X}")
     if not ufw_on():
-        print('  This server has no firewall (ufw) of its own that is on. If something else guards it, open these there.')
+        print('  No firewall (ufw) is on here. If something else guards this server, open them there.')
         return
-    print('  The firewall (ufw) is on: other devices can open the web page only when these ports are open.')
+    print('  The firewall (ufw) is on, so other devices need these ports to be open.')
     nets = ask_nets()
     if not nets:
         print('  Firewall not changed. When you know your network, run: homewave-setup ports')
@@ -437,8 +435,8 @@ def setup_network(named=True):
     head('Web page')
     ads = addresses()
     w = C['web']
-    print('  The player is a web page on this server, for every phone, tablet and computer at home.')
-    print("  Which of this server's network connections should accept it?")
+    print('  The player is a web page for every phone, tablet and computer at home.')
+    print("  Which of this server's connections should it answer on?")
     print('    1  All of them (recommended)')
     for i, (dev, ip) in enumerate(ads, 2):
         print(f"    {i}  Only {dev}, address {ip}")
@@ -480,7 +478,7 @@ def hidden(q):
 def setup_password(named=True):
     """An optional password for the web page. Without the old one: whoever is here can also take it out of config.json."""
     head('Password')
-    print('  With a password, nobody can open the web page without it. Each browser asks for it once.')
+    print('  A password for opening the web page. Each browser asks for it once.')
     if pinlock.stored('password'):
         a = ask('  There is one. Change it, remove it or leave it?', 'leave').lower()
         if a.startswith('r'):
@@ -489,7 +487,7 @@ def setup_password(named=True):
         if not a.startswith('c'):
             return
     else:
-        print("  Without one, every device your network lets in can open it.")
+        print("  Without one, everyone on your network can open it.")
         if not now(named):
             return
     for _ in range(5):
@@ -545,13 +543,13 @@ def setup_schedule():
     head('Schedule')
     names = stations()
     show = lambda sch: ', '.join(f"{radiocfg.hhmm(t)} {'radio off' if s == 'off' else radiocfg.st_label(s, names)}" for t, s in sorted(sch.items())) or 'none'
-    print('  The radio can automatically switch stations on a set schedule.')
+    print('  Stations can change, or the radio go off, at set times.')
     print(f"  Current: {show(dict(radiocfg.schedule()))}")
     if not yes('  Change the schedule?', default=False):
         return
     now, moved = dict(radiocfg.schedule()), False
     while now:
-        a = ask('  To change a time, type the old and the new one, such as 7:00 8:30 (Enter when finished)', '').split()
+        a = ask('  To change a time, type the old and the new one, such as 7:00 8:30 (Enter: done)', '').split()
         if not a:
             break
         try:
@@ -647,9 +645,8 @@ def setup_night():
 
 def setup_folders():
     head('Local folders')
-    print('  Homewave can play music from folders on this server. Add one local folder or')
-    print('  more, on any drive or mount. Homewave offers the folders in them, and can play nothing outside them.')
-    print('  This is also in Settings on the web page, under Audio Sources.')
+    print('  Play music from folders on this server, on any drive or mount. Nothing outside the ones you add is played.')
+    print('  Also on the web page: Settings > Audio Sources.')
     radiocfg.save(C)  # what was changed so far: the music folders are saved one by one
     while True:
         rs = folders.roots()
@@ -687,7 +684,7 @@ def setup_folders():
 def setup_servers():
     head('Another Plex server')
     import source_plexremote as far, sources
-    print('  Homewave can also play from a Plex server somewhere else: your own, or one that is shared with you.')
+    print('  Play from another Plex server too: your own, or one shared with you.')
     while far.ids():
         ids = far.ids()
         for n, i in enumerate(ids, 1):
@@ -759,8 +756,8 @@ def setup_servers():
 def setup_voice(named=True):
     head('Voice control')
     import voice, voiceparts
-    print('  Hold the microphone on the web page, or a button on your Bluetooth speaker, and say what you want, in English.')
-    print('  Everything is worked out on this server.')
+    print('  Hold the microphone on the web page, or the button of a Bluetooth speaker, and say what you want, in English.')
+    print('  Nothing leaves this server.')
     if voiceparts.installed():
         print('  It is installed. Its settings are on the web page: Settings > Voice control.')
         if yes('  Remove it?', False):
@@ -772,7 +769,7 @@ def setup_voice(named=True):
         print('  It is not available for this system.')
         return
     size, done = voiceparts.missing(), [0]
-    print(f'  It is an extra of about {(size + 63e6) / 1e6:.0f} MB to download: whisper.cpp, Piper and a voice, all free.')
+    print(f'  A free download of about {(size + 63e6) / 1e6:.0f} MB: whisper.cpp, Piper and a voice.')
     if not now(named):
         return
 
@@ -872,9 +869,8 @@ def rights(boots):
         audio = True  # no such group here
     if boots and audio and os.path.exists(f'/etc/systemd/system/user@{os.getuid()}.service.d/homewave-realtime.conf'):
         return False
-    print('  Homewave needs a few things from this server, once: to start with it and keep playing when nobody is logged in,')
-    print('  to put the sound before other programs (such as Plex), and to use its audio outputs, AES67 and the signal of')
-    print('  Bluetooth speakers. This asks for your password.')
+    print('  Your password is needed once, so that Homewave starts with this server, plays when nobody is logged in, puts the')
+    print('  sound before other programs, and can use the audio outputs, AES67 and the signal of Bluetooth speakers.')
     cmd = [radiocfg.APP + '/homewave-user', name, '--start-at-boot']
     try:
         ok = subprocess.run(['sudo', *cmd], stdout=subprocess.DEVNULL).returncode == 0
@@ -979,12 +975,12 @@ def main():
     print(f"  Settings:  {radiocfg.PATH}")
     if not stations():
         print('  Stations:  none yet. Make your own in the player: Stations > + New station')
-    print('  Schedule, night mode, Plex playlists, speakers and tools: Settings on the player page.')
+    print('  The rest:  Settings in the player')
     if full and not folders.roots():
-        print(f"\n  {D}Music in folders, outside Plex? Run homewave-setup folders to make stations from it.{X}")
+        print(f"\n  {D}Music outside Plex? Add its folders: homewave-setup folders{X}")
     if restart:
-        print(f"\n  Restart this server once when it suits you (sudo reboot): only then can the radio use its own audio outputs,\n"
-              "  and does the sound go before other programs. Everything else works now.")
+        print(f"\n  Restart this server once when it suits you (sudo reboot), for its own audio outputs and for smooth sound when it is\n"
+              "  busy. Everything else works now.")
 
 
 if __name__ == '__main__':
